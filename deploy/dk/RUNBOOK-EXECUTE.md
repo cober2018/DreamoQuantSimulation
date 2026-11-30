@@ -307,11 +307,18 @@ for u in http://dk.dreamotech.cn/ https://dk.dreamotech.cn/ https://dk.dreamotec
 
 ---
 
-## E13 异地备份：家里的 Mac mini 每天拉取，并装进那里的 PostgreSQL（DK4 / ZS-138）
+## E13 异地备份：新服务器 personsever 每天拉取，并装进那里的 PostgreSQL（ZS-139）
 
-方向是 **Mac mini 主动拉**，边缘机不需要能连回家里。备份含境内用户的账号信息，只存放在境内（边缘机加家里的 Mac mini），不出境。
+方向是**新服务器主动拉**，边缘机不需要能连到新服务器。备份含境内用户的账号信息，不出境。
 
-Mac mini 就是中台生产机。它保留最新 **14 份** SQLite 备份，并把最新一份整份装进那里 `postgres-db` 容器的库 `dreamo_user_backup` 的 schema `dk_insight`。这个库是公司境内产品的用户数据备份库，每个产品一个 schema，知数星耀是 `dk_insight`。PostgreSQL 那份只是方便查看的副本；**恢复用 SQLite 文件**。
+新服务器 personsever 是数据中台所在的 Ubuntu 服务器。它每天上海时间 04:30 以 root 运行 systemd `dk-backup-pull.timer`（`Persistent=true`），做这些事：
+
+- 把备份拉到 `/var/lib/dk-backup/incoming/`，逐个做完整性检查。
+- 保留最新 **14 份**。
+- 把最新一份整份装进 `postgres-db` 容器的库 `dreamo_user_backup` 的 schema `dk_insight`。这个库是公司境内产品的用户数据备份库，每个产品一个 schema，知数星耀是 `dk_insight`。PostgreSQL 那份只是方便查看的副本；**恢复用 `incoming/` 里的 SQLite 文件**。
+- 日志用 `journalctl -t dk-backup-pull` 查看。
+
+> **原来由家里的 Mac mini 拉取的那套（DK4 / ZS-138，`deploy/dk/macmini/`）已退役。** 退役步骤见 `deploy/dk/server/SETUP-ON-SERVER.md` 文末。
 
 ### E13.1 边缘机：只读专用账号【写·服务器】
 
@@ -326,13 +333,15 @@ ssh $H 'sudo ls -ld /var/lib/dk-insight /var/lib/dk-insight/backups; sudo ls -l 
 - 如果 E12-13 的第一份备份是在本次修改之前生成的（0600），就再手动跑一次备份。
 - 找不到 rrsync：从 rsync 源码包的 `support/rrsync` 拷到 `/usr/local/bin/rrsync`，`chmod 755`。它是一个 Python 脚本，需要 python3。
 
-> **E13.2、E13.4、E13.5 在 Mac mini 上执行**。安装、验证、日常和恢复的完整命令都在 `deploy/dk/macmini/SETUP-ON-MACMINI.md`，以那里为准；这里只列要点。
+> **E13.2、E13.4、E13.5 在新服务器上执行**。安装、验证、日常、恢复和 Mac mini 退役的完整命令都在 `deploy/dk/server/SETUP-ON-SERVER.md`，以那里为准；这里只列要点。
 
-### E13.2 Mac mini：生成专用 Key【需在 Mac mini 上执行】
+### E13.2 新服务器：专用 Key 和主机指纹【需在新服务器上执行】
 
 ```bash
-ssh-keygen -t ed25519 -N '' -C 'mac-mini-dk-backup' -f ~/.ssh/dk_backup_ed25519   # 无口令：供定时任务使用；只对 dk-backup 有效
-cat ~/.ssh/dk_backup_ed25519.pub                                                  # 公钥，交给下一步
+sudo install -d -o root -g root -m 0700 /etc/dreamo/dk-backup
+sudo ssh-keygen -t ed25519 -N '' -C 'personsever-dk-backup' -f /etc/dreamo/dk-backup/id_ed25519   # 无口令：供定时任务使用；私钥不离开服务器
+sudo cat /etc/dreamo/dk-backup/id_ed25519.pub                                                     # 公钥，交给下一步
+# 边缘机指纹写进专用 known_hosts，并和已信任的指纹比对一致后再用（脚本里是 StrictHostKeyChecking=yes）
 ```
 
 ### E13.3 边缘机：登记公钥并加限制【写·服务器】
@@ -345,27 +354,31 @@ ssh $H "sudo install -d -o dk-backup -g dk-insight -m 0700 /home/dk-backup/.ssh 
 - `rrsync` 的路径按 E13.1 实际找到的位置填写。
 - 如果边缘机的 sshd 设置了 `AllowUsers` 或 `AllowGroups`，要把 `dk-backup` 加进去。属于 sshd 配置改动，先 `sshd -t` 再 reload。
 
-### E13.4 Mac mini：安装拉取脚本、装库脚本和定时任务【需在 Mac mini 上执行】
+### E13.4 新服务器：安装拉取脚本和定时任务【需在新服务器上执行】
 
-按 `SETUP-ON-MACMINI.md` 第 1 到 3 步做：拷 `pull-dk-backup.sh`、`load_dk_backup_pg.py`、plist 到 `~/dk-backup/`，先用 `PG_DB=dk_tmp_check` 试装一遍并核对行数，再装 launchd 定时任务，用 `kickstart` 跑第一次。
+按 `SETUP-ON-SERVER.md` 第 1 到 4 步做：
 
-- 每天 04:30 运行（服务器 03:30 备份）。
-- Mac mini 保留最新 **14 份**（按文件名），和边缘机、隐私政策一致。
-- 服务器地址只在 `pull-dk-backup.sh` 顶部的 `SERVER=` 一处，迁移后只改这里。
-- rsync 用 `-t` 加文件名通配，不带 `-a`、`-r`：macOS 自带的 openrsync 带 `-a` 会被服务器端 rrsync 拒绝。
+1. 装 `pull-dk-backup-server.sh` 到 `/opt/dreamo/backups/`，`load_dk_backup_pg.py` 和仓库版本核对 sha256。
+2. 装 `dk-backup-pull.service`、`.timer`，先跑 `systemd-analyze verify`。
+3. 手动 `systemctl start` 跑一次。
+4. 再 `enable --now` 打开定时任务。
 
-### E13.5 验证【需在 Mac mini 上执行·只读】
+- 每天 04:30（Asia/Shanghai）运行，边缘机 03:30 生成备份。
+- 新服务器保留最新 **14 份**（按文件名），和边缘机、隐私政策一致。
+- 边缘机地址、钥匙路径、保留份数在 `pull-dk-backup-server.sh` 顶部的变量里。边缘机迁移后，只改 `SERVER=` 和 `known_hosts`。
+- rsync 用 `-t` 加文件名通配，不带 `-a`、`-r`（服务器端 rrsync 只读）。完整性检查按 immutable 只读打开，不留 `-shm`、`-wal`。
 
-按 `SETUP-ON-MACMINI.md` 第 2、3 步的核对命令做：
+### E13.5 验证【需在新服务器上执行·只读】
 
-- `pull.log` 最后一行是 `OK load dreamo_user_backup.dk_insight`。
-- `dk_insight._backup_meta` 的逐表行数和 SQLite 一致。
-- `odpquant` 对库没有 CONNECT 权限。
+- `systemctl start dk-backup-pull.service` 的退出码为 0。
+- `journalctl -t dk-backup-pull` 里依次有 `OK pull: latest …, 14 files kept` 和 `OK load dreamo_user_backup.dk_insight`。
+- `incoming/` 里有 14 个文件，没有 `-shm`、`-wal`。
+- `dk_insight._backup_meta` 的 `source_file` 是最新一份。
 
-- 日常监控：`~/dk-backup/pull.log` 每天出现 `OK pull`、`OK load`。出现以下记录时要查：
-  - `FAIL rsync`、`FAIL integrity`、`FAIL load`。
-  - `WARN …older than 26h`：服务器备份没跑，查边缘机的 `systemctl status dk-insight-backup.timer`。
-- 恢复：用 Mac mini 上的 SQLite 文件，步骤见 `SETUP-ON-MACMINI.md`「恢复」。
+- 日常监控：`systemctl status dk-backup-pull.service`、`journalctl -t dk-backup-pull --since today`。出现以下日志时要查：
+  - `FAIL rsync`、`FAIL bad name`、`FAIL integrity`、`FAIL load`。
+  - `FAIL latest backup is older than 26h`：边缘机备份没跑，查边缘机的 `systemctl status dk-insight-backup.timer`。
+- 恢复：用新服务器 `incoming/` 里的 SQLite 文件，步骤见 `SETUP-ON-SERVER.md`「恢复」。
 
 ## E14 收尾【写·本地】
 
