@@ -1,0 +1,18 @@
+# 新服务器 personsever：从腾讯云拉 dk 用户库备份并装进 PostgreSQL（ZS-139）。由 dk-backup-pull.timer 触发。
+# 装到 /etc/systemd/system/。日志：journalctl -t dk-backup-pull
+[Unit]
+Description=dk 用户库备份：从腾讯云拉取、校验、保留 14 份、装进 dreamo_user_backup.dk_insight
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/dreamo/backups/pull-dk-backup-server.sh
+SyslogIdentifier=dk-backup-pull
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=1h
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
