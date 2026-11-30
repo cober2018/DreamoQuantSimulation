@@ -1,4 +1,6 @@
-# 在 Mac mini 上安装：dk 用户库每日拉取 + 装进 PostgreSQL（DK4 / ZS-138）
+# 【已退役】在 Mac mini 上安装：dk 用户库每日拉取 + 装进 PostgreSQL（DK4 / ZS-138）
+
+> **已退役（ZS-139，2026-11-30）**：备份拉取已搬到新服务器 personsever，见 `deploy/dk/server/SETUP-ON-SERVER.md`。Mac mini 这套按那份文档末尾的「Mac mini 退役」步骤停用并清理，不要再按本文安装。本文只留作记录。`load_dk_backup_pg.py` 仍在本目录，新服务器直接调用它。
 
 Mac mini 就是中台生产机（开发机上的 ssh 别名 `quantagents-prod`）。它每天 04:30 做三件事：
 

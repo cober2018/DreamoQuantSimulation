@@ -1,0 +1,12 @@
+# 每天上海时间 04:30 运行 dk-backup-pull.service（腾讯云 03:30 生成备份）。
+# Persistent=true：那个时刻服务器关着的话，开机后补跑一次。装到 /etc/systemd/system/。
+[Unit]
+Description=每天 04:30（Asia/Shanghai）拉取 dk 用户库备份
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target
