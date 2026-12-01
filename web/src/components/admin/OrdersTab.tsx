@@ -69,6 +69,9 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               {o.fulfillment === 'held' && o.held_reason !== 'amount_mismatch' && !o.refunded_cents &&
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/fulfill`, undefined, '已补开通')}>核实后补开通</Button>}
             </div>
+            {o.attention === 'refund_overrun' && (
+              <Notice tone="error">这笔订单出现多退：渠道先报失败、后来又确认成功，同一笔钱退了两次。请到商户后台核对，必要时联系用户追回或线下处理。</Notice>
+            )}
             {o.attention === 'credit_overlap' && (
               <Notice tone="error">折抵来源订单的一笔退款在折抵之后才被渠道确认成功，超出部分已从折抵里冲回（记为已退回用户）。请核对这笔升级订单和来源订单的账。</Notice>
             )}
@@ -85,6 +88,7 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                     ? '这笔订单没有开通过会员，建议全额退款、不扣天数。'
                     : <>这笔订单还剩 <b>{s.unused_days}</b> 天未使用；该用户当前会员链上共剩 <b>{s.chain_days}</b> 天（同等级先买的先用，之后的免费开通、邀请码排在后面）。
                       {!s.in_chain && ' 这笔订单的时长已不在当前会员里（如已升级或已到期），扣回天数只能为 0。'}</>}
+                  {o.credit_cents > 0 && <div className="mt-1 text-xs">升级订单只能退还没用完的部分；到期后不能再做补偿性退款。</div>}
                   {o.credit_cents > 0
                     ? <div className="mt-1 text-xs">升级订单：总价值 ¥{yuan(s.value_cents)} =（实付 + 折抵）× 未使用天数 ÷ {o.days}，向上取整到分。现金部分 ¥{yuan(s.amount_cents)}（以实付为上限），超出的 ¥{yuan(s.source_cents)} 可以从来源订单原路退回。</div>
                     : <div className="mt-1 text-xs">建议退款 ¥{yuan(s.amount_cents)} = 实付 × 未使用天数 ÷ {o.days}，向上取整到分；可退上限 ¥{yuan(s.refundable_cents)}。</div>}
