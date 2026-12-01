@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .tier_routing import account_keys
 
@@ -97,6 +98,9 @@ def _trial_until(value: str) -> float:
 
 
 PAY_CHANNELS = {"alipay", "wechat", "mock"}
+DEV_ENVS = {"development", "test"}
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+ALIPAY_PROD_GATEWAY = "https://openapi.alipay.com/gateway.do"
 _PAY_REQUIRED = {
     "alipay": ("alipay_app_id", "alipay_seller_id", "alipay_private_key_file", "alipay_public_key_file"),
     "wechat": ("wxpay_mchid", "wxpay_appid", "wxpay_cert_serial", "wxpay_private_key_file", "wxpay_apiv3_key_file",
@@ -111,8 +115,14 @@ def _check_payment(settings: "Settings") -> None:
     unknown = set(settings.pay_channels) - PAY_CHANNELS
     if unknown:
         raise ConfigError(f"INSIGHT_PAY_CHANNELS 含未知渠道: {', '.join(sorted(unknown))}")
-    if "mock" in settings.pay_channels and settings.env == "production":
-        raise ConfigError("production 环境禁止启用模拟支付渠道")
+    if "mock" in settings.pay_channels:
+        # 模拟渠道的支付页不需要登录：只在「明确写了」开发/测试环境、且回调地址是本机时才允许（审查 8）
+        raw_env = os.environ.get("INSIGHT_ENV", "").strip().lower()
+        host = (urlsplit(settings.pay_public_base).hostname or "").lower()
+        if raw_env not in DEV_ENVS or not (host in LOCAL_HOSTS or host.endswith((".local", ".test"))):
+            raise ConfigError("模拟支付渠道只允许在明确设置 INSIGHT_ENV=development/test、且 INSIGHT_PAY_PUBLIC_BASE 为本机地址时启用")
+    if "alipay" in settings.pay_channels and settings.env not in DEV_ENVS and settings.alipay_gateway != ALIPAY_PROD_GATEWAY:
+        raise ConfigError("非开发环境的 INSIGHT_ALIPAY_GATEWAY 只能是支付宝生产网关（不能指向沙箱）")
     if settings.pay_channels and not settings.pay_public_base.startswith(("https://", "http://")):
         raise ConfigError("启用支付渠道时必须设置 INSIGHT_PAY_PUBLIC_BASE（如 https://dk.dreamotech.cn）")
     if settings.env == "production" and settings.pay_channels and not settings.pay_public_base.startswith("https://"):

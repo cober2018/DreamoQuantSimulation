@@ -27,11 +27,12 @@ class Notice:
     kind: str = "payment"             # payment | refund
     refund_no: Optional[str] = None   # kind=refund 时
     refund_status: Optional[str] = None
+    currency_ok: bool = True          # 币种是人民币
 
 
 @dataclass
 class RefundResult:
-    status: str                       # success | pending | failed
+    status: str                       # success | pending | failed | not_found（渠道查不到这笔退款，可用同一退款单号重新提交）
     channel_refund_no: Optional[str] = None
     reason: str = ""
 

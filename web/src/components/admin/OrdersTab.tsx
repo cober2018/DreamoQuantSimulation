@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAdminAct, useAdminQuery } from '@/lib/admin'
+import { promptDialog } from '@/lib/dialogs'
 import { cents, dateTimeOf, yuan } from '@/lib/format'
 import { CHANNEL_LABEL, HELD_REASON, ORDER_STATUS, statusText } from '@/lib/pay'
 import { cn } from '@/lib/utils'
@@ -27,10 +28,18 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // 幂等键：同一次打开对话框的重复点击只退一次；退款成功后换一个
+  const [reqKey, setReqKey] = useState(() => crypto.randomUUID())
   const amt = amount === '' && s ? yuan(s.amount_cents) : amount
   const dd = days === '' && s ? String(s.deduct_days) : days
   async function run(method: string, url: string, body?: unknown, ok?: string) {
-    setBusy(true); await act(method, url, body, ok); setBusy(false); await q.refetch()
+    setBusy(true); const r = await act(method, url, body, ok); setBusy(false); await q.refetch(); return r
+  }
+  async function resolve(r: any, action: 'retry' | 'mark_failed') {
+    if (action === 'retry') { await run('POST', `/api/v1/admin/refunds/${r.refund_no}/resolve`, { action }, '已用同一退款单号重新提交'); return }
+    const v = await promptDialog({ title: `人工结束退款 ${r.refund_no}`, body: '只在确认渠道没有受理这笔退款时使用（例如已在商户后台查过）。结束后会员不动，可以重新发起退款。', confirmText: '标记失败',
+      fields: [{ key: 'note', label: '依据', required: true }] })
+    if (v) await run('POST', `/api/v1/admin/refunds/${r.refund_no}/resolve`, { action, note: v.note }, '已标记失败')
   }
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
@@ -52,11 +61,12 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/fulfill`, undefined, '已补开通')}>核实后补开通</Button>}
             </div>
             {s && (
-              <form onSubmit={(e) => { e.preventDefault(); void run('POST', `/api/v1/admin/orders/${orderNo}/refund`, { amount_cents: cents(amt), deduct_days: Number(dd), reason: reason.trim() }, '已提交退款') }}
+              <form onSubmit={(e) => { e.preventDefault(); void run('POST', `/api/v1/admin/orders/${orderNo}/refund`, { amount_cents: cents(amt), deduct_days: Number(dd), reason: reason.trim(), request_key: reqKey }, '已提交退款').then((r) => { if (r.ok) setReqKey(crypto.randomUUID()) }) }}
                 className="grid gap-3 rounded-md border p-3">
                 <div className="font-medium">原路退款</div>
                 <Notice>
-                  {o.fulfillment === 'held'
+                  {s.amount_unknown ? '这笔订单的实付金额还没核实，请先点「向渠道查询」。'
+                    : o.fulfillment === 'held'
                     ? '这笔订单没有开通过会员，建议全额退款、不扣天数。'
                     : <>这笔订单还剩 <b>{s.unused_days}</b> 天未使用；该用户当前会员链上共剩 <b>{s.chain_days}</b> 天（同等级先买的先用，之后的免费开通、邀请码排在后面）。
                       {!s.in_chain && ' 这笔订单的时长已不在当前会员里（如已升级或已到期），扣回天数只能为 0。'}</>}
@@ -76,7 +86,7 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                 <TableBody>{o.refunds.map((r: any) => (
                   <TableRow key={r.refund_no}><TableCell className="text-xs">{r.refund_no}</TableCell><TableCell className="tnum">¥{yuan(r.amount_cents)}</TableCell>
                     <TableCell>{r.deduct_days} 天</TableCell><TableCell>{REFUND_STATUS[r.status] || r.status}{r.fail_reason && <div className="text-xs text-destructive">{r.fail_reason}</div>}</TableCell>
-                    <TableCell className="text-xs">{dateTimeOf(r.created_at)}</TableCell></TableRow>))}</TableBody>
+                    <TableCell className="text-xs">{dateTimeOf(r.created_at)}{r.status === 'pending' && <div className="mt-1 flex gap-1"><Button size="xs" variant="outline" disabled={busy} onClick={() => void resolve(r, 'retry')}>重新提交</Button><Button size="xs" variant="outline" disabled={busy} onClick={() => void resolve(r, 'mark_failed')}>人工结束</Button></div>}</TableCell></TableRow>))}</TableBody>
               </Table>
             )}
             {['paid', 'partially_refunded', 'refunded'].includes(o.status) && (
@@ -92,6 +102,32 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+// 找不到订单、商户不符、验签失败、退款金额不符等通知：只能人工核对，放在这里看得到（审查 17）
+function Anomalies() {
+  const [show, setShow] = useState(false)
+  const q = useAdminQuery<{ items: any[] }>(['payment-anomalies'], '/api/v1/admin/payment-anomalies', show)
+  return (
+    <div className="mt-6">
+      <Button size="sm" variant="outline" onClick={() => setShow((v) => !v)}>{show ? '收起异常通知' : '查看异常通知'}</Button>
+      {show && (
+        <QueryState q={q}>
+          <Table className="mt-3">
+            <TableHeader><TableRow>{['时间', '渠道', '类型', '订单号', '验签', '结果'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>
+              {(q.data?.items || []).map((e) => (
+                <TableRow key={e.id}><TableCell className="text-xs">{dateTimeOf(e.at)}</TableCell><TableCell>{CHANNEL_LABEL[e.channel] || e.channel}</TableCell>
+                  <TableCell>{e.kind === 'refund' ? '退款' : '支付'}</TableCell><TableCell className="text-xs">{e.order_no || '—'}</TableCell>
+                  <TableCell>{e.verified ? '通过' : '未通过'}</TableCell><TableCell className="text-xs">{e.outcome}</TableCell></TableRow>
+              ))}
+              {!q.data?.items?.length && <TableRow><TableCell colSpan={6} className="py-6 text-center text-ink-3">没有异常通知</TableCell></TableRow>}
+            </TableBody>
+          </Table>
+        </QueryState>
+      )}
+    </div>
   )
 }
 
@@ -129,6 +165,7 @@ export function OrdersTab() {
         </Table>
       </QueryState>
       {open && <OrderDialog orderNo={open} onClose={() => setOpen('')} />}
+      <Anomalies />
     </Panel>
   )
 }

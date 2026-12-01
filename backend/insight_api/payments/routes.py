@@ -23,6 +23,12 @@ class RefundIn(BaseModel):
     amount_cents: int
     deduct_days: int = 0
     reason: str = ""
+    request_key: Optional[str] = None      # 前端每次打开退款对话框生成一个，防止重复提交退两次
+
+
+class ResolveIn(BaseModel):
+    action: str                           # retry | mark_failed
+    note: str = ""
 
 
 class InvoiceIn(BaseModel):
@@ -49,6 +55,11 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
             raise HTTPException(403, "无权访问")
         return p
 
+    def limit(key: str, n: int, window: int):
+        ok, wait = gate.limiter.hit(key, n, window)
+        if not ok:
+            raise HTTPException(429, "操作过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
+
     def call(fn, *args, **kw):
         try:
             return fn(*args, **kw)
@@ -66,6 +77,7 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     @r.post("/orders")
     def order_create(body: OrderIn, request: Request):
         p = buyer(request)
+        limit(f"order-create:{p.user_id}", 10, 60)        # 每次下单都可能外呼渠道：按用户限流（审查 13）
         return call(orders.create, p.user_id, p.client, body.plan_id, body.channel, body.scene)
 
     @r.get("/orders")
@@ -81,6 +93,7 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     @r.post("/orders/{order_no}/cancel")
     def order_cancel(order_no: str, request: Request):
         p = buyer(request)
+        limit(f"order-cancel:{p.user_id}", 10, 60)
         return call(orders.cancel, p.user_id, order_no)
 
     @r.get("/account/paid-orders")
@@ -148,7 +161,18 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     @r.post("/admin/orders/{order_no}/refund")
     def admin_refund(order_no: str, body: RefundIn, request: Request):
         p = admin(request)
-        return call(orders.refund, order_no, body.amount_cents, body.deduct_days, body.reason, p.username)
+        return call(orders.refund, order_no, body.amount_cents, body.deduct_days, body.reason, p.username,
+                    request_key=body.request_key)
+
+    @r.post("/admin/refunds/{refund_no}/resolve")
+    def admin_refund_resolve(refund_no: str, body: ResolveIn, request: Request):
+        p = admin(request)
+        return call(orders.resolve_refund, refund_no, body.action, p.username, body.note)
+
+    @r.get("/admin/payment-anomalies")
+    def admin_anomalies(request: Request):
+        admin(request)
+        return {"items": orders.anomalies()}
 
     @r.post("/admin/orders/{order_no}/fulfill")
     def admin_fulfill(order_no: str, request: Request):

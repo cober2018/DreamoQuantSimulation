@@ -92,13 +92,14 @@ class WechatPayChannel:
         return (f'WECHATPAY2-SHA256-RSA2048 mchid="{self.mchid}",nonce_str="{nonce}",signature="{sig}",'
                 f'timestamp="{ts}",serial_no="{self.serial}"')
 
-    def _verify_headers(self, headers, body: str) -> bool:
+    def _verify_headers(self, headers, body: str, *, check_time: bool = True) -> bool:
         h = {k.lower(): v for k, v in headers.items()}
         if h.get("wechatpay-serial") != self.public_key_id:
             return False
         ts, nonce, sig = h.get("wechatpay-timestamp", ""), h.get("wechatpay-nonce", ""), h.get("wechatpay-signature", "")
         try:
-            if abs(self._clock() - int(ts)) > TS_WINDOW:
+            # 应答必须新鲜；通知不查时效：文档没有写明重发通知是否重新签名，而通知处理是幂等的，重放没有效果
+            if check_time and abs(self._clock() - int(ts)) > TS_WINDOW:
                 return False
         except ValueError:
             return False
@@ -106,8 +107,9 @@ class WechatPayChannel:
 
     def _request(self, method: str, path: str, payload: Optional[dict] = None) -> Tuple[int, Dict[str, Any]]:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) if payload is not None else ""
+        # Wechatpay-Serial 带微信支付公钥 ID：告诉微信用公钥签名应答（官方「如何从平台证书切换成微信支付公钥」）
         headers = {"Authorization": self.authorization(method, path, body), "Accept": "application/json",
-                   "User-Agent": "dk-insight"}
+                   "User-Agent": "dk-insight", "Wechatpay-Serial": self.public_key_id}
         if payload is not None:
             headers["Content-Type"] = "application/json"
         try:
@@ -139,8 +141,11 @@ class WechatPayChannel:
 
     # ---- 通知 ----
     def _notify_payload(self, headers, body: bytes) -> Dict[str, Any]:
-        text = body.decode("utf-8", errors="strict")
-        if not self._verify_headers(headers, text):
+        try:
+            text = body.decode("utf-8", errors="strict")
+        except UnicodeDecodeError:
+            raise NotifyRejected("通知不是有效的 UTF-8") from None
+        if not self._verify_headers(headers, text, check_time=False):
             raise NotifyRejected("微信支付通知验签失败")
         try:
             env = json.loads(text)
@@ -152,16 +157,19 @@ class WechatPayChannel:
     def parse_notify(self, headers, body: bytes) -> Notice:
         n = self._notify_payload(headers, body)
         d = n["data"]
+        amount = d.get("amount") or {}
         return Notice(order_no=d.get("out_trade_no", ""), paid=d.get("trade_state") == "SUCCESS",
-                      amount_cents=(d.get("amount") or {}).get("total"), channel_trade_no=d.get("transaction_id"),
-                      merchant_ok=d.get("mchid") == self.mchid and d.get("appid") == self.appid, event_key=n["id"])
+                      amount_cents=amount.get("total"), channel_trade_no=d.get("transaction_id"),
+                      merchant_ok=d.get("mchid") == self.mchid and d.get("appid") == self.appid, event_key=n["id"],
+                      currency_ok=amount.get("currency", "CNY") == "CNY")
 
     def parse_refund_notify(self, headers, body: bytes) -> Notice:
         n = self._notify_payload(headers, body)
         d = n["data"]
         return Notice(order_no=d.get("out_trade_no", ""), paid=False, kind="refund", refund_no=d.get("out_refund_no"),
                       refund_status=d.get("refund_status"), merchant_ok=d.get("mchid") == self.mchid,
-                      event_key=n["id"], channel_trade_no=d.get("transaction_id"))
+                      event_key=n["id"], channel_trade_no=d.get("transaction_id"),
+                      amount_cents=(d.get("amount") or {}).get("refund"))
 
     # ---- 查单、关单、退款 ----
     def query(self, order) -> Optional[Notice]:
@@ -177,7 +185,8 @@ class WechatPayChannel:
     def close(self, order) -> None:
         status, d = self._request("POST", f"/v3/pay/transactions/out-trade-no/{order['order_no']}/close",
                                   {"mchid": self.mchid})
-        if status >= 300 and d.get("code") != "ORDER_NOT_EXIST":
+        # 已关闭（ORDER_CLOSED）、不存在都视为关单成功；成功应答是 204（官方「关闭订单_Native支付」）
+        if status >= 300 and d.get("code") not in ("ORDER_NOT_EXIST", "ORDER_CLOSED"):
             raise ChannelError(f"微信关单失败: {d.get('code') or status}")
 
     @staticmethod
@@ -189,19 +198,29 @@ class WechatPayChannel:
             return RefundResult("pending", channel_refund_no=d.get("refund_id"))
         return RefundResult("failed", channel_refund_no=d.get("refund_id"), reason=f"退款状态 {st}")
 
+    # 这些应答不代表渠道没受理：按处理中记，之后用同一个退款单号查询或重新提交（微信对同一 out_refund_no 幂等）
+    RETRYABLE = {"SYSTEM_ERROR", "FREQUENCY_LIMITED", "RESOURCE_ALREADY_EXISTS"}
+
     def refund(self, order, refund) -> RefundResult:
         payload = {"out_trade_no": order["order_no"], "out_refund_no": refund["refund_no"],
                    "notify_url": self.refund_notify_url,
                    "amount": {"refund": refund["amount_cents"], "total": order["paid_cents"], "currency": "CNY"}}
         if refund.get("reason"):
             payload["reason"] = refund["reason"][:80]
-        status, d = self._request("POST", "/v3/refund/domestic/refunds", payload)
+        try:
+            status, d = self._request("POST", "/v3/refund/domestic/refunds", payload)
+        except ChannelError as e:
+            return RefundResult("pending", reason=str(e))
+        if status >= 500 or status == 429 or d.get("code") in self.RETRYABLE:
+            return RefundResult("pending", reason=f"{d.get('code') or status}")
         if status >= 300:
             return RefundResult("failed", reason=f"{d.get('code') or status}: {d.get('message') or ''}")
         return self._refund_result(d)
 
     def query_refund(self, order, refund) -> RefundResult:
         status, d = self._request("GET", f"/v3/refund/domestic/refunds/{refund['refund_no']}")
+        if status == 404:
+            return RefundResult("not_found")
         if status >= 300:
             raise ChannelError(f"微信退款查询失败: {d.get('code') or status}")
         return self._refund_result(d)

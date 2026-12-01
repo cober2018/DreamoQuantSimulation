@@ -353,7 +353,7 @@ def verify_unused_and_refunds():
         clock.advance(seconds=61)
         svc.sweep()
         check("后台任务同步到退款成功后才扣回", svc._order(M)["status"] == "refunded" and user(access, m)["member_role"] is None)
-        h2, b2 = mock.make_notify(M, 0, kind="refund", refund_no=rp["refund_no"])
+        h2, b2 = mock.make_notify(M, 3000, kind="refund", refund_no=rp["refund_no"])
         check("重复的退款成功通知不重复扣", svc.handle_notify("mock", h2, b2)[0] == 200
               and access.store.q1("SELECT COUNT(*) c FROM membership_grants WHERE user_id=? AND source='refund'", (m,))["c"] == 1)
 
@@ -481,11 +481,20 @@ def verify_wechat():
     check("微信通知：验签、解密、取出订单号和金额", n.paid and n.amount_cents == 3000 and n.order_no == o["order_no"] and n.merchant_ok
           and n.event_key == "EV-1")
     for name, kw in (("报文被改", {"tamper": True}), ("序列号不是配置的公钥 ID", {"serial": "X"}),
-                     ("时间戳超过 5 分钟", {"ts": now[0] - 301}), ("APIv3 密钥不对", {"key": b"z" * 32})):
+                     ("APIv3 密钥不对", {"key": b"z" * 32})):
         try:
             ch.parse_notify(*notify(tx, **kw)); check(f"微信通知拒绝：{name}", False)
         except NotifyRejected:
             check(f"微信通知拒绝：{name}", True)
+    check("微信通知：时间戳超过 5 分钟仍接受（重发通知可能不重新签名；处理幂等，审查 11）", ch.parse_notify(*notify(tx, ts=now[0] - 3600)).paid)
+    try:
+        ch.parse_notify({"Wechatpay-Serial": "PUB_KEY_ID_TEST", "Wechatpay-Timestamp": "1", "Wechatpay-Nonce": "n",
+                         "Wechatpay-Signature": "x"}, b"\xff\xfe")
+        check("微信通知：无效 UTF-8 按验签失败处理（审查 14）", False)
+    except NotifyRejected:
+        check("微信通知：无效 UTF-8 按验签失败处理（审查 14）", True)
+    check("微信通知：币种不是 CNY → currency_ok=False（审查 18）",
+          ch.parse_notify(*notify({**tx, "amount": {"total": 3000, "currency": "USD"}})).currency_ok is False)
     check("微信通知：商户号不符 → merchant_ok=False", ch.parse_notify(*notify({**tx, "mchid": "999"})).merchant_ok is False)
     check("微信通知：AppID 不符 → merchant_ok=False", ch.parse_notify(*notify({**tx, "appid": "wxother"})).merchant_ok is False)
     rn = ch.parse_refund_notify(*notify({"mchid": "1900000001", "out_trade_no": o["order_no"], "out_refund_no": "RF1",
@@ -685,6 +694,8 @@ def verify_http():
         check("后台开票标记接口", inv.status_code == 200 and inv.json()["invoice_note"] == "测试")
         r3 = u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "wap"}).json()
         check("用户取消订单", u.post(f"/api/v1/orders/{r3['order_no']}/cancel").json()["status"] == "closed")
+        codes = [u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "pc"}).status_code for _ in range(12)]
+        check("S13 下单按用户限流（每分钟 10 次，之后 429）", codes.count(429) >= 1 and codes[0] == 200, codes)
         mp = tc.post("/api/v1/auth/wechat", json={"code": "mock:x", "accept_terms": True}).json()
         m = Client(tc); m.token, m.sk = mp["access_token"], mp["sign_key"]
         ch = m.get("/api/v1/pay/channels", signed=False).json()
@@ -723,6 +734,305 @@ def verify_config():
     check("密钥文件不存在拒绝启动", "不存在" in boom(**{**env, "INSIGHT_ALIPAY_PUBLIC_KEY_FILE": str(tmp / "none.pem")}))
 
 
+def verify_review_fixes():
+    """总控审查意见（ZS-140-第二部分审查意见.md）第 1–8 条：每条一个能复现原问题的检查。"""
+    import threading
+    import httpx
+    from insight_api.access.service import AccessError
+    from insight_api.payments.channels import wechat as wx, alipay as ap
+    from insight_api.payments.channels.base import RefundResult
+    clock = Clock()
+    try:
+        def _run(tag, f):
+            try:
+                f()
+            except Exception as e:
+                check(f"R{tag.rstrip('.')} 段运行出错（原问题）", False, repr(e))
+            finally:
+                svc.__dict__.pop("_order", None); svc.__dict__.pop("refund_suggestion", None)
+                mock.fail_calls = False; mock.refund_mode = "success"
+
+        def ex(fn):
+            try:
+                fn(); return None
+            except AccessError as e:
+                return e
+            except Exception as e:  # 原问题可能表现为其他异常
+                return e
+
+        access, svc, mock = setup()
+        def bought(uid, plan=1):
+            no = order(svc, uid, plan); pay(svc, mock, no); return no
+
+        # ---- 1. 渠道 5xx / 系统繁忙应按「处理中」，验签过的成功通知能把 failed 改成 success ----
+        def _sec1():
+            _, mpriv, _ = _keypair(); pk, _, ppub = _keypair()
+            def wx_ch(status, body):
+                def h(req):
+                    b = json.dumps(body); ts = str(int(time.time()))
+                    return httpx.Response(status, content=b.encode(), headers={"Wechatpay-Timestamp": ts, "Wechatpay-Nonce": "n" * 32,
+                                          "Wechatpay-Serial": "PUB_KEY_ID_T", "Wechatpay-Signature": wx.rsa_sign(pk, wx.verify_message(ts, "n" * 32, b))})
+                return wx.WechatPayChannel(mchid="1", appid="a", cert_serial="S", private_key_pem=mpriv, apiv3_key=b"k" * 32,
+                                           public_key_id="PUB_KEY_ID_T", public_key_pem=ppub, public_base="https://x",
+                                           transport=httpx.MockTransport(h))
+            o = {"order_no": "DK1", "paid_cents": 3000}
+            rf = {"refund_no": "RF1", "amount_cents": 3000, "reason": ""}
+            check("R1 微信退款应答 500：记为处理中而不是失败", wx_ch(500, {"code": "SYSTEM_ERROR"}).refund(o, rf).status == "pending")
+            check("R1 微信退款 429 限流：记为处理中", wx_ch(429, {"code": "FREQUENCY_LIMITED"}).refund(o, rf).status == "pending")
+            check("R1 微信退款明确业务失败（余额不足）：仍记失败", wx_ch(403, {"code": "NOT_ENOUGH"}).refund(o, rf).status == "failed")
+            alik, alipriv, alipub = _keypair(); _, apppriv, _ = _keypair()
+            def ali_ch(resp):
+                def h(req):
+                    node = json.dumps(resp, separators=(",", ":"))
+                    return httpx.Response(200, text='{"alipay_trade_refund_response":' + node + ',"sign":"' + ap.rsa2_sign(alik, node) + '"}')
+                return ap.AlipayChannel(app_id="1", seller_id="2", private_key_pem=apppriv, alipay_public_key_pem=alipub,
+                                        public_base="https://x", gateway="https://gw/x", transport=httpx.MockTransport(h))
+            check("R1 支付宝退款 20000 服务不可用：记为处理中", ali_ch({"code": "20000", "msg": "Service Currently Unavailable",
+                                                                    "sub_code": "isp.unknow-error"}).refund(o, rf).status == "pending")
+            check("R1 支付宝退款 ACQ.SYSTEM_ERROR：记为处理中", ali_ch({"code": "40004", "sub_code": "ACQ.SYSTEM_ERROR"}).refund(o, rf).status == "pending")
+            check("R1 支付宝退款明确业务失败：仍记失败", ali_ch({"code": "40004", "sub_code": "ACQ.TRADE_HAS_FINISHED"}).refund(o, rf).status == "failed")
+
+            a = mkuser(access, "r1"); A = bought(a)
+            mock.refund_mode = "failed"
+            r = svc.refund(A, 3000, 30, "测试", "root")
+            mock.refund_mode = "success"
+            h, b = mock.make_notify(A, 3000, kind="refund", refund_no=r["refund_no"], refund_status="SUCCESS")
+            svc.handle_notify("mock", h, b)
+            check("R1 失败后到达的、验过签的退款成功通知：退款改为成功、订单已退款、会员扣回",
+                  access.store.q1("SELECT status FROM refunds WHERE refund_no=?", (r["refund_no"],))["status"] == "success"
+                  and svc._order(A)["status"] == "refunded" and user(access, a)["member_role"] is None)
+        _run('1.', _sec1)
+        # ---- 2. 处理中的退款能结束；渠道被移除时不留孤儿行；后台可人工处理 ----
+        def _sec2():
+            b2 = mkuser(access, "r2"); B = bought(b2)
+            ch = svc.channels.pop("mock")
+            e = ex(lambda: svc.refund(B, 100, 0, "渠道已移除", "root"))
+            svc.channels["mock"] = ch
+            check("R2 渠道不可用时拒绝退款且不留孤儿行", isinstance(e, AccessError)
+                  and access.store.q1("SELECT COUNT(*) c FROM refunds WHERE order_id=?", (svc._order(B)["id"],))["c"] == 0, e)
+            mock.fail_calls = True
+            r = svc.refund(B, 3000, 30, "请求没到渠道", "root")
+            mock.fail_calls = False
+            clock.advance(seconds=61)
+            svc.sweep()
+            rr = access.store.q1("SELECT * FROM refunds WHERE refund_no=?", (r["refund_no"],))
+            check("R2 请求没到渠道的退款：轮询时用同一退款单号重新提交并结束", rr["status"] == "success" and r["refund_no"] in mock.refunds, dict(rr))
+            c2 = mkuser(access, "r2b"); C = bought(c2)
+            mock.refund_mode = "pending"
+            r = svc.refund(C, 1000, 0, "卡住", "root")
+            mock.refund_mode = "success"
+            e = ex(lambda: svc.resolve_refund(r["refund_no"], "mark_failed", "root", "渠道确认未受理"))
+            check("R2 后台可把处理中的退款人工标记为失败", e is None and access.store.q1("SELECT status FROM refunds WHERE refund_no=?",
+                  (r["refund_no"],))["status"] == "failed", e)
+            check("R2 人工结束后可以再次发起退款", svc.refund(C, 1000, 0, "重新退", "root")["status"] == "success")
+        _run('2.', _sec2)
+        # ---- 3. 补开通：并发只开一次；有处理中的退款时拒绝 ----
+        def _sec3():
+            d = mkuser(access, "r3"); D = order(svc, d)
+            access.grant_membership(d, "root", role="svip", days=1)
+            pay(svc, mock, D)
+            access.update_user(d, "root", clear_member=True)
+            orig = svc._order
+            def slow(no):
+                row = orig(no); time.sleep(0.2); return row
+            svc._order = slow
+            ts_ = [threading.Thread(target=lambda: ex(lambda: svc.fulfill(D, "root"))) for _ in range(2)]
+            [t.start() for t in ts_]; [t.join() for t in ts_]
+            svc._order = orig
+            n = access.store.q1("SELECT COUNT(*) c FROM membership_grants WHERE user_id=? AND source='payment'", (d,))["c"]
+            check("R3 并发补开通只开一次", n == 1, n)
+            e2 = mkuser(access, "r3b"); E = order(svc, e2)
+            access.grant_membership(e2, "root", role="svip", days=1)
+            pay(svc, mock, E)
+            access.update_user(e2, "root", clear_member=True)
+            mock.refund_mode = "pending"
+            svc.refund(E, 3000, 0, "退款中", "root")
+            mock.refund_mode = "success"
+            e = ex(lambda: svc.fulfill(E, "root"))
+            check("R3 有处理中的退款时拒绝补开通", isinstance(e, AccessError) and e.status == 409 and user(access, e2)["member_role"] is None, e)
+        _run('3.', _sec3)
+        # ---- 4. 退款成功时只扣这笔订单当时还占着的时长 ----
+        def _sec4():
+            f = mkuser(access, "r4"); F = bought(f)
+            mock.refund_mode = "pending"
+            r = svc.refund(F, 3000, 30, "VIP 全退", "root")
+            mock.refund_mode = "success"
+            S = bought(f, 3)                     # 退款途中买了 SVIP（升级）
+            exp = user(access, f)["member_expires_at"]
+            mock.refunds[r["refund_no"]] = RefundResult("success")
+            clock.advance(seconds=61); svc.sweep()
+            uf = user(access, f)
+            check("R4 VIP 退款成功不清空之后买的 SVIP", uf["member_role"] == "svip" and abs(uf["member_expires_at"] - exp) < 1, dict(uf))
+        _run('4.', _sec4)
+        # ---- 5. 重叠的退款请求只退一次；幂等键 ----
+        def _sec5():
+            g = mkuser(access, "r5"); G = bought(g)
+            orig_s = svc.refund_suggestion
+            def slow_s(o):
+                out = orig_s(o); time.sleep(0.2); return out
+            svc.refund_suggestion = slow_s
+            mock.refund_mode = "pending"
+            res = []
+            ts_ = [threading.Thread(target=lambda: res.append(ex(lambda: svc.refund(G, 1000, 0, "重叠", "root")))) for _ in range(2)]
+            [t.start() for t in ts_]; [t.join() for t in ts_]
+            svc.refund_suggestion = orig_s
+            mock.refund_mode = "success"
+            n = access.store.q1("SELECT COUNT(*) c FROM refunds WHERE order_id=?", (svc._order(G)["id"],))["c"]
+            check("R5 两个重叠的退款请求只建一笔", n == 1, n)
+            h2 = mkuser(access, "r5b"); H = bought(h2)
+            x1 = svc.refund(H, 500, 0, "幂等", "root", request_key="k-1")
+            x2 = svc.refund(H, 500, 0, "幂等", "root", request_key="k-1")
+            check("R5 同一幂等键的第二次提交返回同一笔退款", x1["refund_no"] == x2["refund_no"] and svc._order(H)["refunded_cents"] == 500)
+        _run('5.', _sec5)
+        # ---- 6. 扣回天数按累计封顶 ----
+        def _sec6():
+            i = mkuser(access, "r6"); I1 = bought(i); I2 = bought(i)
+            svc.refund(I2, 1000, 30, "第一次", "root")
+            exp = user(access, i)["member_expires_at"]
+            e = ex(lambda: svc.refund(I2, 1000, 30, "第二次", "root"))
+            check("R6 同一笔订单累计扣回不能超过它占着的天数（另一笔订单的天数不被吃掉）", isinstance(e, AccessError)
+                  and abs(user(access, i)["member_expires_at"] - exp) < 1, e)
+            check("R6 已扣完的订单不再算在会员链上", svc.refund_suggestion(svc._order(I2))["in_chain"] is False)
+        _run('6.', _sec6)
+        # ---- 7. 金额缺失的已支付通知 ----
+        def _sec7():
+            j = mkuser(access, "r7"); J = order(svc, j)
+            h3, b3 = mock.make_notify(J, None)
+            svc.handle_notify("mock", h3, b3)
+            oj = svc._order(J)
+            check("R7 金额缺失：不存负数，held(amount_unknown)", oj["status"] == "paid" and oj["held_reason"] == "amount_unknown"
+                  and (oj["paid_cents"] is None or oj["paid_cents"] >= 0), dict(oj))
+            mock.trades[J]["paid_amount"] = 3000
+            svc.sync(J)
+            oj = svc._order(J)
+            check("R7 向渠道同步金额后可处理（金额相符 → 可补开通）", oj["paid_cents"] == 3000 and oj["held_reason"] != "amount_unknown"
+                  and ex(lambda: svc.fulfill(J, "root")) is None, dict(oj))
+        _run('7.', _sec7)
+    finally:
+        clock.restore()
+
+    # ---- 8. 模拟渠道只在明确的开发/测试环境、本机地址下允许；非开发环境不能指向支付宝沙箱 ----
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/sandbox/2026-10-15_verify_insight_access.py")
+    suite = importlib.util.module_from_spec(spec); spec.loader.exec_module(suite)
+    def boom(**env):
+        try:
+            suite.make_app(**env); return ""
+        except Exception as e:
+            return str(e) or type(e).__name__
+    check("R8 INSIGHT_ENV 写错（prod）时拒绝 mock", boom(INSIGHT_ENV="prod", INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://127.0.0.1:5181") != "")
+    check("R8 公网地址上拒绝 mock（即使 INSIGHT_ENV=development）",
+          boom(INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="https://dk.dreamotech.cn") != "")
+    check("R8 本机开发环境允许 mock", boom(INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://127.0.0.1:5181") == "")
+    tmp = Path(tempfile.mkdtemp())
+    _, priv, pub = _keypair()
+    (tmp / "a.pem").write_bytes(priv); (tmp / "b.pem").write_bytes(pub)
+    os.chmod(tmp / "a.pem", 0o600); os.chmod(tmp / "b.pem", 0o600)
+    e = boom(INSIGHT_ENV="production", INSIGHT_DATA_MODE="live", INSIGHT_JWT_SECRET="s" * 40, INSIGHT_UPSTREAM_API_KEY="k",
+             INSIGHT_PAY_CHANNELS="alipay", INSIGHT_PAY_PUBLIC_BASE="https://dk.dreamotech.cn", INSIGHT_ALIPAY_APP_ID="1",
+             INSIGHT_ALIPAY_SELLER_ID="2", INSIGHT_ALIPAY_PRIVATE_KEY_FILE=str(tmp / "a.pem"), INSIGHT_ALIPAY_PUBLIC_KEY_FILE=str(tmp / "b.pem"),
+             INSIGHT_ALIPAY_GATEWAY="https://openapi-sandbox.dl.alipaydev.com/gateway.do")
+    check("R8 production 不允许把支付宝网关指向沙箱", "沙箱" in e or "GATEWAY" in e, e)
+
+
+def verify_review_suggestions():
+    """审查意见 9–19（待确认与建议改）中采纳的部分。"""
+    import httpx
+    from cryptography.hazmat.primitives import serialization
+    from insight_api.access.service import AccessError
+    from insight_api.payments.channels import wechat as wx, alipay as ap
+    from insight_api.payments.channels.base import ChannelError
+    clock = Clock()
+    try:
+        access, svc, mock = setup()
+        # 9. 渠道关单一直报错：过了 time_expire 10 分钟后本地关闭，不再无限轮询
+        u = mkuser(access, "s9"); no = order(svc, u)
+        orig_close = mock.close
+        def bad_close(o):
+            raise ChannelError("ACQ.TRADE_STATUS_ERROR")
+        mock.close = bad_close
+        clock.advance(seconds=15 * 60 + 61); svc.sweep()
+        check("S9 关单失败、刚过期：保持待支付，下轮再试", svc._order(no)["status"] == "pending")
+        clock.advance(seconds=11 * 60); svc.sweep()
+        o = svc._order(no)
+        check("S9 过期 10 分钟后仍关不掉：查单确认未付后本地关闭", o["status"] == "closed" and o["close_reason"] == "timeout_unconfirmed", dict(o))
+        mock.close = orig_close
+        # 17. 查单结果异常（商户不符）：关掉并留审计，不再每分钟重查
+        u2 = mkuser(access, "s17"); no2 = order(svc, u2)
+        from insight_api.payments.channels.base import Notice
+        orig_q = mock.query
+        mock.query = lambda o: Notice(order_no=o["order_no"], paid=True, amount_cents=3000, merchant_ok=False)
+        clock.advance(seconds=15 * 60 + 61); svc.sweep()
+        mock.query = orig_q
+        check("S17 查单商户不符：订单关闭（query_anomaly）并有审计", svc._order(no2)["close_reason"] == "query_anomaly"
+              and access.store.q1("SELECT 1 FROM audit_log WHERE action='order_close_anomaly' AND target=?", (no2,)))
+        h, b = mock.make_notify("DKNOPE000000000000000000", 100)
+        svc.handle_notify("mock", h, b)
+        check("S17 后台能看到找不到订单的通知", any(e["outcome"] == "unknown_order" for e in svc.anomalies()))
+        # 13. 复用订单不再调用渠道
+        u3 = mkuser(access, "s13")
+        calls = []
+        orig_create = mock.create
+        mock.create = lambda o, sc, ctx=None: (calls.append(1), orig_create(o, sc))[1]
+        r1 = svc.create(u3, "web", 1, "mock", "pc"); r2 = svc.create(u3, "web", 1, "mock", "pc")
+        mock.create = orig_create
+        check("S13 复用待支付订单时返回缓存的支付参数、不再调用渠道", r1 == r2 and len(calls) == 1)
+        # 15. 垃圾通知每分钟最多记 30 条
+        n0 = access.store.q1("SELECT COUNT(*) c FROM payment_events WHERE verified=0")["c"]
+        for _ in range(50):
+            svc.handle_notify("mock", {"x-mock-sign": "bad"}, b"{}")
+        n1 = access.store.q1("SELECT COUNT(*) c FROM payment_events WHERE verified=0")["c"]
+        check("S15 未验签的垃圾通知每分钟最多记 30 条", n1 - n0 <= 30, n1 - n0)
+        # 18. 退款通知金额与退款单不符：不改状态
+        u4 = mkuser(access, "s18"); no4 = order(svc, u4); pay(svc, mock, no4)
+        mock.refund_mode = "pending"
+        rp = svc.refund(no4, 1000, 0, "测试", "root")
+        mock.refund_mode = "success"
+        h, b = mock.make_notify(no4, 999, kind="refund", refund_no=rp["refund_no"])
+        svc.handle_notify("mock", h, b)
+        check("S18 退款通知金额不符：不当作成功、记审计", access.store.q1("SELECT status FROM refunds WHERE refund_no=?", (rp["refund_no"],))["status"] == "pending"
+              and access.store.q1("SELECT 1 FROM audit_log WHERE action='refund_amount_mismatch'"))
+        # 19. 开通时的非预期异常：记 held(grant_error)，不丢收款
+        u5 = mkuser(access, "s19"); no5 = order(svc, u5)
+        orig_g = access._grant_in_tx
+        def boom(*a, **k):
+            raise RuntimeError("意外")
+        access._grant_in_tx = boom
+        pay(svc, mock, no5)
+        access._grant_in_tx = orig_g
+        o5 = svc._order(no5)
+        check("S19 开通时非预期异常：订单已支付、held(grant_error)", o5["status"] == "paid" and o5["held_reason"] == "grant_error", dict(o5))
+        check("S19 grant_error 的订单核实后可补开通", svc.fulfill(no5, "root")["fulfillment"] == "granted")
+    finally:
+        clock.restore()
+
+    # 10. 微信请求带 Wechatpay-Serial（公钥 ID）
+    _, mpriv, _ = _keypair(); pk, _, ppub = _keypair()
+    seen = {}
+    def h(req):
+        seen.update(req.headers)
+        body = json.dumps({"code_url": "weixin://x"}); ts = str(int(time.time()))
+        return httpx.Response(200, content=body.encode(), headers={"Wechatpay-Timestamp": ts, "Wechatpay-Nonce": "n" * 32,
+                              "Wechatpay-Serial": "PUB_KEY_ID_T", "Wechatpay-Signature": wx.rsa_sign(pk, wx.verify_message(ts, "n" * 32, body))})
+    ch = wx.WechatPayChannel(mchid="1", appid="a", cert_serial="S", private_key_pem=mpriv, apiv3_key=b"k" * 32, public_key_id="PUB_KEY_ID_T",
+                             public_key_pem=ppub, public_base="https://x", transport=httpx.MockTransport(h))
+    ch.create({"order_no": "DK1", "amount_cents": 1, "plan_name": "t", "expires_at": time.time() + 900}, "native")
+    check("S10 微信请求头带 Wechatpay-Serial=公钥 ID（官方切换指引）", seen.get("wechatpay-serial") == "PUB_KEY_ID_T")
+    # 12. 支付宝密钥：PEM 与不带头尾的 base64 都能读
+    k, priv, pub = _keypair()
+    raw_pub = b"".join(l for l in pub.splitlines() if not l.startswith(b"-----"))
+    raw_priv = b"".join(l for l in priv.splitlines() if not l.startswith(b"-----"))
+    pkcs1 = k.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
+    import base64 as b64
+    ok = all(x is not None for x in (ap.load_public_key(raw_pub), ap.load_private_key(raw_priv), ap.load_private_key(b64.b64encode(pkcs1))))
+    check("S12 支付宝公钥/私钥：PEM、无头尾 base64（PKCS#8、PKCS#1）都能读", ok)
+    try:
+        ap.load_public_key(b"not a key")
+        check("S12 无法识别的密钥报清楚的错", False)
+    except ValueError as e:
+        check("S12 无法识别的密钥报清楚的错", "格式无法识别" in str(e))
+
+
 def main():
     verify_orders()
     verify_unused_and_refunds()
@@ -730,6 +1040,8 @@ def main():
     verify_alipay()
     verify_http()
     verify_config()
+    verify_review_fixes()
+    verify_review_suggestions()
     print("| 检查 | 结果 |\n|---|---|")
     for name, ok, detail in RESULTS:
         print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")

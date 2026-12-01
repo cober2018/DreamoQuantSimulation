@@ -87,6 +87,8 @@ class MockChannel:
 
     def refund(self, order, refund) -> RefundResult:
         self._check()
+        if refund["refund_no"] in self.refunds and self.refunds[refund["refund_no"]].status == "success":
+            return self.refunds[refund["refund_no"]]       # 同一退款单号重复提交：幂等
         r = RefundResult(status=self.refund_mode, channel_refund_no=f"MOCKR{secrets.token_hex(5).upper()}",
                          reason="模拟退款失败" if self.refund_mode == "failed" else "")
         self.refunds[refund["refund_no"]] = r
@@ -94,4 +96,4 @@ class MockChannel:
 
     def query_refund(self, order, refund) -> RefundResult:
         self._check()
-        return self.refunds.get(refund["refund_no"], RefundResult(status="pending"))
+        return self.refunds.get(refund["refund_no"], RefundResult(status="not_found"))

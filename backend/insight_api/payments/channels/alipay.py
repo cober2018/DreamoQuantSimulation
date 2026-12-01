@@ -18,6 +18,26 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 from .base import ChannelError, Notice, NotifyRejected, RefundResult, fen_to_yuan, yuan_to_fen
 
+
+def load_private_key(data: bytes):
+    """PEM，或支付宝密钥工具导出的不带头尾的 base64（PKCS#8 或 PKCS#1 的 DER）。"""
+    if b"-----BEGIN" in data:
+        return serialization.load_pem_private_key(data, password=None)
+    try:
+        return serialization.load_der_private_key(base64.b64decode(b"".join(data.split())), password=None)
+    except ValueError:
+        raise ValueError("支付宝应用私钥格式无法识别（应为 PEM 或 base64）") from None
+
+
+def load_public_key(data: bytes):
+    """PEM，或支付宝开放平台复制出来的不带头尾的 base64（SubjectPublicKeyInfo DER）。"""
+    if b"-----BEGIN" in data:
+        return serialization.load_pem_public_key(data)
+    try:
+        return serialization.load_der_public_key(base64.b64decode(b"".join(data.split())))
+    except ValueError:
+        raise ValueError("支付宝公钥格式无法识别（应为 PEM 或 base64）") from None
+
 PROD_GATEWAY = "https://openapi.alipay.com/gateway.do"
 CN = timezone(timedelta(hours=8))
 PAID_STATES = {"TRADE_SUCCESS", "TRADE_FINISHED"}
@@ -78,8 +98,8 @@ class AlipayChannel:
     def __init__(self, *, app_id: str, seller_id: str, private_key_pem: bytes, alipay_public_key_pem: bytes,
                  public_base: str, gateway: str = PROD_GATEWAY, transport: Optional[httpx.BaseTransport] = None):
         self.app_id, self.seller_id = app_id, seller_id
-        self._key = serialization.load_pem_private_key(private_key_pem, password=None)
-        self._alipay_pub = serialization.load_pem_public_key(alipay_public_key_pem)
+        self._key = load_private_key(private_key_pem)
+        self._alipay_pub = load_public_key(alipay_public_key_pem)
         self.gateway = gateway
         base = public_base.rstrip("/")
         self.notify_url = f"{base}/api/v1/pay/notify/alipay"
@@ -140,17 +160,14 @@ class AlipayChannel:
         node_key = method.replace(".", "_") + "_response"
         node = response_node(raw, node_key)
         try:
-            data = json.loads(raw)
+            sign = json.loads(raw).get("sign")
         except ValueError:
             raise ChannelError("支付宝应答不是 JSON") from None
         if node is None:
             raise ChannelError("支付宝应答缺少业务节点")
-        body = data[node_key]
-        # 业务成功的应答必须验签；网关级错误（如 40002 参数错误）支付宝也带签名，同样验
-        sign = data.get("sign")
         if not sign or not rsa2_verify(self._alipay_pub, node, sign):
             raise ChannelError("支付宝应答验签失败")
-        return body
+        return json.loads(node)        # 只用验过签的那段原文
 
     def query(self, order) -> Optional[Notice]:
         r = self._call("alipay.trade.query", {"out_trade_no": order["order_no"]})
@@ -158,6 +175,8 @@ class AlipayChannel:
             if r.get("sub_code") == "ACQ.TRADE_NOT_EXIST":
                 return None
             raise ChannelError(f"支付宝查单失败: {r.get('sub_code') or r.get('code')}")
+        if r.get("out_trade_no") and r["out_trade_no"] != order["order_no"]:
+            raise ChannelError("支付宝查单应答的订单号不符")
         try:
             amount = yuan_to_fen(r.get("total_amount", ""))
         except ValueError:
@@ -167,15 +186,24 @@ class AlipayChannel:
 
     def close(self, order) -> None:
         r = self._call("alipay.trade.close", {"out_trade_no": order["order_no"]})
-        # 用户没扫码时支付宝侧没有交易：视为已关闭
-        if r.get("code") != "10000" and r.get("sub_code") != "ACQ.TRADE_NOT_EXIST":
+        # 用户没扫码时支付宝侧没有交易：视为已关闭。已到 time_expire 自动关闭的交易再关单会报状态不合法，
+        # 调用前已经查过单确认未支付，这里同样视为已关闭（文档未能核实具体应答，见 PAYMENT-SETUP 上线门槛）
+        if r.get("code") != "10000" and r.get("sub_code") not in ("ACQ.TRADE_NOT_EXIST", "ACQ.TRADE_STATUS_ERROR"):
             raise ChannelError(f"支付宝关单失败: {r.get('sub_code') or r.get('code')}")
 
     def refund(self, order, refund) -> RefundResult:
+        try:
+            return self._refund(order, refund)
+        except ChannelError as e:     # 网络或应答问题：渠道可能已受理，按处理中记，之后用同一 out_request_no 重查（幂等）
+            return RefundResult("pending", reason=str(e))
+
+    def _refund(self, order, refund) -> RefundResult:
         r = self._call("alipay.trade.refund", {"out_trade_no": order["order_no"],
                                                "refund_amount": fen_to_yuan(refund["amount_cents"]),
                                                "out_request_no": refund["refund_no"],
                                                "refund_reason": (refund.get("reason") or "")[:100]})
+        if r.get("code") == "20000" or (r.get("sub_code") or "").startswith("isp.") or r.get("sub_code") == "ACQ.SYSTEM_ERROR":
+            return RefundResult("pending", reason=f"{r.get('sub_code') or r.get('code')}")
         if r.get("code") != "10000":
             return RefundResult("failed", reason=f"{r.get('sub_code') or r.get('code')}: {r.get('sub_msg') or r.get('msg') or ''}")
         # fund_change=Y 表示本次请求退款成功；N 可能是重复请求，以退款查询为准
@@ -188,4 +216,5 @@ class AlipayChannel:
             raise ChannelError(f"支付宝退款查询失败: {r.get('sub_code') or r.get('code')}")
         if r.get("refund_status") == "REFUND_SUCCESS":
             return RefundResult("success", channel_refund_no=r.get("trade_no"))
-        return RefundResult("pending")
+        # 没有退款状态：支付宝没有这笔成功的退款（请求没到或没成功）。用同一 out_request_no 重新提交是幂等的
+        return RefundResult("not_found")

@@ -4,6 +4,7 @@ export const ORDER_STATUS: Record<string, string> = {
 }
 export const HELD_REASON: Record<string, string> = {
   downgrade_rejected: '当前等级更高，未开通', account_deleted: '账号已注销', account_disabled: '账号已停用', amount_mismatch: '金额不符',
+  amount_unknown: '实付金额未核实', amount_verified: '金额已核实，待补开通', grant_error: '开通出错，待人工处理',
 }
 export const CHANNEL_LABEL: Record<string, string> = { alipay: '支付宝', wechat: '微信支付', mock: '模拟支付（开发）' }
 export const isMobile = () => /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)
