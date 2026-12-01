@@ -30,6 +30,10 @@ class AccessError(Exception):
         self.status, self.detail, self.headers = status, detail, headers or {}
 
 
+# 付费权益：MCP、数据导出不随免费试用授予（ZS-141）
+PAID_ONLY_PERMS = ("client.mcp", "data.export")
+
+
 @dataclass
 class Principal:
     user_id: int
@@ -115,10 +119,21 @@ class AccessService:
             return user["member_role"]
         return user["base_role"]
 
+    def user_permissions(self, user) -> Dict[str, int]:
+        """账号此刻的权限：按生效等级（含试用）。但付费权益（PAID_ONLY_PERMS）不随试用授予，
+        只在真实等级（付费、后台开通的会员、管理员）本身有时才保留（ZS-141）。"""
+        role = self.effective_role(user)
+        perms = self.role_permissions(role)
+        actual = self.actual_role(user)
+        if role != actual:
+            real = self.role_permissions(actual)
+            perms = {k: v for k, v in perms.items() if k not in PAID_ONLY_PERMS or k in real}
+        return perms
+
     def principal_for(self, user, client: str, session: str, sign_key: str) -> Principal:
         role = self.effective_role(user)
         return Principal(
-            user_id=user["id"], username=user["username"], role=role, perms=self.role_permissions(role),
+            user_id=user["id"], username=user["username"], role=role, perms=self.user_permissions(user),
             client=client, session=session, sign_key=sign_key,
             must_change_password=bool(user["must_change_password"]),
             member_expires_at=user["member_expires_at"] if role == user["member_role"] else None,

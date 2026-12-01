@@ -1,4 +1,5 @@
-"""ZS-141 验证：权限点 client.mcp / data.export 与旧库迁移、公开价格接口、MCP 按等级开放与按账号限流、数据导出 CSV。
+"""ZS-141 验证：权限点 client.mcp / data.export 与旧库迁移、公开价格接口、MCP 按等级开放与按账号限流、数据导出 CSV、
+免费试用不授予 MCP 和导出。
 
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-01_verify_zs141.py
 临时 SQLite + 夹具数据；不连线上。
@@ -222,6 +223,11 @@ def verify_mcp(TestClient):
         b = rpc(tc, t2, "tools/call", call, 21).json()
         check("全站熔断：所有账号合计超过每分钟上限后返回「数据服务繁忙」", "error" in b and "繁忙" in b["error"]["message"], b)
         mcpmod.GLOBAL_PER_MIN = 300
+        # 这一分钟里该账号成功的调用：取数 1 次 + list_datasets 3 次 = 4。熔断那次不该计入，上限设 5 时下一次应放行
+        mcpmod.RATE_LIMITS["svip"] = (5, 2000)
+        c2 = rpc(tc, t2, "tools/call", call, 22).json()
+        check("被全站熔断拒绝的调用不占账号的分钟额度", "error" not in c2, c2)
+        mcpmod.RATE_LIMITS["svip"] = (30, 2000)
 
 
 # ---------------------------------------------------------------- 导出
@@ -256,6 +262,10 @@ def verify_export(TestClient):
         check("内容就是网页同一份数据（上涨家数一致）",
               str(sv.get("/api/v1/overview").json()["data"]["up_count"]) in text)
         check("文件名带看板和日期", "filename*=UTF-8''" in r.headers.get("content-disposition", ""))
+        check("列名用中文（指标目录名称加单位），接口字段名另列一栏", "上涨家数（家）" in text and "全市场成交额（亿元）" in text
+              and "字段,值,接口字段" in text)
+        ti = sv.get("/api/v1/export/industries").content.decode("utf-8")
+        check("列表的列名也用中文（板块名称、当日涨跌幅）", "板块名称" in ti and "当日涨跌幅" in ti, ti[:300])
         c = db(); n = c.execute("SELECT COUNT(*) FROM audit_log WHERE action='data_export' AND actor='svipuser' AND target='overview'").fetchone()[0]; c.close()
         check("导出写审计（谁、哪个看板、哪天）", n == 1)
 
@@ -264,7 +274,7 @@ def verify_export(TestClient):
         t = sv.get("/api/v1/export/themes").content.decode("utf-8")
         check("导出题材页：不含涨跌停个股名单", r.status_code == 200 and "名单样例股" not in t and "跌停样例股" not in t
               and "limit_down_tiers" not in t)
-        check("导出题材页：家数照常", "board_tiers" in t and "count" in t)
+        check("导出题材页：连板梯队家数照常（中文列名：梯队、家数）", "连板梯队" in t and "梯队,家数" in t, t[:400])
 
         for ds in ("participation", "industries", "history", "calendar"):
             check(f"SVIP 导出 {ds}：200", sv.get(f"/api/v1/export/{ds}").status_code == 200)
@@ -282,11 +292,60 @@ def verify_export(TestClient):
         check("成分股统计导出：有权限时可用（200 或上游无数据也不报 5xx）", r.status_code < 500, r.status_code)
         check("VIP 导出成分股：403", vp.get("/api/v1/export/industries/BK0001/members").status_code == 403)
 
+        perms = {"page.overview": 1, "page.industries": 1, "client.web": 1, "data.export": 1,
+                 "data.history_days": 30, "max_sessions": 2}
+        r = adm.post("/api/v1/admin/roles", json={"name": "exp_nomem", "label": "可导出无成分股", "permissions": perms})
+        check("建自定义角色：有行业页和导出、没有成分股", r.status_code == 200, r.text)
+        nm, _ = member(tc, adm, "exportnomem", "exp_nomem")
+        check("该角色能导出行业比较", nm.get("/api/v1/export/industries").status_code == 200)
+        r = nm.get("/api/v1/export/industries/BK0001/members")
+        check("没有 data.members：成分股导出 403（与网页一致）", r.status_code == 403, r.text)
+        check("网页上看成分股同样 403（对照）", nm.get("/api/v1/industries/BK0001/members").status_code == 403)
+
         mainmod.EXPORT_LIMITS = (2, 200)
         sv2, _ = member(tc, adm, "svipuser2", "svip")
         codes = [sv2.get("/api/v1/export/calendar").status_code for _ in range(3)]
         check("导出按账号限流：超过每分钟上限 429", codes == [200, 200, 429], codes)
         mainmod.EXPORT_LIMITS = (10, 200)
+
+
+def verify_trial(TestClient):
+    """免费试用把生效等级抬到 svip，但 MCP 和导出不随试用授予，只认真实等级。"""
+    future = time.strftime("%Y-%m-%d", time.localtime(time.time() + 30 * 86400))
+    with TestClient(make_app(INSIGHT_MCP_ENABLED="1", INSIGHT_TRIAL_ROLE="svip", INSIGHT_TRIAL_UNTIL=future),
+                    base_url="http://testserver") as tc:
+        adm = admin(tc)
+        fr, _ = member(tc, adm, "trialfree")
+        sv, _ = member(tc, adm, "trialsvip", "svip")
+        me = fr.get("/api/v1/auth/me", signed=False).json()
+        check("试用中：免费账号生效等级为 svip，能看全部看板", me["role"] == "svip" and "page.history" in me["permissions"], me["role"])
+        check("试用中：免费账号的权限里没有 client.mcp、data.export（前端据此显示「SVIP 可导出」）",
+              "client.mcp" not in me["permissions"] and "data.export" not in me["permissions"], me["permissions"])
+        r = fr.get("/api/v1/account/mcp-tokens")
+        check("试用中：免费账号管理 MCP 令牌 403（账号页显示「MCP 需要 SVIP」）", r.status_code == 403, r.text)
+        check("试用中：免费账号导出 403", fr.get("/api/v1/export/overview").status_code == 403)
+        check("试用中：免费账号照常看数据页（试用其他权益不变）", fr.get("/api/v1/history").status_code == 200)
+        me2 = sv.get("/api/v1/auth/me", signed=False).json()
+        check("后台开通的 SVIP：权限含 client.mcp、data.export", "client.mcp" in me2["permissions"] and "data.export" in me2["permissions"])
+        check("后台开通的 SVIP：MCP 令牌可用、导出可用", sv.get("/api/v1/account/mcp-tokens").status_code == 200
+              and sv.get("/api/v1/export/overview").status_code == 200)
+        tok = sv.post("/api/v1/account/mcp-tokens", json={"name": "t"}).json()["token"]
+        check("后台开通的 SVIP：/mcp 可用", rpc(tc, tok, "tools/list").status_code == 200)
+        t = {x["role"]: x for x in tc.get("/api/v1/meta/pricing").json()["tiers"]}
+        check("价格页权益表按等级本身显示（SVIP 有 MCP、导出；免费没有），不受试用影响",
+              t["svip"]["mcp"] and t["svip"]["export"] and not t["free"]["mcp"] and not t["free"]["export"])
+        # 名单放行在试用中照常
+    past = time.strftime("%Y-%m-%d", time.localtime(time.time() - 30 * 86400))
+    with TestClient(make_app(INSIGHT_MCP_ENABLED="1", INSIGHT_TRIAL_ROLE="svip", INSIGHT_TRIAL_UNTIL=past),
+                    base_url="http://testserver") as tc:
+        adm = admin(tc)
+        fr, _ = member(tc, adm, "afterfree")
+        sv, _ = member(tc, adm, "aftersvip", "svip")
+        me = fr.get("/api/v1/auth/me", signed=False).json()
+        check("试用结束后：免费账号回到免费等级，MCP 403、导出 403", me["role"] == "free"
+              and fr.get("/api/v1/account/mcp-tokens").status_code == 403 and fr.get("/api/v1/export/overview").status_code == 403, me["role"])
+        check("试用结束后：后台开通的 SVIP 照常可用 MCP 和导出", sv.get("/api/v1/account/mcp-tokens").status_code == 200
+              and sv.get("/api/v1/export/overview").status_code == 200)
 
 
 def main():
@@ -296,6 +355,7 @@ def main():
     verify_pricing(TestClient)
     verify_mcp(TestClient)
     verify_export(TestClient)
+    verify_trial(TestClient)
     print("| 检查 | 结果 |\n|---|---|")
     for name, ok, detail in RESULTS:
         print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")

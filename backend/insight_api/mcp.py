@@ -197,11 +197,11 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
     tokens = McpTokens(access.store)
 
     def allowed(user) -> bool:
-        """当前生效等级带 client.mcp（默认 svip、admin），或在 INSIGHT_MCP_USERS 名单里（内测与个别放行）。
+        """真实等级带 client.mcp（默认 svip、admin；免费试用不算），或在 INSIGHT_MCP_USERS 名单里（内测与个别放行）。
         每次请求都按当前等级判断：会员到期立即不能用，令牌不吊销，续费后恢复。"""
         if user["username"] in settings.mcp_users:
             return True
-        return bool(access.role_permissions(access.effective_role(user)).get("client.mcp"))
+        return bool(access.user_permissions(user).get("client.mcp"))      # 试用不给 MCP
 
     # ---------------- 账号页：令牌管理（签名网页会话） ----------------
     def web_user(request: Request):
@@ -324,16 +324,22 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
             logger.info("mcp_call tool=%s user=%s result=%s args=%s", tool.name, p.user_id, result, params_hash(raw))
 
         per_min, per_day = RATE_LIMITS.get(p.role, RATE_LIMITS["free"])
+        passed: list = []
+        # 先按账号，再全站熔断；后面的没过时撤销前面已记的数，被拒的请求不占任何额度
         for key, limit, window, text in (
                 (f"mcp:d:u{p.user_id}", per_day, 86400, f"已达 24 小时调用上限（当前等级 {per_day} 次）"),
                 (f"mcp:m:u{p.user_id}", per_min, 60, f"调用过于频繁（当前等级每分钟最多 {per_min} 次）"),
-                ("mcp:all", GLOBAL_PER_MIN, 60, "数据服务繁忙")):        # 先按账号，再全站熔断
+                ("mcp:all", GLOBAL_PER_MIN, 60, "数据服务繁忙")):
             ok, wait = gate.limiter.hit(key, limit, window)
-            if not ok:
-                if key == "mcp:all":
-                    logger.warning("mcp global limit reached (%d/min)", GLOBAL_PER_MIN)
-                log("rate_limited")
-                return rpc_error(msg_id, RATE_LIMITED, f"{text}，请 {wait} 秒后再试", {"retry_after": wait})
+            if ok:
+                passed.append(key)
+                continue
+            for k in passed:
+                gate.limiter.undo(k)
+            if key == "mcp:all":
+                logger.warning("mcp global limit reached (%d/min)", GLOBAL_PER_MIN)
+            log("rate_limited")
+            return rpc_error(msg_id, RATE_LIMITED, f"{text}，请 {wait} 秒后再试", {"retry_after": wait})
 
         if not permitted(tool, p):
             log("denied")

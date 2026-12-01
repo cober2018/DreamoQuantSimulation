@@ -24,6 +24,13 @@ class SlidingLimiter:
             q.append(now)
             return True, 0
 
+    def undo(self, key: str) -> None:
+        """撤销最近一次放行的计数（后续检查没过、这次请求实际没有执行时用）。"""
+        with self._lock:
+            q = self._hits.get(key)
+            if q:
+                q.pop()
+
 
 class Blocklist:
     def __init__(self) -> None:

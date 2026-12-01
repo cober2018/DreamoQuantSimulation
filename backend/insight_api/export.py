@@ -5,6 +5,7 @@
 - 开头两行是来源、数据日、溯源码和使用约定，末行再写一遍使用约定。
 - data 里的标量（含嵌套对象，键用点连接）放在「概要」一节；对象列表各成一节（表头 + 行），
   单元格里的嵌套列表或对象写成 JSON。
+- 字段名用中文：指标目录里有的用「名称（单位）」，常见的通用字段用 COMMON_LABELS，其余保留接口字段名。
 """
 from __future__ import annotations
 
@@ -15,6 +16,40 @@ import time
 from typing import Any, Dict, List, Tuple
 
 NOTICE = "数据来源：知数星耀数据服务。仅供个人研究和学习，不构成投资建议；不得转售或再分发。"
+
+# 指标目录之外、各看板都常见的字段
+COMMON_LABELS = {
+    "trade_date": "交易日", "source_trade_date": "来源数据日", "sector_code": "板块代码", "sector_name": "板块名称",
+    "idx_type": "板块分类", "industry": "行业", "tier": "梯队", "count": "家数", "value": "数值",
+    "numerator": "分子", "denominator": "分母", "definition": "口径说明", "unit": "单位", "note": "说明",
+    "status": "状态", "event_date": "日期", "event_time": "时间", "country": "国家或地区", "title": "事件",
+    "event_type_label": "事件类型", "period": "统计期", "previous_value": "前值", "actual_value": "公布值",
+    "consensus_value": "预期值", "consensus_source": "预期来源", "publication_status": "公布状态",
+    "available_count": "可用数", "total_count": "总数", "net_flow": "资金净流入", "member_count": "成分股数",
+}
+
+
+def _labels() -> Dict[str, str]:
+    from .indicator_catalog import INDICATORS
+    out: Dict[str, str] = {}
+    for ind in INDICATORS.values():
+        name = f"{ind.label}（{ind.unit}）" if ind.unit else ind.label
+        for p in ind.paths:
+            if "[" in p and "[]" not in p:
+                continue                                    # 形如 a[key=k] 的选择项不做列名映射
+            out.setdefault(p[5:] if p.startswith("data.") else p, name)
+    return out
+
+
+LABELS = _labels()
+
+
+def label(path: str) -> str:
+    """path：相对 data 的位置，列表列写成 list[].col。"""
+    if path in LABELS:
+        return LABELS[path]
+    last = path.rsplit(".", 1)[-1]
+    return COMMON_LABELS.get(last, path)
 
 
 def _flatten(prefix: str, value: Any, out: List[Tuple[str, Any]], tables: List[Tuple[str, List[Dict[str, Any]]]]) -> None:
@@ -65,15 +100,15 @@ def to_csv(title: str, result: Dict[str, Any], params: Dict[str, Any]) -> bytes:
     _flatten("", result.get("data") or {}, scalars, tables)
     if scalars:
         w.writerow(["[概要]"])
-        w.writerow(["字段", "值"])
+        w.writerow(["字段", "值", "接口字段"])
         for k, v in scalars:
-            w.writerow([k, _cell(v)])
+            w.writerow([label(k), _cell(v), k])
         w.writerow([])
     for name, rows in tables:
         flat = [_row_flat(r) for r in rows]
         head = list(dict.fromkeys(k for r in flat for k in r))
-        w.writerow([f"[{name}]"])
-        w.writerow(head)
+        w.writerow([f"[{label(name)}]" if label(name) != name else f"[{name}]"])
+        w.writerow([label(f"{name}[].{k}") for k in head])
         for r in flat:
             w.writerow([_cell(r.get(k)) for k in head])
         w.writerow([])
