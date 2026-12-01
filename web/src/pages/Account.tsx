@@ -279,6 +279,7 @@ export function Component() {
                 <Button variant="outline" onClick={out}>退出登录</Button>
                 <Button variant="outline" onClick={outAll}>退出所有设备</Button>
               </div>
+              <p className="mt-2 text-xs leading-relaxed text-ink-3">「退出所有设备」会让本账号在所有网页、小程序上的登录失效，已生成的大模型客户端令牌也会一起失效，客户端需要换新令牌才能继续读取数据。</p>
               {outAllMsg && <Notice tone="error" className="mt-3">{outAllMsg}</Notice>}
             </Panel>
           </BlurFade>
