@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { PageHead } from '@/components/shell/PageHead'
+import { RecordLine } from '@/components/shell/RecordLine'
 import { Panel } from '@/components/shell/Panel'
 import { Notice } from '@/components/shell/Notice'
 import { PasswordInput } from '@/components/shell/PasswordInput'
@@ -287,6 +288,8 @@ export function Component() {
         </div>
         {mcpData && <div className="xl:col-span-7"><BlurFade delay={0.1}><McpPanel data={mcpData} /></BlurFade></div>}
       </div>
+      {/* 账号页只挂备案号，不放投资免责声明 */}
+      <footer className="mt-8 text-xs leading-relaxed text-ink-3"><RecordLine /></footer>
     </section>
   )
 }

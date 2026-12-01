@@ -2,8 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { fmt, SERVICE_NAMES, type Envelope } from '@/lib/api'
 import { payOn } from '@/lib/auth'
-import { ICP_RECORD } from '@/intro/content'
-import { usePsbRecord } from '@/components/site/SiteFooter'
+import { RecordLine } from './RecordLine'
 
 export const DISCLAIMER = '本平台提供市场数据与历史统计，仅供研究和学习参考，不构成任何投资建议、证券推荐或交易指令。数据可能存在延迟、缺失或误差，请以交易所及上市公司的官方披露为准。投资有风险，决策请独立判断。'
 const LABELS: Record<string, string> = {
@@ -31,7 +30,6 @@ interface Props {
 }
 
 export function PageFrame({ title, question, env, loading, tools, onRetry, onJump, children }: Props) {
-  const psb = usePsbRecord()
   // 数据中台慢时（约 10 秒仍未返回）提示用户稍后刷新，不一直转圈
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -122,10 +120,7 @@ export function PageFrame({ title, question, env, loading, tools, onRetry, onJum
       {/* 数据页页脚：免责声明之下挂 ICP 备案号，公安备案号有配置时一并显示 */}
       <footer className="mt-8 text-xs leading-relaxed text-ink-3">
         <p>{DISCLAIMER}</p>
-        <p className="mt-2 flex flex-wrap gap-x-4 [&_a]:text-ink-2 [&_a:hover]:underline">
-          <a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">{ICP_RECORD}<span className="sr-only">（在新窗口打开）</span></a>
-          {psb && <a href={`https://beian.mps.gov.cn/#/query/webSearch?code=${psb.code}`} rel="noopener" target="_blank">{psb.text}<span className="sr-only">（在新窗口打开）</span></a>}
-        </p>
+        <RecordLine className="mt-2" />
       </footer>
     </section>
   )
