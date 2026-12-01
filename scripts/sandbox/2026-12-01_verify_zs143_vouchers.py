@@ -295,6 +295,151 @@ def verify_trial():
         clock.restore()
 
 
+def verify_review1():
+    """二期审查意见（2026-12-02）第 1–5、9 条。"""
+    from insight_api.access.service import AccessError, AccessService
+    from insight_api.access.store import Store
+    clock = Clock()
+    try:
+        access, svc, mock, ids = setup()
+        V, st = svc.vouchers, access.store
+
+        # 1. 新人券按规范化邮箱每个只发一次，注销后仍记得
+        clock.advance(seconds=5)
+        vr = vtype(svc, name="新人券", auto_register=True)
+        clock.advance(seconds=5)
+
+        def reg(name, email):
+            uid = access._create_user(name, "Passw0rd-Test-1", email=email)
+            access._email_verified(uid)
+            return uid, len(uvs(access, uid, vr))
+
+        a, n = reg("farm0", "One+a@Mail.com")
+        check("新人券：第一次注册、验证邮箱后发一张", n == 1, n)
+        access._delete_user(user(access, a), by_admin=None, reason="", ip="1.1.1.1")
+        _, n = reg("farm1", "one@mail.com")
+        check("同一邮箱注销后再注册：不再发新人券", n == 0, n)
+        _, n = reg("farm2", "ONE+b@mail.com")
+        check("加号别名、大小写不同：不再发", n == 0, n)
+        _, n = reg("gm0", "a.b.c@gmail.com")
+        _, n2 = reg("gm1", "abc+x@googlemail.com")
+        check("gmail 去掉点后相同：不再发", n == 1 and n2 == 0, (n, n2))
+        _, n = reg("farm3", "other@mail.com")
+        check("别的邮箱照常发", n == 1, n)
+        cols = [r[1] for r in st._conn.execute("PRAGMA table_info(voucher_email_claims)")]
+        dump = " ".join(str(v) for r in st.q("SELECT * FROM voucher_email_claims") for v in tuple(r))
+        check("记录表不存邮箱原文、不关联用户", cols and "user_id" not in cols and "email" not in cols
+              and "mail" not in dump and "one" not in dump, (cols, dump[:80]))
+        keys = access._secrets
+        access._secrets = ["y" * 48] + list(keys)
+        _, n = reg("farm1b", "one+r@mail.com")
+        access._secrets = keys
+        check("换了新密钥、旧密钥还在列表里：仍认得", n == 0, n)
+        b = mkuser(access, "plain")
+        st.x("UPDATE users SET email='one+p@mail.com' WHERE id=?", (b,))
+        r = V.issue_to(vr, ["plain"], "root")
+        check("只约束注册自动发：后台指定发放不受影响", r["issued"] == 1, r)
+        V.email_keep_days = 30
+        clock.advance(days=31)
+        _, n = reg("farm4", "one+c@mail.com")
+        check("超过保留期（可配置）后记录清掉，可再领", n == 1, n)
+        low = st.q1("SELECT MIN(price_cents) p FROM plans WHERE listed=1 AND test_only=0")["p"]
+        check("后台警告：注册自动发且面额不低于最便宜的上架套餐",
+              V.auto_warning(vtype(svc, name="大额", face_cents=low, auto_register=True))
+              and not V.auto_warning(vtype(svc, name="小额", face_cents=low - 1, auto_register=True))
+              and not V.auto_warning(vtype(svc, name="非自动", face_cents=99900)))
+        e = ex(lambda: V.save(None, {"name": "x", "face_cents": 99900, "valid_days": 3, "auto_register": True}, "root"))
+        check("警告不拦截", e is None, e)
+
+        # 2. 作废时锁在待支付订单上的券：释放后直接作废
+        u = mkuser(access, "esc")
+        ve = vtype(svc, name="回滚")
+        V.issue_to(ve, ["esc"], "root")
+        x = uvs(access, u, ve)[0]["id"]
+        o = svc.create(u, "web", ids["VIP 月卡"], "mock", "pc", voucher_id=x)["order_no"]
+        n = V.void_unused(ve, "root")
+        svc.cancel(u, o)
+        check("作废时被锁的券：订单关掉后直接作废，不回到未使用", n == 1 and uvs(access, u, ve)[0]["status"] == "void",
+              (n, uvs(access, u, ve)[0]["status"]))
+        u2 = mkuser(access, "esc2")
+        V.issue_to(ve, ["esc2"], "root")
+        st.x("UPDATE user_vouchers SET status='unused' WHERE user_id=?", (u2,))
+        x2 = uvs(access, u2, ve)[0]["id"]
+        st.x("UPDATE vouchers SET status='active' WHERE id=?", (ve,))
+        o2 = svc.create(u2, "web", ids["VIP 月卡"], "mock", "pc", voucher_id=x2)["order_no"]
+        V.void_unused(ve, "root")
+        pay(svc, mock, o2)
+        check("被标记的券：订单照常付款时记为已用（按券后价收的钱）", svc._order(o2)["fulfillment"] == "granted"
+              and uvs(access, u2, ve)[0]["status"] == "used")
+
+        # 3. 挂起的零元订单：后台可以关闭，释放券和折抵
+        u = mkuser(access, "dead")
+        vz = vtype(svc, name="足额", face_cents=200000)
+        no = svc.create(u, "web", ids["VIP 月卡"], "mock", "pc")["order_no"]
+        pay(svc, mock, no)
+        V.issue_to(vz, ["dead"], "root")
+        x = uvs(access, u, vz)[0]["id"]
+        orig = svc._settle_zero
+
+        def disabled_in_between(order_no):
+            st.x("UPDATE users SET disabled=1 WHERE id=?", (u,))
+            return orig(order_no)
+        svc._settle_zero = disabled_in_between
+        U = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True, voucher_id=x)["order_no"]
+        svc._settle_zero = orig
+        st.x("UPDATE users SET disabled=0 WHERE id=?", (u,))
+        check("（前提）零元订单挂起、券锁定", svc._order(U)["fulfillment"] == "held" and uvs(access, u, vz)[0]["status"] == "locked")
+        e = ex(lambda: svc.close_held_zero(no, "root"))
+        check("关闭挂起零元订单：普通订单 409", isinstance(e, AccessError) and e.status == 409, e)
+        svc.close_held_zero(U, "root")
+        o = svc._order(U)
+        check("关闭挂起零元订单：订单已关闭、券回到未使用、折抵释放、写审计",
+              o["status"] == "closed" and o["fulfillment"] != "held" and uvs(access, u, vz)[0]["status"] == "unused"
+              and not st.q1("SELECT 1 FROM order_credits WHERE order_id=? AND status<>'released'", (o["id"],))
+              and st.q1("SELECT 1 FROM audit_log WHERE action='order_close_held_zero' AND target=?", (U,)), dict(o))
+        e1 = ex(lambda: svc.close_held_zero(U, "root"))
+        e2 = ex(lambda: svc.fulfill(U, "root"))
+        check("关闭后不能再关、不能补开通", isinstance(e1, AccessError) and e1.status == 409
+              and isinstance(e2, AccessError) and e2.status == 409, (e1, e2))
+
+        # 5. order_zero_pay 审计记券和来源订单
+        u = mkuser(access, "zaud")
+        no = svc.create(u, "web", ids["VIP 月卡"], "mock", "pc")["order_no"]
+        pay(svc, mock, no)
+        V.issue_to(vz, ["zaud"], "root")
+        x = uvs(access, u, vz)[0]["id"]
+        Z0 = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True, voucher_id=x)["order_no"]
+        import json as _json
+        d = _json.loads(st.q1("SELECT detail FROM audit_log WHERE action='order_zero_pay' AND target=?", (Z0,))["detail"])
+        check("order_zero_pay 审计带券和来源订单", d.get("user_voucher_id") == x and d.get("sources") == [no], d)
+
+        # 9. 发给全部：报告发了多少、跳过多少、为什么停
+        st.x("UPDATE users SET base_role='admin' WHERE id=?", (mkuser(access, "adm2"),))
+        vq = vtype(svc, name="限量", total=3)
+        r = V.issue_all(vq, "root")
+        check("发给全部：到总量停下并说明", r["issued"] == 3 and r["stopped"] == "total" and r["skipped_admin"] >= 1
+              and r["not_reached"] > 0, r)
+        vq2 = vtype(svc, name="全员")
+        V.issue_to(vq2, ["plain"], "root")
+        r = V.issue_all(vq2, "root")
+        check("发给全部：已有的算跳过，正常发完 stopped 为空", r["skipped_have"] == 1 and r["stopped"] is None
+              and r["not_reached"] == 0, r)
+        st.x("UPDATE vouchers SET status='disabled' WHERE id=?", (vq2,))
+        r = V.issue_all(vq2, "root")
+        check("发给全部：券种停用时说明原因", r["issued"] == 0 and r["stopped"] == "disabled", r)
+    finally:
+        clock.restore()
+
+    # 4. 两个管理员同时结束试用：第二个 409，不是 500
+    import tempfile
+    path = str(Path(tempfile.mkdtemp()) / "t.db")
+    a1 = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
+    a2 = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
+    a1.end_trial("root")
+    e = ex(lambda: a2.end_trial("root2"))
+    check("并发结束试用：后到的 409（不是 500）", isinstance(e, AccessError) and e.status == 409, repr(e))
+
+
 def verify_http():
     from fastapi.testclient import TestClient
     spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/sandbox/2026-10-15_verify_insight_access.py")
@@ -479,6 +624,7 @@ def main():
     verify_types_and_issue()
     verify_orders()
     verify_trial()
+    verify_review1()
     verify_http()
     verify_property()
     if "--long" in sys.argv:

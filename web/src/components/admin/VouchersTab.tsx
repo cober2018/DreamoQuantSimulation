@@ -45,6 +45,7 @@ export function VouchersTab() {
   const [f, setF] = useState(EMPTY)
   const [editing, setEditing] = useState<number | null>(null)
   const [codes, setCodes] = useState<string[]>([])
+  const [warn, setWarn] = useState('')
   const set = (patch: Partial<typeof EMPTY>) => setF((x) => ({ ...x, ...patch }))
 
   function body(status = 'active') {
@@ -57,7 +58,7 @@ export function VouchersTab() {
   async function save() {
     const r = editing ? await act('PUT', `/api/v1/admin/vouchers/${editing}`, body(), '已保存')
       : await act('POST', '/api/v1/admin/vouchers', body(), '已新建券种')
-    if (r.ok) { setF(EMPTY); setEditing(null) }
+    if (r.ok) { setF(EMPTY); setEditing(null); setWarn(r.data.warning || '') }
   }
   function edit(v: any) {
     setEditing(v.id)
@@ -77,7 +78,10 @@ export function VouchersTab() {
   async function issueAll(v: any) {
     const x = await promptDialog({ title: `发「${v.name}」给全部已注册账号`, body: '每个账号一张（管理员、停用、注销的不发）。重复点只会补发没发到的。',
       confirmText: '发给全部', fields: [{ key: 'confirm', label: '输入「发给全部」确认', required: true }] })
-    if (x) await act('POST', `/api/v1/admin/vouchers/${v.id}/issue-all`, { confirm: x.confirm }, '已发放')
+    const STOP: Record<string, string> = { total: '已到总量', issue_until: '已过发放截止', disabled: '券种已停用' }
+    if (x) await act('POST', `/api/v1/admin/vouchers/${v.id}/issue-all`, { confirm: x.confirm }, (d) =>
+      `发了 ${d.issued} 张；已有的 ${d.skipped_have} 个、管理员 ${d.skipped_admin} 个没发` +
+      (d.stopped ? `；${STOP[d.stopped] || d.stopped}，还有 ${d.not_reached} 个没发到` : ''))
   }
   async function makeCodes(v: any) {
     const x = await promptDialog({ title: `生成「${v.name}」兑换码`, body: '兑换码只显示这一次，请当场复制。', confirmText: '生成',
@@ -87,7 +91,7 @@ export function VouchersTab() {
     if (r.ok) setCodes(r.data.codes)
   }
   async function voidAll(v: any) {
-    const x = await promptDialog({ title: `作废「${v.name}」所有未使用的券`, body: '已用的、锁在待支付订单上的不动。作废后批量发放也不会重发。',
+    const x = await promptDialog({ title: `作废「${v.name}」所有未使用的券`, body: '已用的不动。锁在待支付订单上的，订单关掉后直接作废；订单付了款就算用掉。作废后批量发放也不会重发。',
       confirmText: '作废', fields: [{ key: 'confirm', label: '输入「作废」确认', required: true }] })
     if (x) await act('POST', `/api/v1/admin/vouchers/${v.id}/void-unused`, { confirm: x.confirm }, '已作废')
   }
@@ -128,6 +132,7 @@ export function VouchersTab() {
             </TableBody>
           </Table>
         </QueryState>
+        {warn && <Notice tone="error" className="mt-3">{warn}</Notice>}
         {codes.length > 0 && (
           <Notice className="mt-3">兑换码（只显示这一次）：<Textarea readOnly value={codes.join('\n')} rows={Math.min(8, codes.length)} className="mt-2 font-mono text-xs" /></Notice>
         )}
@@ -140,11 +145,11 @@ export function VouchersTab() {
           <div className="grid gap-1.5"><Label htmlFor="v-roles">适用等级（逗号分隔，空为全部）</Label><Input id="v-roles" placeholder="vip,svip" value={f.roles} onChange={(e) => set({ roles: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="v-days">套餐至少多少天（0 为不限）</Label><Input id="v-days" type="number" value={f.min_days} onChange={(e) => set({ min_days: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="v-valid">领取后有效天数</Label><Input id="v-valid" type="number" value={f.valid_days} onChange={(e) => set({ valid_days: e.target.value })} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="v-per">每人限领</Label><Input id="v-per" type="number" value={f.per_user} onChange={(e) => set({ per_user: e.target.value })} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="v-per">每人最多几张（各种发放方式合计；发给全部、注册自动发各最多一张）</Label><Input id="v-per" type="number" value={f.per_user} onChange={(e) => set({ per_user: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="v-total">总量（空为不限）</Label><Input id="v-total" type="number" value={f.total} onChange={(e) => set({ total: e.target.value })} /></div>
           <div className="grid gap-1.5"><Label htmlFor="v-note">备注</Label><Input id="v-note" value={f.note} onChange={(e) => set({ note: e.target.value })} /></div>
         </div>
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={f.auto_register} onCheckedChange={(c) => set({ auto_register: !!c })} />注册后自动发放（只发给打开之后注册、验证了邮箱的账号，每人一张）</label>
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={f.auto_register} onCheckedChange={(c) => set({ auto_register: !!c })} />注册后自动发放（只发给打开之后注册、验证了邮箱的账号，每人一张；同一邮箱只发一次，注销再注册也不再发）</label>
         <div className="mt-3 flex gap-2">
           <Button size="sm" disabled={!f.name.trim() || !(cents(f.face) > 0)} onClick={() => void save()}>{editing ? '保存' : '新建'}</Button>
           {editing && <Button size="sm" variant="outline" onClick={() => { setEditing(null); setF(EMPTY) }}>取消编辑</Button>}

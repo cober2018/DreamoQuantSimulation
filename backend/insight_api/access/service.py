@@ -116,8 +116,13 @@ class AccessService:
         if not self.trial_active():
             raise AccessError(409, "现在没有进行中的试用")
         now = time.time()
-        self.store.x("INSERT INTO meta(key,value) VALUES('trial_ended_at',?)", (str(now),))
-        self.trial_ended_at = now
+        # 两个管理员同时点：后到的插入不进去，按「已经结束」处理（409），并以库里的时间为准
+        with self.store.tx() as c:
+            hit = c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('trial_ended_at',?)", (str(now),)).rowcount
+            row = c.execute("SELECT value FROM meta WHERE key='trial_ended_at'").fetchone()
+        self.trial_ended_at = float(row["value"])
+        if hit != 1:
+            raise AccessError(409, "试用已经结束")
         self.store.audit(actor, "trial_end", self.trial_role, {"configured_until": self.trial_until})
         return self.trial_status()
 

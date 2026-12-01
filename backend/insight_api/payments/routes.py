@@ -238,12 +238,14 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     @r.post("/admin/vouchers")
     def admin_voucher_create(body: VoucherIn, request: Request):
         p = admin(request)
-        return {"id": call(orders.vouchers.save, None, body.model_dump(), p.username)}
+        vid = call(orders.vouchers.save, None, body.model_dump(), p.username)
+        return {"id": vid, "warning": orders.vouchers.auto_warning(vid)}
 
     @r.put("/admin/vouchers/{voucher_id}")
     def admin_voucher_update(voucher_id: int, body: VoucherIn, request: Request):
         p = admin(request)
-        return {"id": call(orders.vouchers.save, voucher_id, body.model_dump(), p.username)}
+        vid = call(orders.vouchers.save, voucher_id, body.model_dump(), p.username)
+        return {"id": vid, "warning": orders.vouchers.auto_warning(vid)}
 
     @r.post("/admin/vouchers/{voucher_id}/issue")
     def admin_voucher_issue(voucher_id: int, body: IssueIn, request: Request):
@@ -290,6 +292,13 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     def admin_fulfill(order_no: str, request: Request):
         p = admin(request)
         return call(orders.fulfill, order_no, p.username)
+
+    @r.post("/admin/orders/{order_no}/close-held-zero")
+    def admin_close_held_zero(order_no: str, body: ConfirmIn, request: Request):
+        p = admin(request)
+        if body.confirm != "关闭":
+            raise HTTPException(422, "请输入「关闭」确认")
+        return call(orders.close_held_zero, order_no, p.username)
 
     @r.post("/admin/orders/{order_no}/invoice")
     def admin_invoice(order_no: str, body: InvoiceIn, request: Request):

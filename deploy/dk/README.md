@@ -223,5 +223,8 @@ sudo certbot renew --dry-run
 ## 13. 试用期运营
 
 - 延长试用：改 `INSIGHT_TRIAL_UNTIL`，`systemctl restart dk-insight-api`。不写库，所有用户同时生效。
-- 结束试用：删除 `INSIGHT_TRIAL_ROLE/UNTIL` 两行并重启，用户回到真实等级（默认 free）；或者等截止日自然结束。
+- 结束试用：后台「代金券与试用」→「结束全员试用」（输入「结束试用」确认），立即生效、不改配置、不重启，后台不能恢复；
+  误点时用服务器上的 `deploy/dk/scripts/trial_reopen.py --yes` 删掉标记后重启。也可以删除 `INSIGHT_TRIAL_ROLE/UNTIL` 两行并重启，或等截止日自然结束。
+  前提：「试用已结束」的标记在进程启动时读入内存，只在当前这种单个 uvicorn 进程的部署下立即对所有请求生效；
+  以后如果起多个进程，点完按钮要重启服务，其他进程才会结束试用。
 - 打开付费：资质与支付打通后设置 `INSIGHT_PAYMENT_ENABLED=1` 并重启；套餐页、开通入口、兑换入口随之出现，代码无需改动。

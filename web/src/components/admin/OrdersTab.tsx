@@ -43,6 +43,11 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
       fields: [{ key: 'note', label: '依据', required: true }] })
     if (v) await run('POST', `/api/v1/admin/refunds/${r.refund_no}/resolve`, { action, note: v.note }, '已标记失败')
   }
+  async function closeHeldZero() {
+    const v = await promptDialog({ title: '关闭这笔零元订单', body: '没收钱、也开通不了的订单用这个关掉。代金券和折抵会还给用户，可以重新下单。', confirmText: '关闭',
+      fields: [{ key: 'confirm', label: '输入「关闭」确认', required: true }] })
+    if (v) await run('POST', `/api/v1/admin/orders/${orderNo}/close-held-zero`, { confirm: v.confirm }, '已关闭')
+  }
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
@@ -68,6 +73,8 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/sync`, undefined, '已向渠道查询')}>向渠道查询</Button>
               {o.fulfillment === 'held' && o.held_reason !== 'amount_mismatch' && !o.refunded_cents &&
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/fulfill`, undefined, '已补开通')}>核实后补开通</Button>}
+              {o.fulfillment === 'held' && o.status === 'paid' && o.channel === 'none' && o.paid_cents === 0 && !o.refunds?.length &&
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void closeHeldZero()}>关闭零元订单</Button>}
             </div>
             {o.attention === 'refund_overrun' && (
               <Notice tone="error">这笔订单出现多退：渠道先报失败、后来又确认成功，同一笔钱退了两次。请到商户后台核对，必要时联系用户追回或线下处理。</Notice>

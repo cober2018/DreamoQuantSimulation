@@ -4,10 +4,14 @@
 - user_vouchers：发到人的每一张。unused → locked（待支付订单占用）→ used（订单开通时）；关单、或订单从未开通就退款时回到 unused；
   后台可作废（void）。发放来源：admin（后台指定用户）、code（兑换码）、batch（发给全部已注册账号）、register（注册并验证邮箱后自动发）。
   batch、register 每人每个券种最多一张（唯一索引保证幂等）。
+- voucher_email_claims：注册自动发过的邮箱（规范化后加密钥的 HMAC 摘要，不存原文、不关联用户），每个券种每个邮箱只发一次，
+  注销后也记得；保留 email_keep_days 天（默认 365，INSIGHT_VOUCHER_EMAIL_KEEP_DAYS）。只约束注册自动发。
 - voucher_codes：兑换码，哈希存储，和邀请码同样的格式和限流。
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import time
 from typing import Any, Dict, List, Optional
 
@@ -32,6 +36,8 @@ CREATE TABLE IF NOT EXISTS voucher_codes(
   id INTEGER PRIMARY KEY AUTOINCREMENT, voucher_id INTEGER NOT NULL, code_hash TEXT UNIQUE NOT NULL, code_hint TEXT NOT NULL,
   max_uses INTEGER NOT NULL DEFAULT 1, used_count INTEGER NOT NULL DEFAULT 0, expires_at REAL, status TEXT NOT NULL DEFAULT 'active',
   created_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS voucher_email_claims(
+  voucher_id INTEGER NOT NULL, email_hash TEXT NOT NULL, claimed_at REAL NOT NULL, PRIMARY KEY(voucher_id, email_hash));
 CREATE TABLE IF NOT EXISTS voucher_code_uses(
   code_id INTEGER NOT NULL, user_id INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(code_id, user_id));
 """
@@ -44,13 +50,31 @@ class VoucherUnavailable(Exception):
     """订单上的券此刻不能用（已被别的订单用掉、已过期或已作废）。"""
 
 
+def normalize_email(email: str) -> str:
+    """转小写、去掉本地部分 + 之后的内容；gmail 再去掉本地部分的点。"""
+    local, _, domain = (email or "").strip().lower().rpartition("@")
+    local = local.split("+", 1)[0]
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    return f"{local}@{domain}"
+
+
 class Vouchers:
-    def __init__(self, access, clock=time.time):
+    def __init__(self, access, clock=time.time, email_keep_days: int = 365):
         self.access = access
         self.store = access.store
         self.clock = clock
+        self.email_keep_days = email_keep_days
         with self.store._lock:
             self.store._conn.executescript(SCHEMA)
+            cols = {r[1] for r in self.store._conn.execute("PRAGMA table_info(user_vouchers)")}
+            if "void_on_release" not in cols:
+                self.store._conn.execute("ALTER TABLE user_vouchers ADD COLUMN void_on_release INTEGER NOT NULL DEFAULT 0")
+
+    def _email_hashes(self, email: str) -> List[str]:
+        """规范化邮箱的 HMAC 摘要。第一个用当前密钥（写入时用）；其余用列表里的旧密钥（换密钥期间仍能认出）。"""
+        norm = normalize_email(email).encode()
+        return [hmac.new(("voucher-email:" + k).encode(), norm, hashlib.sha256).hexdigest() for k in self.access._secrets]
 
     # ------------------------------------------------------------------ 券种（后台）
     def _clean(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -110,6 +134,14 @@ class Vouchers:
         self.store.audit(actor, "voucher_save", str(voucher_id), {k: v[k] for k in FIELDS})
         return voucher_id
 
+    def auto_warning(self, voucher_id: int) -> Optional[str]:
+        """注册自动发、且面额不低于最便宜的上架套餐：提醒（不拦截）。"""
+        v = self._type(voucher_id)
+        p = self.store.q1("SELECT name, price_cents FROM plans WHERE listed=1 AND test_only=0 ORDER BY price_cents LIMIT 1")
+        if v["auto_register"] and v["status"] == "active" and p and v["face_cents"] >= p["price_cents"]:
+            return f"注意：这张券注册后自动发，面额不低于「{p['name']}」的价格，新用户可以零元开通这个套餐。"
+        return None
+
     def list_types(self) -> List[Dict[str, Any]]:
         rows = self.store.q("SELECT v.*, (SELECT COUNT(*) FROM user_vouchers u WHERE u.voucher_id=v.id AND u.status='used') used "
                             "FROM vouchers v ORDER BY id DESC")
@@ -162,14 +194,28 @@ class Vouchers:
         """发给全部已注册账号（不含管理员、已注销、已停用），每人一张，重复执行只补发没发到的。"""
         v = self._type(voucher_id)
         now = self.clock()
-        issued = 0
+        issued = have = 0
+        stopped = None
         with self.store.tx() as c:
-            for u in c.execute("SELECT id FROM users WHERE deleted_at IS NULL AND disabled=0 AND base_role<>'admin' "
-                               "ORDER BY id").fetchall():
-                issued += self._issue_in_tx(c, v, u["id"], "batch", "batch", actor, now)
+            users = c.execute("SELECT id, base_role FROM users WHERE deleted_at IS NULL AND disabled=0 ORDER BY id").fetchall()
+            targets = [u["id"] for u in users if u["base_role"] != "admin"]
+            if v["status"] != "active":
+                stopped = "disabled"
+            elif v["issue_until"] and now > v["issue_until"]:
+                stopped = "issue_until"
+            for uid in targets if stopped is None else []:
+                if v["total"] is not None and c.execute("SELECT issued FROM vouchers WHERE id=?", (v["id"],)).fetchone()[0] >= v["total"]:
+                    stopped = "total"
+                    break
+                if self._issue_in_tx(c, v, uid, "batch", "batch", actor, now):
+                    issued += 1
+                else:
+                    have += 1          # 已经有了（批量发过，或别的来源已到每人限领）
         total = self.store.q1("SELECT COUNT(*) c FROM user_vouchers WHERE voucher_id=? AND issue_key='batch'", (voucher_id,))["c"]
-        self.store.audit(actor, "voucher_issue_all", str(voucher_id), {"issued": issued, "batch_total": total})
-        return {"issued": issued, "batch_total": total}
+        out = {"issued": issued, "skipped_have": have, "skipped_admin": len(users) - len(targets),
+               "not_reached": len(targets) - issued - have, "stopped": stopped, "batch_total": total}
+        self.store.audit(actor, "voucher_issue_all", str(voucher_id), out)
+        return out
 
     def issue_register(self, user_id: int) -> int:
         """账号验证了邮箱（注册时，或之后绑定邮箱）：发所有打开了「注册后自动发放」的券种。
@@ -177,22 +223,36 @@ class Vouchers:
         now = self.clock()
         n = 0
         with self.store.tx() as c:
+            c.execute("DELETE FROM voucher_email_claims WHERE claimed_at<?", (now - self.email_keep_days * 86400,))
             u = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
             if not u or u["deleted_at"] or u["disabled"] or not u["email"] or u["base_role"] == "admin":
                 return 0
+            hashes = self._email_hashes(u["email"])
+            marks = ",".join("?" * len(hashes))
             for v in c.execute("SELECT * FROM vouchers WHERE auto_register=1 AND status='active'").fetchall():
-                if v["auto_since"] and u["created_at"] >= v["auto_since"]:
-                    n += self._issue_in_tx(c, v, user_id, "register", "register", "system", now)
+                if not (v["auto_since"] and u["created_at"] >= v["auto_since"]):
+                    continue
+                # 同一个邮箱（规范化后）每个券种只发一次，账号注销后再注册也不再发
+                if c.execute(f"SELECT 1 FROM voucher_email_claims WHERE voucher_id=? AND email_hash IN ({marks})",
+                             (v["id"], *hashes)).fetchone():
+                    continue
+                if self._issue_in_tx(c, v, user_id, "register", "register", "system", now):
+                    c.execute("INSERT INTO voucher_email_claims(voucher_id,email_hash,claimed_at) VALUES(?,?,?)",
+                              (v["id"], hashes[0], now))
+                    n += 1
         if n:
             self.store.audit("system", "voucher_issue_register", str(user_id), {"count": n})
         return n
 
     def void_unused(self, voucher_id: int, actor: str) -> int:
-        """回滚用：作废这个券种所有还没用的券（含锁定在待支付订单上的不动）。"""
+        """回滚用：作废这个券种所有还没用的券。锁在待支付（或挂起）订单上的打上「释放后作废」：
+        订单关掉或全额退款时直接作废，不回到未使用；订单照常付款开通则记为已用。返回作废加标记的张数。"""
         self._type(voucher_id)
-        n = self.store.x("UPDATE user_vouchers SET status='void' WHERE voucher_id=? AND status='unused'", (voucher_id,))
-        self.store.audit(actor, "voucher_void_unused", str(voucher_id), {"count": n})
-        return n
+        with self.store.tx() as c:
+            n = c.execute("UPDATE user_vouchers SET status='void' WHERE voucher_id=? AND status='unused'", (voucher_id,)).rowcount
+            m = c.execute("UPDATE user_vouchers SET void_on_release=1 WHERE voucher_id=? AND status='locked'", (voucher_id,)).rowcount
+        self.store.audit(actor, "voucher_void_unused", str(voucher_id), {"count": n, "locked_marked": m})
+        return n + m
 
     # ------------------------------------------------------------------ 兑换码
     def create_codes(self, voucher_id: int, count: int, max_uses: int, expires_at: Optional[float], actor: str) -> List[str]:
@@ -285,8 +345,9 @@ class Vouchers:
         return ok[uv_id]["face_cents"]
 
     def release_in_tx(self, c, order_id: int) -> None:
-        """关单（或订单从未开通就全额退款）：券回到未使用。"""
-        c.execute("UPDATE user_vouchers SET status='unused', order_id=NULL WHERE order_id=? AND status='locked'", (order_id,))
+        """关单（或订单从未开通就全额退款）：券回到未使用；作废时打过「释放后作废」的直接作废。"""
+        c.execute("UPDATE user_vouchers SET status=CASE WHEN void_on_release=1 THEN 'void' ELSE 'unused' END, order_id=NULL "
+                  "WHERE order_id=? AND status='locked'", (order_id,))
 
     def use_in_tx(self, c, o, now: float) -> None:
         """订单开通时把券记为已用。关单后迟到的付款：券已回到未使用的，要它此刻仍可用才重新占用；否则 VoucherUnavailable。"""

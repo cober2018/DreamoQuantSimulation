@@ -118,6 +118,7 @@ def create_app() -> FastAPI:
         from .payments.orders import OrderService
         from .payments.routes import build_channels, build_payment_router
         orders = OrderService(access, build_channels(settings))
+        orders.vouchers.email_keep_days = settings.voucher_email_keep_days
         app.include_router(build_payment_router(orders, gate, settings))
 
     async def _order_sweeper():

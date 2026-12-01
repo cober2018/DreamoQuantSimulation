@@ -68,6 +68,8 @@ class Settings:
     service_wechat: str = ""
     # 上线门槛测试名单：名单里的账号在付费开关关闭时也能购买「测试套餐」；名单外行为不变。测试完必须清空并重启
     pay_test_users: frozenset = frozenset()
+    # 注册自动发券记下的邮箱摘要保留天数（ZS-143 二期审查 1），防止注销后用同一邮箱重复领
+    voucher_email_keep_days: int = 365
     # 在线支付（ZS-140 第二部分）。渠道参数只有名字进仓库，值和密钥文件由用户在服务器上填
     pay_channels: tuple = ()
     pay_public_base: str = ""
@@ -179,6 +181,7 @@ def load_settings() -> Settings:
         psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
         service_wechat=os.getenv("INSIGHT_SERVICE_WECHAT", "").strip(),
         pay_test_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_PAY_TEST_USERS", "").split(",") if x.strip()),
+        voucher_email_keep_days=int(os.getenv("INSIGHT_VOUCHER_EMAIL_KEEP_DAYS", "365") or 365),
         pay_channels=tuple(x.strip().lower() for x in os.getenv("INSIGHT_PAY_CHANNELS", "").split(",") if x.strip()),
         pay_public_base=os.getenv("INSIGHT_PAY_PUBLIC_BASE", "").strip().rstrip("/"),
         alipay_app_id=os.getenv("INSIGHT_ALIPAY_APP_ID", "").strip(),
@@ -197,6 +200,8 @@ def load_settings() -> Settings:
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise ConfigError("INSIGHT_EMAIL_VERIFY=1 时必须设置 INSIGHT_SMTP_HOST / USER / PASSWORD 和 INSIGHT_MAIL_FROM")
+    if not 30 <= settings.voucher_email_keep_days <= 3650:
+        raise ConfigError("INSIGHT_VOUCHER_EMAIL_KEEP_DAYS 须在 30 到 3650 之间")
     if bool(settings.trial_role) != bool(settings.trial_until):
         raise ConfigError("INSIGHT_TRIAL_ROLE 与 INSIGHT_TRIAL_UNTIL 必须同时设置或同时不设")
     if settings.trial_role in {"admin", "free"}:

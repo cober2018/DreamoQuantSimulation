@@ -478,8 +478,11 @@ class OrderService:
             if hit == 0:
                 return "duplicate"
             held_reason = self._settle_in_tx(c, o, 0, now, "none", True)
+        sources = [r["order_no"] for r in self.store.q("SELECT s.order_no FROM order_credits oc JOIN orders s ON s.id=oc.source_id "
+                                                         "WHERE oc.order_id=? ORDER BY oc.id", (o["id"],))]
         self.store.audit("payment", "order_zero_pay", order_no, {"held": held_reason, "credit_cents": o["credit_cents"],
-                                                                  "voucher_cents": o["voucher_cents"]})
+                                                                  "voucher_cents": o["voucher_cents"],
+                                                                  "user_voucher_id": o["user_voucher_id"], "sources": sources})
         return f"held:{held_reason}" if held_reason else "granted"
 
     def _settle_in_tx(self, c, o, paid, now: float, channel: str, currency_ok: bool) -> Optional[str]:
@@ -533,7 +536,9 @@ class OrderService:
             # 已收款未开通：释放折抵（来源订单恢复）；补开通时再重新生效
             c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
                       (now, o["id"]))
-            # 代金券：仍锁在这张订单上（这笔钱按券后的价格收的）；补开通时记为已用，从未开通就全额退款时回到未使用
+            # 代金券：下单 15 分钟内付款后挂起的，券仍锁在这张订单上（这笔钱按券后的价格收的），补开通时记为已用，
+            # 从未开通就全额退款时回到未使用。关单后迟到的付款再挂起的，券在关单时已回到未使用、这里不重新锁定；
+            # 用户可能已把它用掉，之后补开通会以 voucher_unavailable 结束，只能退款
         return held_reason
 
     def _needs_requote(self, o, user) -> bool:
@@ -613,6 +618,28 @@ class OrderService:
                 "refund_suggestion": self.refund_suggestion(o) if (o["status"] in ("paid", "partially_refunded")
                                                                    or (o["status"] == "refunded" and (o["credit_cents"] or 0) > 0))
                 else None}
+
+    def close_held_zero(self, order_no: str, actor: str) -> Dict[str, Any]:
+        """后台关闭挂起的零元订单（实付 0、没有现金可退，补开通又不成立时的出口）：订单关闭，释放折抵和券，写审计。"""
+        o = self._order(order_no)
+        if not o:
+            raise AccessError(404, "订单不存在")
+        now = self.clock()
+        with self.store.tx() as c:
+            if c.execute("SELECT 1 FROM refunds WHERE order_id=?", (o["id"],)).fetchone():
+                raise AccessError(409, "这笔订单有退款记录，不能直接关闭")
+            hit = c.execute("UPDATE orders SET status='closed', fulfillment=NULL, closed_at=?, close_reason='admin_held_zero' "
+                            "WHERE id=? AND status='paid' AND fulfillment='held' AND channel='none' AND paid_cents=0",
+                            (now, o["id"])).rowcount
+            if hit != 1:
+                raise AccessError(409, "只有实付 0 元、已挂起的订单可以这样关闭")
+            c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
+                      (now, o["id"]))
+            self.vouchers.release_in_tx(c, o["id"])
+        self.store.audit(actor, "order_close_held_zero", order_no, {"held_reason": o["held_reason"],
+                                                                     "user_voucher_id": o["user_voucher_id"],
+                                                                     "credit_cents": o["credit_cents"]})
+        return dict(self._order(order_no))
 
     def fulfill(self, order_no: str, actor: str) -> Dict[str, Any]:
         """补开通：核实后对 held 订单重新开通（规则照旧）。金额不符的不能补开通，只能退款。"""
