@@ -339,10 +339,43 @@ def verify_refunds():
 
 
 def verify_property(rounds=400, seed=20261201):
-    """随机：先买（同级可叠加）、可能升级、随机推进时间、随机退款方式与渠道结果（成功/失败/处理中，先后各种次序）、随机重试。"""
+    """随机：先买（同级可叠加）、可能升级（其中一部分先关单或挂起，期间对来源订单退款，再迟到付款或补开通）、
+    两次退款之间随机推进 0–60 天、随机退款方式与渠道结果（成功/失败/处理中）、随机重试。
+    每次退款操作都断言：这一次的金额 ≤ 按原始记录独立算出的可退额（V + 已扣回天数里还没退的部分 − 已退 − 在途）。"""
     clock = Clock()
     rnd = random.Random(seed)
     bad = []
+    over_op = []
+
+    def independent_avail(o):
+        """不经过实现里的 _upgrade_avail，直接从开通记录和退款记录算。"""
+        st = svc.store
+        u = st.q1("SELECT * FROM users WHERE id=?", (o["user_id"],))
+        alloc = svc._chain_allocation(u, svc.clock())[0] if u else {}
+        secs = alloc.get(o["grant_id"], 0.0)
+        unused = min(-(-int(secs) // DAY) if secs > 0 else 0, o["days"])
+        d = -(st.q1("SELECT COALESCE(SUM(days),0) v FROM membership_grants WHERE source='refund' AND ref_id=?", (o["grant_id"],))["v"])
+        rows = st.q("SELECT r.* FROM refunds r LEFT JOIN order_credits oc ON oc.id=r.credit_id WHERE r.order_id=? OR oc.order_id=?",
+                    (o["id"], o["id"]))
+        done = sum(r["amount_cents"] for r in rows if r["status"] == "success")
+        busy = sum(r["amount_cents"] for r in rows if r["status"] in ("pending", "queued"))
+        B = o["paid_cents"] + o["credit_cents"]
+        return ceil_div(B * min(o["days"], unused + d), o["days"]) - done - busy, ceil_div(B * unused, o["days"]), d
+
+    def do_refund(S, *a, **k):
+        o = svc._order(S)
+        if o["credit_cents"] and o["fulfillment"] == "granted":
+            avail, v_now, d = independent_avail(o)
+            before = {r["id"] for r in svc.store.q("SELECT id FROM refunds")}
+            try:
+                svc.refund(S, *a, **k)
+            finally:
+                new = [r for r in svc.store.q("SELECT * FROM refunds") if r["id"] not in before]
+                tot = sum(r["amount_cents"] for r in new)
+                if tot > max(0, avail) or (d == 0 and tot > v_now):
+                    over_op.append((S, tot, avail, v_now, d))
+        else:
+            svc.refund(S, *a, **k)
     try:
         access, svc, mock, ids = setup()
         vip = [n for n in ids if n.startswith("VIP")]
@@ -364,7 +397,41 @@ def verify_property(rounds=400, seed=20261201):
                 q = svc.quote(u, ids[rnd.choice(svip)])
                 if not q["blocked"]:
                     S = svc.create(u, "web", q["plan_id"], "mock", "pc", confirm_upgrade=True)["order_no"]
-                    pay(svc, mock, S)
+                    detour = rnd.choice(["none", "none", "close", "held"])
+                    if detour == "none":
+                        pay(svc, mock, S)
+                    else:
+                        # 关单或挂起期间对来源订单退款（结果随机），然后迟到付款或补开通
+                        if detour == "close":
+                            local_close(svc, S, clock.t)
+                        else:
+                            access.store.x("UPDATE users SET disabled=1 WHERE id=?", (u,)); pay(svc, mock, S)
+                            access.store.x("UPDATE users SET disabled=0 WHERE id=?", (u,))
+                        clock.advance(seconds=rnd.randint(0, 20 * DAY))
+                        srcs = access.store.q("SELECT s.order_no FROM order_credits oc JOIN orders s ON s.id=oc.source_id "
+                                              "WHERE oc.order_id=?", (svc._order(S)["id"],))
+                        for sr in srcs:
+                            if rnd.random() < 0.7:
+                                sgm = svc.refund_suggestion(svc._order(sr["order_no"]))
+                                amt = sgm["amount_cents"] or sgm["refundable_cents"]
+                                if amt > 0:
+                                    try:
+                                        svc.refund(sr["order_no"], rnd.randint(1, amt), rnd.randint(0, sgm["deduct_days"]),
+                                                   "来源先退", "root")
+                                    except Exception as e:     # noqa: BLE001
+                                        if getattr(e, "status", None) not in (409, 422):
+                                            raise
+                        if rnd.random() < 0.5:
+                            svc.sweep()
+                        if detour == "close":
+                            pay(svc, mock, S)
+                        else:
+                            try:
+                                svc.fulfill(S, "root")
+                            except Exception as e:     # noqa: BLE001
+                                if getattr(e, "status", None) not in (409, 422):
+                                    raise
+                        svc.sweep()
                     clock.advance(seconds=rnd.randint(0, 120 * DAY))
                     for _ in range(rnd.randint(1, 3)):
                         o = svc._order(S)
@@ -374,16 +441,16 @@ def verify_property(rounds=400, seed=20261201):
                         mode = rnd.choice(["all", "cash", "part"])
                         try:
                             if mode == "all" and sg["source_cents"] and sg["amount_cents"] == sg["refundable_cents"]:
-                                svc.refund(S, sg["amount_cents"], sg["deduct_days"], "r", "root", source_cents=sg["source_cents"])
+                                do_refund(S, sg["amount_cents"], sg["deduct_days"], "r", "root", source_cents=sg["source_cents"])
                             elif sg["amount_cents"] > 0:
                                 amt = sg["amount_cents"] if mode != "part" else rnd.randint(1, sg["amount_cents"])
-                                svc.refund(S, amt, rnd.randint(0, sg["deduct_days"]), "r", "root")
+                                do_refund(S, amt, rnd.randint(0, sg["deduct_days"]), "r", "root")
                             elif sg["source_cents"]:
-                                svc.refund(S, 0, 0, "r", "root", source_cents=rnd.randint(1, sg["source_cents"]))
+                                do_refund(S, 0, 0, "r", "root", source_cents=rnd.randint(1, sg["source_cents"]))
                         except Exception as e:     # noqa: BLE001  被规则拒绝（409/422）是允许的
                             if getattr(e, "status", None) not in (409, 422):
                                 raise
-                        clock.advance(seconds=rnd.randint(61, 3 * DAY))
+                        clock.advance(seconds=rnd.randint(61, 60 * DAY))      # 两次退款之间推进 0–60 天（审查要求）
                         svc.sweep()
                         for r in access.store.q("SELECT * FROM refunds WHERE status='failed' AND group_no IS NOT NULL"):
                             if rnd.random() < 0.5:
@@ -410,13 +477,211 @@ def verify_property(rounds=400, seed=20261201):
         neg_exp = access.store.q1("SELECT COUNT(*) c FROM users WHERE member_role IS NOT NULL AND member_expires_at IS NULL")["c"]
         n_up = len(ups)
         n_grp = access.store.q1("SELECT COUNT(DISTINCT group_no) c FROM refunds WHERE group_no IS NOT NULL")["c"]
-        check(f"属性检查 {rounds} 轮（升级 {n_up} 笔、退款组 {n_grp} 组）：没有意外异常", not bad, bad[:3])
+        n_cu = access.store.q1("SELECT COUNT(*) c FROM orders WHERE held_reason='credit_unavailable'")["c"]
+        n_late = access.store.q1("SELECT COUNT(*) c FROM audit_log WHERE action IN ('late_payment','order_fulfill')")["c"]
+        check(f"属性检查 {rounds} 轮（升级 {n_up} 笔、退款组 {n_grp} 组、迟到付款或补开通 {n_late} 次、"
+              f"其中重新核对后挂起 {n_cu} 笔）：没有意外异常", not bad, bad[:3])
+        check("属性检查覆盖到了「关单或挂起期间来源被退款」的路径", n_cu > 5 and n_late > 5, (n_cu, n_late))
         check("属性：每笔订单 已退 + 已折抵 ≤ 实付", not over, over[:5])
+        check("属性：每一次退款操作 ≤ 当时独立算出的可退额（没有扣回过天数时 ≤ 当时的 V）", not over_op, over_op[:3])
+        mism = [o["order_no"] for o in access.store.q("SELECT * FROM orders WHERE credit_cents>0 AND paid_cents IS NOT NULL")
+                if o["value_returned_cents"] < access.store.q1(
+                    "SELECT COALESCE(SUM(r.amount_cents),0) v FROM refunds r LEFT JOIN order_credits oc ON oc.id=r.credit_id "
+                    "WHERE r.status='success' AND (r.order_id=? OR oc.order_id=?)", (o["id"], o["id"]))["v"]]
+        check("属性：升级订单记的「已退回用户」不少于成功退款的实际合计", not mism, mism[:5])
         check("属性：退出的现金合计 ≤ 收到的现金合计", ref_total <= paid_total, (ref_total, paid_total))
         check("属性：每条开通记录被扣回的天数不超过它本身（会员天数不为负）", not over_ded, over_ded[:5])
         check("属性：升级订单退回用户的合计 ≤ 实付 + 折抵", not over_val, over_val[:5])
         check("属性：没有会员等级而无到期日的账号", neg_exp == 0)
         check("属性检查确实覆盖到了升级和退款组", n_up > 50 and n_grp > 10, (n_up, n_grp))
+    finally:
+        clock.restore()
+
+
+def verify_review_fixes():
+    """总控审查（ZS-143-一期审查意见.md）各条的固定用例：r01 A/B/C、r02 A/B/C、r03 a/b/c、r08、r09 A/B、第 9、10 条。"""
+    from insight_api.access.service import AccessError
+    from insight_api.payments.channels.base import ChannelError
+    clock = Clock()
+    try:
+        access, svc, mock, ids = setup()
+
+        def buy(uid, name):
+            no = svc.create(uid, "web", ids[name], "mock", "pc", confirm_upgrade=True)["order_no"]
+            pay(svc, mock, no)
+            return no
+
+        def V(o, unused):
+            return ceil_div((o["paid_cents"] + o["credit_cents"]) * unused, o["days"])
+
+        def group_total(r):
+            return sum(x["amount_cents"] for x in r.get("group", [r]) if x["status"] == "success")
+
+        # ---- 1. 上限随使用天数下降（r01）
+        u = mkuser(access, "f1a"); buy(u, "VIP 月卡"); clock.advance(days=10); U = buy(u, "SVIP 月卡")
+        sg = svc.refund_suggestion(svc._order(U))
+        mock.refund_mode = "failed"
+        r = svc.refund(U, sg["amount_cents"], sg["deduct_days"], "第 0 天被拒", "root", source_cents=sg["source_cents"])
+        mock.refund_mode = "success"
+        for x in r["group"]:
+            if x["status"] == "queued":
+                svc.resolve_refund(x["refund_no"], "mark_failed", "root", "放弃")
+        clock.advance(days=29)
+        o = svc._order(U); sg = svc.refund_suggestion(o)
+        check("审查 1A：被拒的发起不留痕迹；第 29 天建议合计 = 当时的 V（3330）", sg["amount_cents"] + sg["source_cents"] == V(o, 1) == 3330, sg)
+        e = ex(lambda: svc.resolve_refund(r["group"][0]["refund_no"], "retry", "root"))
+        check("审查 1C：第 29 天重试第 0 天的失败组：金额不再成立，409", isinstance(e, AccessError) and e.status == 409, e)
+        r = svc.refund(U, sg["amount_cents"], sg["deduct_days"], "第 29 天", "root", source_cents=sg["source_cents"])
+        check("审查 1A：第 29 天一次退出 ≤ V", group_total(r) <= 3330, group_total(r))
+
+        u = mkuser(access, "f1b"); buy(u, "VIP 月卡"); clock.advance(days=10); U = buy(u, "SVIP 月卡")
+        svc.refund(U, 33300, 10, "部分：10 天", "root")
+        clock.advance(days=10)
+        o = svc._order(U); sg = svc.refund_suggestion(o)
+        r = svc.refund(U, sg["amount_cents"], sg["deduct_days"], "退剩余", "root", source_cents=sg["source_cents"])
+        check("审查 1B：部分退款 10 天后退剩余：这一次 ≤ 当时的 V（33300）", group_total(r) == V(o, 10) == 33300, group_total(r))
+        check("审查 1B：合计 = 实付 + 折抵 × (10+10)/30（没有多退）", svc._order(U)["value_returned_cents"] == 66600)
+
+        # ---- 9. 只退现金也按可退额封顶
+        u = mkuser(access, "f9"); buy(u, "VIP 月卡"); clock.advance(days=10); U = buy(u, "SVIP 月卡")
+        clock.advance(days=25)
+        o = svc._order(U)
+        e = ex(lambda: svc.refund(U, o["amount_cents"], 0, "只退现金超过 V", "root"))
+        check("审查 9：升级订单只退现金也不超过此刻可退额（422）", isinstance(e, AccessError) and e.status == 422, e)
+
+        # ---- 2. 折抵重新生效前重新核对（r02）
+        u = mkuser(access, "f2a"); M = buy(u, "VIP 月卡"); clock.advance(days=10)
+        U = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)["order_no"]
+        access.store.x("UPDATE users SET disabled=1 WHERE id=?", (u,)); pay(svc, mock, U)
+        access.store.x("UPDATE users SET disabled=0 WHERE id=?", (u,))
+        clock.advance(days=25)
+        e = ex(lambda: svc.fulfill(U, "root"))
+        o = svc._order(U)
+        check("审查 2A：挂起 25 天后补开通，来源订单已用完：409，挂起原因改为 credit_unavailable，来源不被折抵",
+              isinstance(e, AccessError) and e.status == 409 and o["held_reason"] == "credit_unavailable"
+              and svc._order(M)["credited_cents"] == 0, (e, o["held_reason"]))
+        check("审查 2A：这笔可以原路全额退款", svc.refund(U, o["paid_cents"], 0, "折抵失效", "root")["status"] == "success")
+
+        u = mkuser(access, "f2b"); M = buy(u, "VIP 月卡"); clock.advance(days=20)
+        U = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)["order_no"]
+        local_close(svc, U, clock.t)
+        sg = svc.refund_suggestion(svc._order(M))
+        svc.refund(M, sg["amount_cents"], sg["deduct_days"], "退未使用", "root")
+        pay(svc, mock, U)
+        o, m = svc._order(U), svc._order(M)
+        check("审查 2B：来源已退过未使用部分，迟到付款不再按旧数折抵：挂起 credit_unavailable",
+              o["fulfillment"] == "held" and o["held_reason"] == "credit_unavailable" and m["credited_cents"] == 0, dict(o))
+
+        for path in ("迟到付款", "补开通"):
+            u = mkuser(access, "f2c" + ("p" if path == "迟到付款" else "f")); M = buy(u, "VIP 季卡"); clock.advance(days=18)
+            U = svc.create(u, "web", ids["SVIP 年卡"], "mock", "pc", confirm_upgrade=True)["order_no"]
+            if path == "迟到付款":
+                local_close(svc, U, clock.t)
+            else:
+                access.store.x("UPDATE users SET disabled=1 WHERE id=?", (u,)); pay(svc, mock, U)
+                access.store.x("UPDATE users SET disabled=0 WHERE id=?", (u,))
+            mock.refund_mode = "pending"
+            sg = svc.refund_suggestion(svc._order(M))
+            rf = svc.refund(M, sg["amount_cents"], sg["deduct_days"], "退未使用", "root")
+            mock.refund_mode = "success"
+            if path == "迟到付款":
+                pay(svc, mock, U)
+            else:
+                ex(lambda: svc.fulfill(U, "root"))
+            mock.refunds[rf["refund_no"]].status = "success"; clock.advance(seconds=61); svc.sweep()
+            m, o = svc._order(M), svc._order(U)
+            check(f"审查 2C（{path}）：来源有处理中的退款时折抵不生效；退款完成后 已退 + 已折抵 ≤ 实付",
+                  o["fulfillment"] == "held" and o["held_reason"] == "credit_unavailable"
+                  and m["refunded_cents"] + m["credited_cents"] <= m["paid_cents"], (dict(o), dict(m)))
+
+        # ---- 3. 等级变了以后不复用旧的待支付订单（r03 c）
+        u = mkuser(access, "f3")
+        old = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc")["order_no"]           # 免费时下的单，未付
+        buy(u, "VIP 月卡")
+        e = ex(lambda: svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc"))
+        check("审查 3：等级变了再点同一套餐：不复用旧单，要求升级确认（409）", isinstance(e, AccessError) and e.status == 409
+              and svc._order(old)["status"] == "closed", (e, svc._order(old)["status"]))
+        r = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)
+        check("审查 3：确认后是一张新的升级单，带折抵", r["order_no"] != old and svc._order(r["order_no"])["credit_cents"] > 0)
+        u2 = mkuser(access, "f3b")
+        stale = svc.create(u2, "web", ids["SVIP 月卡"], "mock", "pc")["order_no"]
+        buy(u2, "VIP 月卡")
+        pay(svc, mock, stale)                                    # 用户拿着旧的支付页直接付了原价
+        so = svc._order(stale)
+        check("审查 3：旧的原价单在等级变化后被付款：挂起 requote_needed，VIP 不被挤出",
+              so["fulfillment"] == "held" and so["held_reason"] == "requote_needed" and user(access, u2)["member_role"] == "vip", dict(so))
+
+        # ---- 4. 只退来源部分时幂等键按整组生效（r03 a）
+        u = mkuser(access, "f4"); M = buy(u, "VIP 月卡"); clock.advance(days=10); U = buy(u, "SVIP 月卡")
+        o = svc._order(U); sg = svc.refund_suggestion(o)
+        svc.refund(U, sg["amount_cents"], sg["deduct_days"], "只退现金", "root", request_key="k0")
+        sg2 = svc.refund_suggestion(svc._order(U))
+        part = min(10000, sg2["source_cents"])
+        r1 = svc.refund(U, 0, 0, "退回部分折抵", "root", request_key="k1", source_cents=part)
+        r2 = svc.refund(U, 0, 0, "退回部分折抵", "root", request_key="k1", source_cents=part)
+        check("审查 4：同一幂等键的只退来源请求只退一次", r1["refund_no"] == r2["refund_no"] and svc._order(M)["refunded_cents"] == part,
+              (r1["refund_no"], r2["refund_no"], svc._order(M)["refunded_cents"]))
+
+        # ---- 5. 渠道查单一直失败：过期足够久后按未确认超时关单并释放（r03 b）
+        u = mkuser(access, "f5"); M = buy(u, "VIP 月卡")
+        U = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)["order_no"]
+        mock.fail_calls = True
+        clock.advance(seconds=16 * 60); svc.sweep()
+        mid = svc._order(U)["status"]
+        clock.advance(seconds=10 * 60 + 61); svc.sweep()
+        mock.fail_calls = False
+        o = svc._order(U)
+        check("审查 5：查单失败时先不关；过期 10 分钟后按 timeout_unconfirmed 关单并释放折抵", mid == "pending"
+              and o["status"] == "closed" and o["close_reason"] == "timeout_unconfirmed"
+              and access.store.q1("SELECT status FROM order_credits WHERE order_id=?", (o["id"],))["status"] == "released", dict(o))
+
+        # ---- 6. 排队孤儿由定时任务补推（r08）
+        u = mkuser(access, "f6"); buy(u, "VIP 月卡"); clock.advance(days=10); U = buy(u, "SVIP 月卡")
+        sg = svc.refund_suggestion(svc._order(U))
+        orig = svc._advance_group
+        svc._advance_group = lambda g: (_ for _ in ()).throw(RuntimeError("进程在这里退出"))
+        ex(lambda: svc.refund(U, sg["amount_cents"], sg["deduct_days"], "x", "root", source_cents=sg["source_cents"]))
+        svc._advance_group = orig
+        clock.advance(seconds=61); svc.sweep()
+        g = svc.refund_groups(svc._order(U)["id"])[0]
+        check("审查 6：排队的那笔由定时任务补推，组 done", g["state"] == "done", g["state"])
+
+        # ---- 7. create 里折抵在事务里算：别的写入插不进来（r09 A）
+        u = mkuser(access, "f7"); M = buy(u, "VIP 月卡"); clock.advance(days=20)
+        orig_uc = svc._upgrade_credits
+        state = {}
+
+        def gap(*a, **k):
+            out = orig_uc(*a, **k)
+            sg = svc.refund_suggestion(svc._order(M))
+            state["e"] = ex(lambda: svc.refund(M, sg["amount_cents"], sg["deduct_days"], "插在中间", "root"))
+            return out
+        svc._upgrade_credits = gap
+        svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)
+        svc._upgrade_credits = orig_uc
+        check("审查 7：折抵计算和锁定在同一个事务里，中途的退款写入进不来", state["e"] is not None
+              and svc._order(M)["refunded_cents"] == 0, state.get("e"))
+
+        # ---- 8. 来源订单旧的失败退款后来被确认成功（r09 B）
+        u = mkuser(access, "f8"); M = buy(u, "VIP 月卡"); mock.refund_mode = "failed"
+        rf = svc.refund(M, 40000, 0, "x", "root"); mock.refund_mode = "success"
+        U = buy(u, "SVIP 月卡")
+        h, b = mock.make_notify(M, 40000, kind="refund", refund_no=rf["refund_no"], refund_status="SUCCESS")
+        svc.handle_notify("mock", h, b)
+        m, o = svc._order(M), svc._order(U)
+        check("审查 8：迟到确认的退款：超出部分从折抵冲回，已退 + 已折抵 ≤ 实付，升级订单标记 credit_overlap",
+              m["refunded_cents"] + m["credited_cents"] <= m["paid_cents"] and o["attention"] == "credit_overlap"
+              and access.store.q1("SELECT 1 FROM audit_log WHERE action='credit_overlap'"), (dict(m), o["attention"]))
+        sg = svc.refund_suggestion(svc._order(U))
+        check("审查 8：之后升级订单的可退额已扣除冲回部分（不再多退）",
+              sg["amount_cents"] + sg["source_cents"] + svc._order(U)["value_returned_cents"] <= o["paid_cents"] + o["credit_cents"])
+
+        # ---- 10. 折抵公式按方案：⌈未使用 ×（实付 − 已退）÷ 天数⌉
+        u = mkuser(access, "f10"); M = buy(u, "VIP 季卡")
+        svc.refund(M, 10000, 0, "补偿 100 元", "root")
+        clock.advance(days=30)
+        q = svc.quote(u, ids["SVIP 年卡"])
+        check("审查 10：来源订单退过 100 元补偿后，折抵 = ⌈60 ×（134700 − 10000）÷ 90⌉", q["credit_cents"] == ceil_div(60 * 124700, 90), q)
     finally:
         clock.restore()
 
@@ -475,6 +740,7 @@ def verify_http():
 def main():
     verify_upgrade()
     verify_refunds()
+    verify_review_fixes()
     verify_http()
     verify_property()
     if "--long" in sys.argv:                    # 发布前多跑几组种子

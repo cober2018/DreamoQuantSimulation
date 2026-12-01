@@ -69,6 +69,9 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               {o.fulfillment === 'held' && o.held_reason !== 'amount_mismatch' && !o.refunded_cents &&
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/fulfill`, undefined, '已补开通')}>核实后补开通</Button>}
             </div>
+            {o.attention === 'credit_overlap' && (
+              <Notice tone="error">折抵来源订单的一笔退款在折抵之后才被渠道确认成功，超出部分已从折抵里冲回（记为已退回用户）。请核对这笔升级订单和来源订单的账。</Notice>
+            )}
             {o.refund_groups?.some((g: any) => g.state === 'partial') && (
               <Notice tone="error">这笔订单有<b>部分完成</b>的退款组：前面的已成功（会员已扣回），后面的失败，用户少拿了钱。请对失败的那笔「重试」，或确认后人工结束并线下处理。</Notice>
             )}
@@ -192,7 +195,7 @@ export function OrdersTab() {
           <TableHeader><TableRow>{['订单号', '用户', '套餐', '金额', '渠道', '状态', '下单', '开票'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
           <TableBody>
             {items.map((o) => (
-              <TableRow key={o.order_no} className={cn('cursor-pointer', o.fulfillment === 'held' && 'bg-destructive/10')} onClick={() => setOpen(o.order_no)}>
+              <TableRow key={o.order_no} className={cn('cursor-pointer', (o.fulfillment === 'held' || o.attention) && 'bg-destructive/10')} onClick={() => setOpen(o.order_no)}>
                 <TableCell className="text-xs"><span className="underline">{o.order_no}</span>{o.is_test ? <span className="ml-1.5 rounded bg-accent px-1.5 py-0.5 text-primary no-underline">门槛测试</span> : null}</TableCell><TableCell>{o.username}</TableCell><TableCell>{o.plan_name}</TableCell>
                 <TableCell className="tnum">¥{yuan(o.amount_cents)}{o.refunded_cents > 0 && <div className="text-xs text-ink-3">已退 ¥{yuan(o.refunded_cents)}</div>}</TableCell>
                 <TableCell>{CHANNEL_LABEL[o.channel] || o.channel}</TableCell>

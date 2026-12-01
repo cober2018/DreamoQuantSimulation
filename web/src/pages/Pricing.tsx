@@ -35,8 +35,8 @@ function PlanCard({ p, action }: { p: Plan; action: React.ReactNode }) {
       </p>
       {p.per_month_cents !== null && (
         <p className="tnum text-[length:var(--fs-sm)] text-ink-2">
-          相当于 {yuan(p.per_month_cents)} / 月（按 30 天计）
-          {p.save_cents ? <span className="ml-1 text-[var(--c-accent-ink)]">· 比月卡省 {yuan(p.save_cents)}（{p.save_pct}%）</span> : null}
+          折合每月 {yuan(p.per_month_cents)}
+          {p.save_cents ? <span className="ml-1 text-[var(--c-accent-ink)]">· 比月卡省 {yuan(p.save_cents)}</span> : null}
         </p>
       )}
       {p.note && <p className="text-[length:var(--fs-sm)] leading-[var(--lh-base)] text-ink-2">{p.note}</p>}
@@ -120,7 +120,7 @@ export function Component() {
       <p className="mb-3 text-[length:var(--fs-xs)] tracking-[var(--tr-caps)] text-[var(--c-accent-ink)]">价格与权益</p>
       <h1 className="text-[clamp(32px,4vw,48px)] font-normal leading-[1.15]" style={{ fontFamily: 'var(--font-display)' }}>会员与价格</h1>
       <p className="mt-3 max-w-[40em] text-[length:var(--fs-md)] leading-[var(--lh-loose)] text-ink-2">
-        按等级开放市场数据与历史统计。价格以本页为准，下单时按当时的价格计算。
+        不同等级能看的数据不同。价格以本页为准。
       </p>
 
       {q.isPending ? (
@@ -130,7 +130,7 @@ export function Component() {
       ) : (
         <>
           {groups.length === 0 ? (
-            <EmptyState title="套餐即将公布" desc="会员套餐和价格正在准备中，公布后会显示在这里。下方是各等级的权益说明。" />
+            <EmptyState title="价格还没公布" desc="下面是各等级能看什么。" />
           ) : (
             <div className="mt-[var(--s-7)] grid gap-[var(--s-7)]">
               {groups.map((g) => (
@@ -145,14 +145,14 @@ export function Component() {
           )}
 
           <section aria-labelledby="tier-table" className="mt-[var(--s-8)]">
-            <h2 id="tier-table" className="mb-3 text-[length:var(--fs-lg)] font-semibold">各等级权益</h2>
+            <h2 id="tier-table" className="mb-3 text-[length:var(--fs-lg)] font-semibold">各等级能看什么</h2>
             <TierTable tiers={data.tiers} />
           </section>
 
           <ul className="mt-[var(--s-7)] list-disc space-y-1.5 pl-5 text-[length:var(--fs-sm)] leading-[var(--lh-base)] text-ink-3">
-            <li>本平台提供市场已发生事实的汇总和历史统计，不构成任何投资建议、证券推荐或交易指令。</li>
-            <li>购买、续期、升级和退款规则以<Link to="/terms" className="text-primary underline-offset-4 hover:underline">《用户协议》</Link>为准。</li>
-            <li>咨询订单、退款或发票：{data.service_wechat ? `微信服务号「${data.service_wechat}」或 ` : ''}business@dreamotech.cn。</li>
+            <li>这里只提供市场数据和历史统计，不构成投资建议。</li>
+            <li>购买和退款规则见<Link to="/terms" className="text-primary underline-offset-4 hover:underline">《用户协议》</Link>。</li>
+            <li>订单、退款、发票问题：{data.service_wechat ? `微信服务号「${data.service_wechat}」或 ` : ''}business@dreamotech.cn。</li>
           </ul>
         </>
       )}

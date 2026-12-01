@@ -47,23 +47,23 @@ function UpgradeDialog({ quote, busy, onCancel, onConfirm }: {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>升级到 {quote.plan_name}</DialogTitle>
-          <DialogDescription>原等级未使用的已付费部分按退款规则折算成金额，抵扣本单。</DialogDescription>
+          <DialogDescription>原来套餐没用完的部分，折成钱抵扣这次的价格。</DialogDescription>
         </DialogHeader>
         <dl className="tnum divide-y rounded-md border text-sm">
-          <div className="flex justify-between px-3 py-2"><dt className="text-ink-3">套餐标价</dt><dd>¥{yuan(quote.list_cents)}</dd></div>
+          <div className="flex justify-between px-3 py-2"><dt className="text-ink-3">原价</dt><dd>¥{yuan(quote.list_cents)}</dd></div>
           {quote.sources.map((s: any) => (
             <div key={s.order_no} className="flex justify-between gap-3 px-3 py-2">
-              <dt className="text-ink-3">折抵：{s.plan_name}（剩 {s.days} 天）<span className="block text-xs">订单 {s.order_no}</span></dt>
+              <dt className="text-ink-3">抵扣：{s.plan_name}（还剩 {s.days} 天）<span className="block text-xs">订单 {s.order_no}</span></dt>
               <dd className="text-primary">−¥{yuan(s.cents)}</dd>
             </div>
           ))}
           <div className="flex justify-between px-3 py-2 font-medium"><dt>应付</dt><dd>¥{yuan(quote.amount_cents)}</dd></div>
         </dl>
-        {quote.free_days > 0 && <p className="text-xs leading-relaxed text-ink-3">另有免费开通或邀请码获得的 {quote.free_days} 天没有付费，不折抵，会随升级结束。</p>}
+        {quote.free_days > 0 && <p className="text-xs leading-relaxed text-ink-3">另有 {quote.free_days} 天是免费获得的，不抵扣，升级后作废。</p>}
         {quote.blocked ? <Notice tone="error">{quote.blocked}</Notice> : (
           <label className="flex cursor-pointer items-start gap-2 text-sm leading-relaxed">
             <input type="checkbox" className="mt-1" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            <span>我已了解：升级后原等级的剩余时长结束，从支付成功时起按新套餐计算；已用于折抵的原订单不能再申请退款。</span>
+            <span>我知道：升级后原来的会员马上结束，新会员从付款时开始算；抵扣过的原订单不能再退款。</span>
           </label>
         )}
         <div className="flex justify-end gap-2">
@@ -158,7 +158,7 @@ export function Component() {
             </div>
             <Panel title="说明">
               {options.length > 0
-                ? <p className="text-sm leading-relaxed">支付成功后自动开通，无需重新登录。同等级续期从原到期日顺延；升级从支付成功时起算，<strong>原来较低等级已付费的未使用部分按比例折抵新订单</strong>，下单前会显示折抵金额。退款按未使用天数比例原路退回，详见<Link className="text-primary underline" to="/terms">用户协议</Link>。{mobile && channels.wechat ? '微信支付请在电脑上扫码。' : ''}</p>
+                ? <p className="text-sm leading-relaxed">付款后自动开通。同等级续费，到期日往后延。升级时，<strong>原来没用完的部分会抵扣新套餐的价格</strong>，下单前能看到抵扣多少。退款按没用的天数算，原路退回，详见<Link className="text-primary underline" to="/terms">用户协议</Link>。{mobile && channels.wechat ? '微信支付请在电脑上扫码。' : ''}</p>
                 : <p className="whitespace-pre-wrap text-sm">{contact || '请联系管理员开通。'}</p>}
               <p className="mt-3 text-xs leading-relaxed text-ink-3">退款、发票或订单问题：{service ? <>微信服务号「{service}」或</> : null}发邮件到 business@dreamotech.cn。也可在“我的账号”使用邀请码。</p>
             </Panel>
