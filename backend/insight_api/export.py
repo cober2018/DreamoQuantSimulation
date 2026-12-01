@@ -26,13 +26,23 @@ COMMON_LABELS = {
     "event_type_label": "事件类型", "period": "统计期", "previous_value": "前值", "actual_value": "公布值",
     "consensus_value": "预期值", "consensus_source": "预期来源", "publication_status": "公布状态",
     "available_count": "可用数", "total_count": "总数", "net_flow": "资金净流入", "member_count": "成分股数",
+    "index_code": "指数代码", "stock_code": "股票代码", "stock_name": "股票名称",
+}
+# 对象列表一节的标题（各看板通用；不从指标目录取，避免不同看板同名路径串用）
+SECTION_LABELS = {
+    "items": "明细", "board_tiers": "连板梯队", "history": "历史序列", "events": "事件", "flow_ranking": "资金净流入排行",
+    "themes": "题材", "derivatives": "衍生品", "factors": "因子", "camps": "风格", "conditions": "观察条件",
 }
 
 
-def _labels() -> Dict[str, str]:
+def _labels(page: str) -> Dict[str, str]:
+    """只取这个看板的指标；成分股（data.members）自成一个接口，单独一组。"""
     from .indicator_catalog import INDICATORS
+    members = page == "industry_members"
     out: Dict[str, str] = {}
     for ind in INDICATORS.values():
+        if members != (ind.perm == "data.members") or ind.page != ("industries" if members else page):
+            continue
         name = f"{ind.label}（{ind.unit}）" if ind.unit else ind.label
         for p in ind.paths:
             if "[" in p and "[]" not in p:
@@ -41,15 +51,23 @@ def _labels() -> Dict[str, str]:
     return out
 
 
-LABELS = _labels()
+_CACHE: Dict[str, Dict[str, str]] = {}
 
 
-def label(path: str) -> str:
+def label(path: str, page: str = "") -> str:
     """path：相对 data 的位置，列表列写成 list[].col。"""
-    if path in LABELS:
-        return LABELS[path]
+    labels = _CACHE.setdefault(page, _labels(page))
+    if path in labels:
+        return labels[path]
+    if path.startswith("units."):
+        return "单位：" + label(path[6:], page)
     last = path.rsplit(".", 1)[-1]
     return COMMON_LABELS.get(last, path)
+
+
+def section(name: str) -> str:
+    last = name.rsplit(".", 1)[-1]
+    return SECTION_LABELS.get(last, name)
 
 
 def _flatten(prefix: str, value: Any, out: List[Tuple[str, Any]], tables: List[Tuple[str, List[Dict[str, Any]]]]) -> None:
@@ -81,7 +99,7 @@ def _row_flat(item: Dict[str, Any]) -> Dict[str, Any]:
     return flat
 
 
-def to_csv(title: str, result: Dict[str, Any], params: Dict[str, Any]) -> bytes:
+def to_csv(title: str, result: Dict[str, Any], params: Dict[str, Any], page: str = "") -> bytes:
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\r\n")
     data_date = result.get("trade_date") or params.get("trade_date") or ""
@@ -102,13 +120,13 @@ def to_csv(title: str, result: Dict[str, Any], params: Dict[str, Any]) -> bytes:
         w.writerow(["[概要]"])
         w.writerow(["字段", "值", "接口字段"])
         for k, v in scalars:
-            w.writerow([label(k), _cell(v), k])
+            w.writerow([label(k, page), _cell(v), k])
         w.writerow([])
     for name, rows in tables:
         flat = [_row_flat(r) for r in rows]
         head = list(dict.fromkeys(k for r in flat for k in r))
-        w.writerow([f"[{label(name)}]" if label(name) != name else f"[{name}]"])
-        w.writerow([label(f"{name}[].{k}") for k in head])
+        w.writerow([f"[{section(name)}]"])
+        w.writerow([label(f"{name}[].{k}", page) for k in head])
         for r in flat:
             w.writerow([_cell(r.get(k)) for k in head])
         w.writerow([])

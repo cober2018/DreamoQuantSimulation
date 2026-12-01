@@ -71,7 +71,8 @@ def pay(svc, mock, order_no, amount=None, **kw):
 
 
 def order(svc, uid, plan_id=1, scene="pc"):
-    return svc.create(uid, "web", plan_id, "mock", scene)["order_no"]
+    # 升级下单需要用户确认（ZS-143）；测试里默认已勾选
+    return svc.create(uid, "web", plan_id, "mock", scene, confirm_upgrade=True)["order_no"]
 
 
 def user(access, uid):
@@ -126,7 +127,7 @@ def verify_orders():
               and access.store.q1("SELECT COUNT(*) c FROM membership_grants WHERE user_id=?", (u,))["c"] == 1)
         ev = access.store.q("SELECT outcome FROM payment_events WHERE order_no=? ORDER BY id", (r["order_no"],))
         check("回调事件：首个 granted，其后 duplicate", [e["outcome"] for e in ev] == ["granted", "duplicate", "duplicate"], [e["outcome"] for e in ev])
-        check("用户侧订单只露出必要字段", set(svc.get_mine(u, r["order_no"])) == {"order_no", "plan_name", "role", "days", "amount_cents", "channel",
+        check("用户侧订单只露出必要字段", set(svc.get_mine(u, r["order_no"])) == {"order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents", "channel",
                                                                                "scene", "status", "fulfillment", "refunded_cents", "created_at", "expires_at", "paid_at", "closed_at"})
         try:
             svc.get_mine(mkuser(access, "eve"), r["order_no"]); check("别人的订单看不到", False)
@@ -293,7 +294,11 @@ def verify_unused_and_refunds():
         S = bought(h, 3)                    # 升级 SVIP
         clock.advance(days=12)
         sv, ss = svc.refund_suggestion(svc._order(V)), svc.refund_suggestion(svc._order(S))
-        check("升级订单：从付款时起算，剩 18 天", ss["unused_days"] == 18 and ss["amount_cents"] == 3600, ss)
+        so = svc._order(S)
+        check("差价升级（ZS-143）：VIP 剩 25 天折抵 2500，SVIP 实付 3500", (so["list_cents"], so["credit_cents"], so["amount_cents"])
+              == (6000, 2500, 3500), dict(so))
+        check("升级订单：从付款时起算，剩 18 天；总价值 (3500+2500)×18/30=3600，现金上限 3500，其余 100 可从来源退回",
+              ss["unused_days"] == 18 and ss["value_cents"] == 3600 and ss["amount_cents"] == 3500 and ss["source_cents"] == 100, ss)
         check("被升级覆盖的低等级订单：不在链上、建议 0", sv["unused_days"] == 0 and sv["amount_cents"] == 0 and not sv["in_chain"], sv)
         try:
             svc.refund(V, 100, 5, "补偿", "root"); check("不在链上的订单扣回天数只能为 0", False)
@@ -853,16 +858,21 @@ def verify_review_fixes():
         _run('3.', _sec3)
         # ---- 4. 退款成功时只扣这笔订单当时还占着的时长 ----
         def _sec4():
+            # ZS-143 起：原订单退款处理中不能升级（否则折抵和退款会重复计算）；退完之后再买 SVIP 不受影响
             f = mkuser(access, "r4"); F = bought(f)
             mock.refund_mode = "pending"
             r = svc.refund(F, 3000, 30, "VIP 全退", "root")
             mock.refund_mode = "success"
-            S = bought(f, 3)                     # 退款途中买了 SVIP（升级）
-            exp = user(access, f)["member_expires_at"]
+            e = ex(lambda: bought(f, 3))
+            check("R4 原订单退款处理中：升级下单被拒（409）", isinstance(e, AccessError) and e.status == 409, e)
             mock.refunds[r["refund_no"]] = RefundResult("success")
             clock.advance(seconds=61); svc.sweep()
+            S = bought(f, 3)
+            exp = user(access, f)["member_expires_at"]
+            so = svc._order(S)
             uf = user(access, f)
-            check("R4 VIP 退款成功不清空之后买的 SVIP", uf["member_role"] == "svip" and abs(uf["member_expires_at"] - exp) < 1, dict(uf))
+            check("R4 VIP 退完后再买 SVIP：不是升级、不折抵，SVIP 正常开通", so["credit_cents"] == 0 and uf["member_role"] == "svip"
+                  and abs(uf["member_expires_at"] - exp) < 1, dict(uf))
         _run('4.', _sec4)
         # ---- 5. 重叠的退款请求只退一次；幂等键 ----
         def _sec5():

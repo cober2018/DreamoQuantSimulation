@@ -17,6 +17,7 @@ class OrderIn(BaseModel):
     plan_id: int
     channel: str
     scene: str
+    confirm_upgrade: bool = False          # 升级下单：用户已勾选「原等级剩余时长结束、已付部分折抵本单」（ZS-143）
 
 
 class RefundIn(BaseModel):
@@ -24,6 +25,7 @@ class RefundIn(BaseModel):
     deduct_days: int = 0
     reason: str = ""
     request_key: Optional[str] = None      # 前端每次打开退款对话框生成一个，防止重复提交退两次
+    source_cents: int = 0                   # 升级订单：超出实付上限的部分从来源订单原路退回（ZS-143 保底）
 
 
 class ResolveIn(BaseModel):
@@ -79,7 +81,16 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
         p = buyer(request)
         limit(f"order-create:{p.user_id}", 10, 60)        # 每次下单都可能外呼渠道：按用户限流（审查 13）
         return call(orders.create, p.user_id, p.client, body.plan_id, body.channel, body.scene,
-                    tester=orders.access.is_pay_tester(p.username), formal=settings.payment_enabled)
+                    tester=orders.access.is_pay_tester(p.username), formal=settings.payment_enabled,
+                    confirm_upgrade=body.confirm_upgrade)
+
+    @r.get("/orders/quote")
+    def order_quote(plan_id: int, request: Request):
+        """下单前报价：标价、升级折抵（来源订单与天数）、实付。"""
+        p = buyer(request)
+        limit(f"order-quote:{p.user_id}", 30, 60)
+        return call(orders.quote, p.user_id, plan_id, tester=orders.access.is_pay_tester(p.username),
+                    formal=settings.payment_enabled)
 
     @r.get("/orders")
     def order_list(request: Request):
@@ -164,7 +175,7 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     def admin_refund(order_no: str, body: RefundIn, request: Request):
         p = admin(request)
         return call(orders.refund, order_no, body.amount_cents, body.deduct_days, body.reason, p.username,
-                    request_key=body.request_key)
+                    request_key=body.request_key, source_cents=body.source_cents)
 
     @r.post("/admin/refunds/{refund_no}/resolve")
     def admin_refund_resolve(refund_no: str, body: ResolveIn, request: Request):

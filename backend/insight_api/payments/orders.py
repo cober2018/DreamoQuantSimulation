@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import logging
 import math
 import secrets
@@ -49,13 +50,38 @@ CREATE TABLE IF NOT EXISTS refunds(
 CREATE INDEX IF NOT EXISTS ix_refunds_order ON refunds(order_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refunds_pending ON refunds(order_id) WHERE status='pending';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refunds_key ON refunds(order_id, request_key) WHERE request_key IS NOT NULL;
+-- ZS-143 差价升级：新订单 order_id 用来源订单 source_id 未使用部分折抵 cents。pending=下单锁定，applied=付款生效，released=关单释放
+CREATE TABLE IF NOT EXISTS order_credits(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, source_id INTEGER NOT NULL, cents INTEGER NOT NULL,
+  days INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', returned_cents INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL, applied_at REAL, released_at REAL);
+CREATE INDEX IF NOT EXISTS ix_order_credits_order ON order_credits(order_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_order_credits_source ON order_credits(source_id) WHERE status IN ('pending','applied');
 """
+
+# 已有库补列（启动时幂等）：订单金额拆成 标价 − 折抵 = 实付（amount_cents 仍是实付）；被折抵掉的金额；退款关联
+MIGRATE_COLUMNS = (
+    ("orders", "list_cents", "INTEGER"),
+    ("orders", "credit_cents", "INTEGER NOT NULL DEFAULT 0"),
+    ("orders", "credited_cents", "INTEGER NOT NULL DEFAULT 0"),
+    ("orders", "refund_value_cents", "INTEGER NOT NULL DEFAULT 0"),   # 升级订单：历次退款时算出的总价值的最大值
+    ("orders", "value_returned_cents", "INTEGER NOT NULL DEFAULT 0"), # 升级订单：已退回给用户的合计（本单现金 + 来源退回）
+    ("refunds", "credit_id", "INTEGER"),
+    ("refunds", "group_no", "TEXT"),
+)
+# 退款单状态：queued=同组里排在后面、前一笔成功后才提交给渠道（ZS-143）；pending=已提交处理中；success；failed
+OPEN_REFUND = "('pending','queued')"
+OLD_SOURCE_DAYS = 300               # 来源订单付款超过这么多天：退回可能超过渠道退款期限，后台提示
 
 PAID_STATES = ("paid", "partially_refunded", "refunded")
 SWEEP_BATCH = 50
 UNCONFIRMED_CLOSE_AFTER = 10 * 60     # 过了渠道 time_expire 10 分钟仍关不掉：渠道已不可能再收款，本地关闭
 REJECT_LOG_PER_MIN = 30
 NO_GRANT_REASONS = ("amount_mismatch", "amount_unknown")
+
+
+class CreditUnavailable(Exception):
+    """升级折抵的来源订单此刻已不能折抵这么多（已退款或被别的订单占用）。"""
 
 
 def new_order_no(now: float) -> str:
@@ -71,6 +97,11 @@ class OrderService:
         self._rejects = [0.0, 0]          # [分钟起点, 本分钟已记录的拒绝数]
         with self.store._lock:
             self.store._conn.executescript(SCHEMA)
+            for table, col, decl in MIGRATE_COLUMNS:
+                cols = {r[1] for r in self.store._conn.execute(f"PRAGMA table_info({table})")}
+                if col not in cols:
+                    self.store._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+            self.store._conn.execute("UPDATE orders SET list_cents=amount_cents WHERE list_cents IS NULL")
 
     # ------------------------------------------------------------------ 工具
     def _order(self, order_no: str):
@@ -91,8 +122,9 @@ class OrderService:
     @staticmethod
     def public(o) -> Dict[str, Any]:
         """用户可见的订单字段。"""
-        out = {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "channel", "scene", "status",
-                                 "fulfillment", "refunded_cents", "created_at", "expires_at", "paid_at", "closed_at")}
+        out = {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents",
+                                 "channel", "scene", "status", "fulfillment", "refunded_cents", "created_at", "expires_at",
+                                 "paid_at", "closed_at")}
         if o["is_test"]:
             out["is_test"] = True
         return out
@@ -101,13 +133,7 @@ class OrderService:
     def available(self) -> Dict[str, List[str]]:
         return {name: sorted(ch.scenes) for name, ch in self.channels.items()}
 
-    def create(self, user_id: int, client: str, plan_id: int, channel: str, scene: str, *,
-               tester: bool = False, formal: bool = True) -> Dict[str, Any]:
-        if client == "mp":
-            raise AccessError(403, "请到网页端购买")
-        ch = self._channel(channel)
-        if scene not in ch.scenes:
-            raise AccessError(422, "该支付方式不支持当前场景")
+    def _plan_for(self, user_id: int, plan_id: int, tester: bool, formal: bool):
         # 正式套餐：上架且非测试（付费开关打开时）；测试套餐：只有门槛测试名单能买
         conds = (["(listed=1 AND test_only=0)"] if formal else []) + (["test_only=1"] if tester else [])
         plan = self.store.q1(f"SELECT * FROM plans WHERE id=? AND ({' OR '.join(conds) or '0'})", (plan_id,))
@@ -121,9 +147,63 @@ class OrderService:
         cur = self.access.actual_role(user)
         if cur != "free" and self.access._rank(cur) > self.access._rank(plan["role"]):
             raise AccessError(409, f"你当前的等级（{self.access.role_label(cur)}）高于所选套餐，不能购买")
+        return plan, user, cur
+
+    def _upgrade_credits(self, user, cur: str, plan) -> Dict[str, Any]:
+        """差价升级（ZS-143）：目标等级高于当前真实等级时，当前会员链上每笔低等级已付订单的未使用部分按退款规则 B 折成金额。
+        同等级换周期不算升级（续期顺延，不折抵）。免费开通、邀请码那几段没有付过钱，不折抵，只提示会结束。"""
+        out = {"upgrade": False, "credit_cents": 0, "sources": [], "free_days": 0, "blocked": None}
+        if cur == "free" or self.access._rank(plan["role"]) <= self.access._rank(cur):
+            return out
+        now = self.clock()
+        alloc, _ = self._chain_allocation(user, now)
+        if not alloc:
+            return out
+        out["upgrade"] = True
+        by_grant = {o["grant_id"]: o for o in self.store.q(
+            "SELECT * FROM orders WHERE user_id=? AND fulfillment='granted' AND grant_id IS NOT NULL "
+            "AND status IN ('paid','partially_refunded') AND paid_cents IS NOT NULL", (user["id"],))}
+        for gid, secs in sorted(alloc.items(), key=lambda kv: -kv[0]):
+            o = by_grant.get(gid)
+            if o is None:
+                out["free_days"] += math.ceil(secs / DAY)
+                continue
+            if self.store.q1("SELECT 1 FROM refunds WHERE order_id=? AND status IN ('pending','queued')", (o["id"],)):
+                out["blocked"] = f"原订单 {o['order_no']} 有处理中的退款，请等退款完成后再升级"
+            if self.store.q1("SELECT 1 FROM order_credits WHERE source_id=? AND status='pending'", (o["id"],)):
+                out["blocked"] = "你已有一张待支付的升级订单，请先完成支付或取消后再下单"
+            sg = self.refund_suggestion(o)
+            if sg["amount_cents"] > 0:
+                out["sources"].append({"order_id": o["id"], "order_no": o["order_no"], "plan_name": o["plan_name"],
+                                       "days": sg["unused_days"], "cents": sg["amount_cents"]})
+        out["credit_cents"] = sum(x["cents"] for x in out["sources"])
+        return out
+
+    def quote(self, user_id: int, plan_id: int, *, tester: bool = False, formal: bool = True) -> Dict[str, Any]:
+        """下单前报价：标价、升级折抵（来源订单与天数）、实付；升级时页面据此显示并要求勾选确认。"""
+        plan, user, cur = self._plan_for(user_id, plan_id, tester, formal)
+        cr = self._upgrade_credits(user, cur, plan)
+        price = plan["price_cents"]
+        if cr["credit_cents"] >= price and not cr["blocked"]:
+            cr["blocked"] = (f"你的升级折抵额（{cr['credit_cents'] / 100:.2f} 元）不低于该套餐价格，"
+                             "请选择更长周期的套餐")
+        return {"plan_id": plan_id, "plan_name": plan["name"], "role": plan["role"], "days": plan["duration_days"],
+                "list_cents": price, "credit_cents": cr["credit_cents"], "amount_cents": max(0, price - cr["credit_cents"]),
+                "upgrade": cr["upgrade"], "from_role": cur, "sources": [{k: v for k, v in x.items() if k != "order_id"}
+                                                                        for x in cr["sources"]],
+                "free_days": cr["free_days"], "blocked": cr["blocked"]}
+
+    def create(self, user_id: int, client: str, plan_id: int, channel: str, scene: str, *,
+               tester: bool = False, formal: bool = True, confirm_upgrade: bool = False) -> Dict[str, Any]:
+        if client == "mp":
+            raise AccessError(403, "请到网页端购买")
+        ch = self._channel(channel)
+        if scene not in ch.scenes:
+            raise AccessError(422, "该支付方式不支持当前场景")
+        plan, user, cur = self._plan_for(user_id, plan_id, tester, formal)
         now = self.clock()
         reuse = self.store.q1("SELECT * FROM orders WHERE user_id=? AND plan_id=? AND channel=? AND scene=? "
-                              "AND status='pending' AND expires_at>? AND amount_cents=? ORDER BY id DESC LIMIT 1",
+                              "AND status='pending' AND expires_at>? AND list_cents=? ORDER BY id DESC LIMIT 1",
                               (user_id, plan_id, channel, scene, now + 60, plan["price_cents"]))
         if reuse and reuse["pay_payload"]:
             # 复用订单直接返回已生成的支付参数，不再调用渠道
@@ -132,19 +212,39 @@ class OrderService:
         if reuse:
             order = reuse
         else:
+            cr = self._upgrade_credits(user, cur, plan)
+            price, credit = plan["price_cents"], cr["credit_cents"]
+            if cr["blocked"]:
+                raise AccessError(409, cr["blocked"])
+            if cr["upgrade"] and not confirm_upgrade:
+                raise AccessError(409, "升级会结束原等级的剩余时长（已付费部分折抵本单），请确认后再下单")
+            if credit >= price:
+                raise AccessError(409, f"你的升级折抵额（{credit / 100:.2f} 元）不低于该套餐价格，请选择更长周期的套餐")
             no = new_order_no(now)
-            with self.store.tx() as c:       # 数和插在同一个事务里
-                n = c.execute("SELECT COUNT(*) FROM orders WHERE user_id=? AND status='pending' AND expires_at>?",
-                              (user_id, now)).fetchone()[0]
-                if n >= MAX_PENDING:
-                    raise AccessError(429, "待支付订单过多，请先完成或取消已有订单")
-                c.execute("INSERT INTO orders(order_no,user_id,plan_id,plan_name,role,days,amount_cents,channel,scene,"
-                          "created_at,expires_at,is_test) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                          (no, user_id, plan_id, plan["name"], plan["role"], plan["duration_days"], plan["price_cents"],
-                           channel, scene, now, now + ORDER_TTL, int(bool(plan["test_only"]))))
+            try:
+                with self.store.tx() as c:       # 数、插订单、锁定折抵在同一个事务里
+                    n = c.execute("SELECT COUNT(*) FROM orders WHERE user_id=? AND status='pending' AND expires_at>?",
+                                  (user_id, now)).fetchone()[0]
+                    if n >= MAX_PENDING:
+                        raise AccessError(429, "待支付订单过多，请先完成或取消已有订单")
+                    for src in cr["sources"]:
+                        if c.execute("SELECT 1 FROM refunds WHERE order_id=? AND status IN ('pending','queued')",
+                                     (src["order_id"],)).fetchone():
+                            raise AccessError(409, f"原订单 {src['order_no']} 有处理中的退款，请等退款完成后再升级")
+                    oid = c.execute("INSERT INTO orders(order_no,user_id,plan_id,plan_name,role,days,amount_cents,list_cents,"
+                                    "credit_cents,channel,scene,created_at,expires_at,is_test) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                    (no, user_id, plan_id, plan["name"], plan["role"], plan["duration_days"], price - credit,
+                                     price, credit, channel, scene, now, now + ORDER_TTL,
+                                     int(bool(plan["test_only"])))).lastrowid
+                    for src in cr["sources"]:
+                        c.execute("INSERT INTO order_credits(order_id,source_id,cents,days,created_at) VALUES(?,?,?,?,?)",
+                                  (oid, src["order_id"], src["cents"], src["days"], now))
+            except sqlite3.IntegrityError:
+                raise AccessError(409, "你已有一张待支付的升级订单，请先完成支付或取消后再下单")
             order = self._order(no)
-            self.store.audit(user["username"], "order_create", no, {"plan_id": plan_id, "amount_cents": plan["price_cents"],
-                                                                     "channel": channel, "test": bool(plan["test_only"])})
+            self.store.audit(user["username"], "order_create", no, {
+                "plan_id": plan_id, "list_cents": price, "credit_cents": credit, "amount_cents": price - credit,
+                "credit_from": [x["order_no"] for x in cr["sources"]], "channel": channel, "test": bool(plan["test_only"])})
         try:
             pay = ch.create(dict(order), scene)
         except ChannelError as e:
@@ -204,8 +304,13 @@ class OrderService:
                         logger.warning("close %s failed: %s", o["order_no"], e)
                         return
                     reason = "timeout_unconfirmed"
-        self.store.x("UPDATE orders SET status='closed', closed_at=?, close_reason=? WHERE id=? AND status='pending'",
-                     (self.clock(), reason, o["id"]))
+        now = self.clock()
+        with self.store.tx() as c:
+            hit = c.execute("UPDATE orders SET status='closed', closed_at=?, close_reason=? WHERE id=? AND status='pending'",
+                            (now, reason, o["id"])).rowcount
+            if hit:                                  # 关单释放升级折抵：来源订单完全恢复
+                c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
+                          (now, o["id"]))
 
     def sync(self, order_no: str) -> Dict[str, Any]:
         """主动查单：渠道说已支付就按通知同样处理；浏览器跳回来的参数从不用作依据。"""
@@ -296,12 +401,17 @@ class OrderService:
             if held_reason is None:
                 c.execute("SAVEPOINT grant_sp")
                 try:
+                    self._apply_credits_in_tx(c, o["id"], now)
                     self.access._grant_in_tx(c, user, o["role"], o["days"], now, source="payment", lower="reject",
                                              plan_id=o["plan_id"], amount_cents=paid, channel=channel,
                                              note=o["order_no"], actor="payment")
                     gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                     c.execute("RELEASE grant_sp")
                     c.execute("UPDATE orders SET fulfillment='granted', grant_id=? WHERE id=?", (gid, o["id"]))
+                except CreditUnavailable:
+                    c.execute("ROLLBACK TO grant_sp")
+                    c.execute("RELEASE grant_sp")
+                    held_reason = "credit_unavailable"
                 except AccessError:
                     c.execute("ROLLBACK TO grant_sp")
                     c.execute("RELEASE grant_sp")
@@ -314,6 +424,9 @@ class OrderService:
                     held_reason = "grant_error"
             if held_reason:
                 c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?", (held_reason, o["id"]))
+                # 已收款未开通：释放折抵（来源订单恢复）；补开通时再重新生效
+                c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
+                          (now, o["id"]))
         detail = {"channel": channel, "paid_cents": paid, "source": source, "late": late, "test": bool(o["is_test"])}
         if held_reason:
             logger.error("payment held %s: %s", o["order_no"], held_reason)
@@ -321,6 +434,27 @@ class OrderService:
             return f"held:{held_reason}"
         self.store.audit("payment", "late_payment" if late else "payment_paid", o["order_no"], detail)
         return "granted"
+
+    def _apply_credits_in_tx(self, c, order_id: int, now: float) -> None:
+        """付款成功（或补开通）时让折抵生效：pending 直接生效；已释放的（迟到的付款、补开通）重新占用，
+        来源订单此刻必须还能折抵这么多，否则 CreditUnavailable。"""
+        for cr in c.execute("SELECT * FROM order_credits WHERE order_id=? AND status IN ('pending','released')",
+                            (order_id,)).fetchall():
+            src = c.execute("SELECT * FROM orders WHERE id=?", (cr["source_id"],)).fetchone()
+            free = (src["paid_cents"] or 0) - src["refunded_cents"] - src["credited_cents"] if src else 0
+            if cr["status"] == "released":
+                if free < cr["cents"]:
+                    raise CreditUnavailable()
+                try:
+                    c.execute("UPDATE order_credits SET status='applied', applied_at=?, released_at=NULL WHERE id=?",
+                              (now, cr["id"]))
+                except sqlite3.IntegrityError:
+                    raise CreditUnavailable()
+            else:
+                if free < cr["cents"]:
+                    raise CreditUnavailable()
+                c.execute("UPDATE order_credits SET status='applied', applied_at=? WHERE id=?", (now, cr["id"]))
+            c.execute("UPDATE orders SET credited_cents=credited_cents+? WHERE id=?", (cr["cents"], cr["source_id"]))
 
     # ------------------------------------------------------------------ 后台
     def admin_list(self, *, status: Optional[str] = None, username: Optional[str] = None, held: bool = False,
@@ -353,8 +487,17 @@ class OrderService:
             raise AccessError(404, "订单不存在")
         user = self.store.q1("SELECT username FROM users WHERE id=?", (o["user_id"],))
         refunds = [dict(r) for r in self.store.q("SELECT * FROM refunds WHERE order_id=? ORDER BY id", (o["id"],))]
+        credits_used = [dict(r) for r in self.store.q(
+            "SELECT oc.*, s.order_no AS source_no FROM order_credits oc JOIN orders s ON s.id=oc.source_id "
+            "WHERE oc.order_id=? ORDER BY oc.id", (o["id"],))]
+        credited_to = [dict(r) for r in self.store.q(
+            "SELECT oc.*, n.order_no AS order_no FROM order_credits oc JOIN orders n ON n.id=oc.order_id "
+            "WHERE oc.source_id=? AND oc.status IN ('pending','applied') ORDER BY oc.id", (o["id"],))]
         return {**dict(o), "username": user["username"] if user else None, "refunds": refunds,
-                "refund_suggestion": self.refund_suggestion(o) if o["status"] in ("paid", "partially_refunded") else None}
+                "credits_used": credits_used, "credited_to": credited_to, "refund_groups": self.refund_groups(o["id"]),
+                "refund_suggestion": self.refund_suggestion(o) if (o["status"] in ("paid", "partially_refunded")
+                                                                   or (o["status"] == "refunded" and (o["credit_cents"] or 0) > 0))
+                else None}
 
     def fulfill(self, order_no: str, actor: str) -> Dict[str, Any]:
         """补开通：核实后对 held 订单重新开通（规则照旧）。金额不符的不能补开通，只能退款。"""
@@ -369,7 +512,7 @@ class OrderService:
                 raise AccessError(409, "只有已收款未开通的订单可以补开通")
             if cur["held_reason"] in NO_GRANT_REASONS:
                 raise AccessError(409, "金额不符或未核实的订单不能补开通，请先向渠道查询金额或直接退款")
-            if c.execute("SELECT 1 FROM refunds WHERE order_id=? AND status IN ('pending','success')", (o["id"],)).fetchone():
+            if c.execute("SELECT 1 FROM refunds WHERE order_id=? AND status IN ('pending','queued','success')", (o["id"],)).fetchone():
                 raise AccessError(409, "这笔订单有处理中或已成功的退款，不能补开通")
             hit = c.execute("UPDATE orders SET fulfillment='granted', held_reason=NULL WHERE id=? AND fulfillment='held' "
                             "AND refunded_cents=0", (o["id"],)).rowcount
@@ -378,6 +521,10 @@ class OrderService:
             user = c.execute("SELECT * FROM users WHERE id=?", (o["user_id"],)).fetchone()
             if user is None or user["deleted_at"] or user["disabled"]:
                 raise AccessError(409, "账号已注销或停用，不能开通")
+            try:
+                self._apply_credits_in_tx(c, o["id"], now)
+            except CreditUnavailable:
+                raise AccessError(409, "这笔升级订单的折抵来源已变化（已退款或被其他订单折抵），不能补开通，请直接退款")
             self.access._grant_in_tx(c, user, o["role"], o["days"], now, source="payment", lower="reject",
                                      plan_id=o["plan_id"], amount_cents=o["paid_cents"], channel=o["channel"],
                                      note=o["order_no"], actor=actor)
@@ -423,30 +570,70 @@ class OrderService:
         return alloc, total
 
     def refund_suggestion(self, o) -> Dict[str, Any]:
-        refundable = (o["paid_cents"] or 0) - o["refunded_cents"]
+        refundable = (o["paid_cents"] or 0) - o["refunded_cents"] - (o["credited_cents"] or 0)
         if o["paid_cents"] is None:
             return {"unused_days": o["days"], "chain_days": None, "amount_cents": 0, "deduct_days": 0, "in_chain": False,
-                    "refundable_cents": 0, "amount_unknown": True}
+                    "refundable_cents": 0, "amount_unknown": True, "value_cents": 0, "cap_cents": 0, "source_cents": 0,
+                    "sources": []}
         if o["fulfillment"] == "held":
+            # 已收款未开通：可原路全额退（折抵在 held 时已释放），不涉及来源订单
             return {"unused_days": o["days"], "chain_days": None, "amount_cents": max(0, refundable),
-                    "deduct_days": 0, "in_chain": False, "refundable_cents": max(0, refundable)}
+                    "deduct_days": 0, "in_chain": False, "refundable_cents": max(0, refundable),
+                    "value_cents": max(0, refundable), "cap_cents": max(0, refundable), "source_cents": 0, "sources": []}
         user = self.store.q1("SELECT * FROM users WHERE id=?", (o["user_id"],))
         alloc, total = self._chain_allocation(user, self.clock()) if user else ({}, 0.0)
         secs = alloc.get(o["grant_id"], 0.0)
         unused = math.ceil(secs / DAY) if secs > 0 else 0            # 不足一天按一天（对用户有利）
         unused = min(unused, o["days"])
-        amount = -(-(o["paid_cents"] or 0) * unused // o["days"]) if o["days"] else 0   # 向上取整到分
+        # 升级订单（ZS-143）：按总价值（实付 + 折抵）的未使用比例算，现金部分以「实付 − 已退 − 已被折抵」为上限；
+        # 超出的部分可以从来源订单原路退回（保底），每笔不超过它被本单折抵、还没退回的金额
+        value_base = (o["paid_cents"] or 0) + (o["credit_cents"] or 0)
+        value = -(-value_base * unused // o["days"]) if o["days"] else 0   # 向上取整到分
+        upgrade = (o["credit_cents"] or 0) > 0
+        if upgrade:
+            # 本单与来源订单在途（排队或处理中）的退款先占额度；可退总额以历次算出的最大总价值为准，
+            # 这样「只退现金、扣完天数」之后，被折抵的部分以后仍可单独退回，且合计不超过那次的总价值
+            inflight = self.store.q1(
+                "SELECT COALESCE(SUM(r.amount_cents),0) v FROM refunds r LEFT JOIN order_credits oc ON oc.id=r.credit_id "
+                f"WHERE r.status IN {OPEN_REFUND} AND (r.order_id=? OR oc.order_id=?)", (o["id"], o["id"]))["v"]
+            pending_cash = self.store.q1(f"SELECT COALESCE(SUM(amount_cents),0) v FROM refunds WHERE order_id=? "
+                                         f"AND status IN {OPEN_REFUND}", (o["id"],))["v"]
+            cap_total = max(0, max(value, o["refund_value_cents"] or 0) - (o["value_returned_cents"] or 0) - inflight)
+            cash = max(0, min(cap_total, refundable - pending_cash))
+        else:
+            cap_total = value
+            cash = max(0, min(value, refundable))
+        sources, left = [], cap_total - cash
+        if upgrade and left > 0:
+            now = self.clock()
+            for cr in self.store.q("SELECT oc.*, s.order_no, s.channel, s.paid_at, s.paid_cents, s.refunded_cents, s.invoiced_at "
+                                   "FROM order_credits oc JOIN orders s ON s.id=oc.source_id "
+                                   "WHERE oc.order_id=? AND oc.status='applied' ORDER BY oc.source_id DESC", (o["id"],)):
+                busy = self.store.q1(f"SELECT COALESCE(SUM(amount_cents),0) v FROM refunds WHERE credit_id=? "
+                                     f"AND status IN {OPEN_REFUND}", (cr["id"],))["v"]
+                room = min(cr["cents"] - cr["returned_cents"] - busy, (cr["paid_cents"] or 0) - cr["refunded_cents"])
+                take = min(room, left)
+                if take > 0:
+                    sources.append({"credit_id": cr["id"], "order_no": cr["order_no"], "channel": cr["channel"],
+                                    "cents": take, "old": bool(cr["paid_at"] and now - cr["paid_at"] > OLD_SOURCE_DAYS * DAY),
+                                    "invoiced": bool(cr["invoiced_at"])})
+                    left -= take
         return {"unused_days": unused, "chain_days": math.ceil(total / DAY) if total > 0 else 0,
-                "amount_cents": max(0, min(amount, refundable)), "deduct_days": unused,
+                "amount_cents": cash, "deduct_days": unused, "value_cents": value, "cap_cents": cap_total,
+                "source_cents": sum(x["cents"] for x in sources), "sources": sources,
                 "in_chain": o["grant_id"] in alloc, "refundable_cents": max(0, refundable)}
 
     # ------------------------------------------------------------------ 退款
     def refund(self, order_no: str, amount_cents: int, deduct_days: int, reason: str, actor: str,
-               request_key: Optional[str] = None) -> Dict[str, Any]:
+               request_key: Optional[str] = None, source_cents: int = 0) -> Dict[str, Any]:
+        """source_cents > 0：升级订单退款被实付上限卡住时，超出部分从来源订单原路退回（ZS-143 保底）。
+        只有现金部分退到上限时才能用；几笔金额在同一个事务里定死，各走各的渠道，任何一笔失败都只会少退。"""
         o = self._order(order_no)
         if not o:
             raise AccessError(404, "订单不存在")
         ch = self._channel(o["channel"])          # 渠道不可用：先拒绝，不留孤儿行（审查 2）
+        if not isinstance(source_cents, int) or source_cents < 0:
+            raise AccessError(422, "来源订单退回金额无效")
         reason = (reason or "").strip()
         key = (request_key or "").strip()[:64] or None
         now = self.clock()
@@ -456,31 +643,140 @@ class OrderService:
                 if hit:
                     return dict(hit)              # 同一幂等键的重复提交：返回同一笔
             o = c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
-            if o["status"] not in ("paid", "partially_refunded"):
+            # 升级订单的现金退完后（refunded），被折抵的部分仍可单独从来源订单退回
+            late_source = o["status"] == "refunded" and source_cents > 0 and (o["credit_cents"] or 0) > 0
+            if o["status"] not in ("paid", "partially_refunded") and not late_source:
                 raise AccessError(409, "只有已支付且未退完的订单可以退款")
             if o["paid_cents"] is None:
                 raise AccessError(409, "这笔订单的实付金额未核实，请先「向渠道查询」")
             if not reason or len(reason) > 200:
                 raise AccessError(422, "请填写退款原因（200 字以内）")
-            refundable = o["paid_cents"] - o["refunded_cents"]
-            if not isinstance(amount_cents, int) or not (0 < amount_cents <= refundable):
-                raise AccessError(422, f"退款金额应在 0.01 到 {refundable / 100:.2f} 元之间")
-            if c.execute("SELECT 1 FROM refunds WHERE order_id=? AND status='pending'", (o["id"],)).fetchone():
+            if c.execute("SELECT 1 FROM order_credits WHERE source_id=? AND status='pending'", (o["id"],)).fetchone():
+                raise AccessError(409, "这笔订单正被一张待支付的升级订单折抵，请等那张订单支付或关闭后再退款")
+            refundable = o["paid_cents"] - o["refunded_cents"] - o["credited_cents"]
+            if source_cents == 0 and (not isinstance(amount_cents, int) or not (0 < amount_cents <= refundable)):
+                raise AccessError(422, f"退款金额应在 0.01 到 {max(0, refundable) / 100:.2f} 元之间"
+                                       + ("（其余已被升级订单折抵）" if o["credited_cents"] else ""))
+            if c.execute(f"SELECT 1 FROM refunds WHERE order_id=? AND status IN {OPEN_REFUND}", (o["id"],)).fetchone():
                 raise AccessError(409, "该订单有处理中的退款，请等待结果或在后台人工处理")
             sugg = self.refund_suggestion(o)
             # 扣回天数上限 = 这笔订单此刻还占着的未使用天数（审查 6）；不在当前会员链上只能为 0
             cap = sugg["unused_days"] if (o["fulfillment"] == "granted" and sugg["in_chain"]) else 0
             if not isinstance(deduct_days, int) or not (0 <= deduct_days <= cap):
                 raise AccessError(422, f"扣回天数应在 0 到 {cap} 之间（这笔订单当前还占着 {cap} 天）")
+            plan_src: list = []
+            if source_cents:
+                # 保底：现金必须退到上限、合计不超过总价值、来源部分不超过建议的可退回额
+                if not isinstance(amount_cents, int) or amount_cents != sugg["amount_cents"] or amount_cents != max(0, refundable):
+                    raise AccessError(422, f"从来源订单退回之前，现金部分要先退到上限 {max(0, refundable) / 100:.2f} 元")
+                if amount_cents + source_cents > sugg["cap_cents"] or source_cents > sugg["source_cents"]:
+                    raise AccessError(422, f"来源订单退回最多 {sugg['source_cents'] / 100:.2f} 元")
+                left = source_cents
+                for x in sugg["sources"]:
+                    take = min(x["cents"], left)
+                    if take <= 0:
+                        break
+                    cr = c.execute("SELECT * FROM order_credits WHERE id=?", (x["credit_id"],)).fetchone()
+                    if c.execute(f"SELECT 1 FROM refunds WHERE order_id=? AND status IN {OPEN_REFUND}",
+                                 (cr["source_id"],)).fetchone():
+                        raise AccessError(409, f"来源订单 {x['order_no']} 有处理中的退款，请稍后再试")
+                    plan_src.append((cr, take))
+                    left -= take
+            if (o["credit_cents"] or 0) > 0 and sugg["value_cents"] > (o["refund_value_cents"] or 0):
+                c.execute("UPDATE orders SET refund_value_cents=? WHERE id=?", (sugg["value_cents"], o["id"]))
             no = "RF" + new_order_no(now)[2:]
-            rid = c.execute("INSERT INTO refunds(refund_no,order_id,amount_cents,deduct_days,reason,actor,created_at,request_key)"
-                            " VALUES(?,?,?,?,?,?,?,?)", (no, o["id"], amount_cents, deduct_days, reason, actor, now, key)).lastrowid
+            rows = []
+            # 有先后：先提交本单现金那笔（带扣回天数）；它成功后才依次提交来源订单那几笔（queued）。
+            # 现金为 0 时，扣回天数挂在第一笔来源退款上
+            if amount_cents > 0:
+                rows.append(c.execute("INSERT INTO refunds(refund_no,order_id,amount_cents,deduct_days,reason,actor,created_at,"
+                                      "request_key,group_no) VALUES(?,?,?,?,?,?,?,?,?)",
+                                      (no, o["id"], amount_cents, deduct_days, reason, actor, now, key,
+                                       no if plan_src else None)).lastrowid)
+            for i, (cr, take) in enumerate(plan_src, 1):
+                first = not rows
+                rows.append(c.execute("INSERT INTO refunds(refund_no,order_id,amount_cents,deduct_days,reason,actor,created_at,"
+                                      "credit_id,group_no,status) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                      (f"{no}{i}", cr["source_id"], take, deduct_days if first else 0,
+                                       f"升级订单 {o['order_no']} 退款：退回被折抵部分", actor, now, cr["id"], no,
+                                       "pending" if first else "queued")).lastrowid)
         self.store.audit(actor, "refund_request", order_no, {"refund_no": no, "amount_cents": amount_cents,
-                                                              "deduct_days": deduct_days, "reason": reason,
-                                                              "test": bool(o["is_test"])})
+                                                              "source_cents": source_cents, "deduct_days": deduct_days,
+                                                              "reason": reason, "test": bool(o["is_test"])})
+        self._submit_row(rows[0])          # 后面的由前一笔成功时依次提交（_advance_group）
+        out = [dict(self.store.q1("SELECT * FROM refunds WHERE id=?", (rid,))) for rid in rows]
+        first = out[0]
+        if len(out) > 1:
+            first = {**first, "group": out}
+        return first
+
+    def _submit_row(self, rid: int) -> None:
         r = self.store.q1("SELECT * FROM refunds WHERE id=?", (rid,))
-        self._submit_refund(ch, o, r)
-        return dict(self.store.q1("SELECT * FROM refunds WHERE id=?", (rid,)))
+        ro = self.store.q1("SELECT * FROM orders WHERE id=?", (r["order_id"],))
+        try:
+            rch = self._channel(ro["channel"])
+        except AccessError:
+            self._apply_refund_result(ro, r, "failed", None, "该订单的支付渠道暂不可用")
+            return
+        self._submit_refund(rch, ro, r)
+
+    def _row_fits(self, c, r) -> bool:
+        """一笔（失败后要重试的）退款金额按此刻的余额是否仍然成立。"""
+        o = c.execute("SELECT * FROM orders WHERE id=?", (r["order_id"],)).fetchone()
+        if r["credit_id"]:
+            cr = c.execute("SELECT * FROM order_credits WHERE id=?", (r["credit_id"],)).fetchone()
+            busy = c.execute(f"SELECT COALESCE(SUM(amount_cents),0) FROM refunds WHERE credit_id=? AND id<>? "
+                             f"AND status IN {OPEN_REFUND}", (cr["id"], r["id"])).fetchone()[0]
+            if r["amount_cents"] > min(cr["cents"] - cr["returned_cents"] - busy, (o["paid_cents"] or 0) - o["refunded_cents"]):
+                return False
+            up = c.execute("SELECT * FROM orders WHERE id=?", (cr["order_id"],)).fetchone()
+        else:
+            if r["amount_cents"] > (o["paid_cents"] or 0) - o["refunded_cents"] - o["credited_cents"]:
+                return False
+            up = o if (o["credit_cents"] or 0) > 0 else None
+        if up is not None:
+            inflight = c.execute(
+                "SELECT COALESCE(SUM(r.amount_cents),0) FROM refunds r LEFT JOIN order_credits oc ON oc.id=r.credit_id "
+                f"WHERE r.status IN {OPEN_REFUND} AND r.id<>? AND (r.order_id=? OR oc.order_id=?)",
+                (r["id"], up["id"], up["id"])).fetchone()[0]
+            if (up["value_returned_cents"] or 0) + inflight + r["amount_cents"] > (up["refund_value_cents"] or 0):
+                return False
+        return True
+
+    def _advance_group(self, group_no: Optional[str]) -> None:
+        """同组退款：前面的都成功后，把下一笔排队的改为处理中并提交。前面有失败或处理中的就停在这里。"""
+        if not group_no:
+            return
+        rows = self.store.q("SELECT * FROM refunds WHERE group_no=? ORDER BY id", (group_no,))
+        for r in rows:
+            if r["status"] == "success":
+                continue
+            if r["status"] == "queued":
+                if self.store.x("UPDATE refunds SET status='pending' WHERE id=? AND status='queued'", (r["id"],)) == 1:
+                    self._submit_row(r["id"])
+            return
+
+    def refund_groups(self, order_id: int) -> List[Dict[str, Any]]:
+        """后台展示：本单（或作为来源订单）参与的退款组和状态。partial=已有成功、后面有失败或卡住（用户少拿了钱但会员已扣）。"""
+        nos = [r["group_no"] for r in self.store.q("SELECT DISTINCT group_no FROM refunds WHERE order_id=? "
+                                                     "AND group_no IS NOT NULL", (order_id,))]
+        out = []
+        for g in nos:
+            rows = [dict(r) for r in self.store.q("SELECT r.*, o.order_no FROM refunds r JOIN orders o ON o.id=r.order_id "
+                                                  "WHERE r.group_no=? ORDER BY r.id", (g,))]
+            st = {r["status"] for r in rows}
+            if st == {"success"}:
+                state = "done"
+            elif "success" in st and "failed" in st:
+                state = "partial"
+            elif "failed" in st:
+                state = "stopped"
+            else:
+                state = "in_progress"
+            out.append({"group_no": g, "state": state, "rows": rows,
+                        "success_cents": sum(r["amount_cents"] for r in rows if r["status"] == "success"),
+                        "planned_cents": sum(r["amount_cents"] for r in rows)})
+        return out
 
     def _submit_refund(self, ch, o, r) -> None:
         """提交（或用同一退款单号重新提交，两个渠道都幂等）。出错一律保持处理中，由后台任务继续查。"""
@@ -511,16 +807,28 @@ class OrderService:
         if not r:
             raise AccessError(404, "退款单不存在")
         o = self.store.q1("SELECT * FROM orders WHERE id=?", (r["order_id"],))
-        if r["status"] != "pending":
-            raise AccessError(409, "只有处理中的退款可以人工处理")
+        # 退款组（ZS-143）：组里失败的那笔可以用同一单号重试；排队中的可以人工结束
+        grouped_retry = action == "retry" and r["status"] == "failed" and r["group_no"]
+        if not (r["status"] == "pending" or grouped_retry or (r["status"] == "queued" and action == "mark_failed")):
+            raise AccessError(409, "只有处理中的退款（或退款组里失败、排队的那笔）可以人工处理")
         note = (note or "").strip()[:200]
         if action == "retry":
+            if grouped_retry:
+                with self.store.tx() as c:
+                    if c.execute(f"SELECT 1 FROM refunds WHERE order_id=? AND status IN {OPEN_REFUND}", (o["id"],)).fetchone():
+                        raise AccessError(409, "该订单有处理中的退款，请稍后再试")
+                    # 失败之后可能已有别的退款成功：重试前按此刻的余额重新校验，金额不再成立就不能重试（防止多退）
+                    if not self._row_fits(c, r):
+                        raise AccessError(409, "这笔退款失败后订单余额已变化，金额不再成立；请人工结束后按新的建议重新发起")
+                    c.execute("UPDATE refunds SET status='pending', finished_at=NULL, fail_reason=NULL WHERE id=? "
+                              "AND status='failed'", (r["id"],))
+                r = self.store.q1("SELECT * FROM refunds WHERE id=?", (r["id"],))
             self._submit_refund(self._channel(o["channel"]), o, r)
         elif action == "mark_failed":
             if not note:
                 raise AccessError(422, "请写明依据（例如已在商户后台确认渠道未受理）")
-            self.store.x("UPDATE refunds SET status='failed', finished_at=?, fail_reason=? WHERE id=? AND status='pending'",
-                         (self.clock(), f"人工结束：{note}", r["id"]))
+            self.store.x("UPDATE refunds SET status='failed', finished_at=?, fail_reason=? WHERE id=? "
+                         "AND status IN ('pending','queued')", (self.clock(), f"人工结束：{note}", r["id"]))
         else:
             raise AccessError(422, "未知操作")
         self.store.audit(actor, f"refund_resolve_{action}", o["order_no"], {"refund_no": refund_no, "note": note})
@@ -558,15 +866,30 @@ class OrderService:
             if hit and status == "success":
                 order = c.execute("SELECT * FROM orders WHERE id=?", (o["id"],)).fetchone()
                 refunded = order["refunded_cents"] + r["amount_cents"]
-                c.execute("UPDATE orders SET refunded_cents=?, status=? WHERE id=?",
-                          (refunded, "refunded" if refunded >= (order["paid_cents"] or 0) else "partially_refunded", o["id"]))
+                credited = order["credited_cents"]
+                if r["credit_id"]:
+                    # 保底退回成功：来源订单的「已折抵」转为「已退」，二者之和不变，不会超过实付
+                    credited -= r["amount_cents"]
+                    c.execute("UPDATE order_credits SET returned_cents=returned_cents+? WHERE id=?",
+                              (r["amount_cents"], r["credit_id"]))
+                c.execute("UPDATE orders SET refunded_cents=?, credited_cents=?, status=? WHERE id=?",
+                          (refunded, credited, "refunded" if refunded >= (order["paid_cents"] or 0) else "partially_refunded",
+                           o["id"]))
                 user = c.execute("SELECT * FROM users WHERE id=?", (o["user_id"],)).fetchone()
                 before = user["member_expires_at"] if user else None
                 after = before
-                if r["deduct_days"] and user and order["grant_id"]:
+                up_id = order["id"] if (order["credit_cents"] or 0) > 0 else None
+                ded_grant = order["grant_id"]
+                if r["credit_id"]:
+                    up_id = c.execute("SELECT order_id FROM order_credits WHERE id=?", (r["credit_id"],)).fetchone()[0]
+                    ded_grant = c.execute("SELECT grant_id FROM orders WHERE id=?", (up_id,)).fetchone()[0]
+                if up_id:
+                    c.execute("UPDATE orders SET value_returned_cents=value_returned_cents+? WHERE id=?", (r["amount_cents"], up_id))
+                if r["deduct_days"] and user and ded_grant:
                     # 退款完成时重新算会员链：只扣这笔订单此刻还占着的时长；已不在链上（如已升级）就不扣（审查 4）
+                    # 来源订单那笔（现金为 0 时第一笔）扣的是升级订单的时长
                     alloc, _ = self._chain_allocation(user, now)
-                    deducted = min(r["deduct_days"] * DAY, alloc.get(order["grant_id"], 0.0))
+                    deducted = min(r["deduct_days"] * DAY, alloc.get(ded_grant, 0.0))
                     if deducted > 0:
                         after = before - deducted
                         if after <= now:
@@ -577,13 +900,15 @@ class OrderService:
                 c.execute("INSERT INTO membership_grants(user_id,role,days,expires_before,expires_after,source,plan_id,"
                           "amount_cents,channel,note,ref_id,actor,at) VALUES(?,?,?,?,?,'refund',?,?,?,?,?,?,?)",
                           (o["user_id"], o["role"], days, before, after, o["plan_id"], -r["amount_cents"], o["channel"],
-                           f"{o['order_no']} {r['refund_no']}", order["grant_id"], r["actor"], now))
+                           f"{o['order_no']} {r['refund_no']}", ded_grant, r["actor"], now))
                 gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 c.execute("UPDATE refunds SET grant_id=? WHERE id=?", (gid, r["id"]))
         if hit:
             self.store.audit(r["actor"], f"refund_{status}", o["order_no"],
                              {"refund_no": r["refund_no"], "amount_cents": r["amount_cents"], "reason": reason or None,
                               "deducted_days": round(deducted / DAY, 2)})
+            if status == "success":
+                self._advance_group(r["group_no"])
 
     # ------------------------------------------------------------------ 后台任务
     def sweep(self) -> Dict[str, int]:

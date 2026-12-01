@@ -393,7 +393,7 @@ def create_app() -> FastAPI:
         if access:
             access.store.audit(p.username, "data_export", dataset, {"trade_date": day, **params}, ip=client_ip(request))
         name = f"知数星耀-{title}-{day or 'latest'}.csv"
-        return Response(content=to_csv(title, out, params), media_type="text/csv; charset=utf-8",
+        return Response(content=to_csv(title, out, params, page=dataset), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f"attachment; filename=\"export.csv\"; filename*=UTF-8''{quote(name)}",
                                  "Cache-Control": "no-store"})
 
