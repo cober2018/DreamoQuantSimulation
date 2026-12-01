@@ -1,9 +1,9 @@
 // 《知数星耀用户协议》正文。来源：ZS-136-用户协议与隐私政策改法.md 第二节，逐字照搬，不要改动
-import { EFFECTIVE_DATE, type LegalDoc } from './types'
+import { TERMS_EFFECTIVE_DATE, type LegalDoc } from './types'
 
 export const TERMS: LegalDoc = {
   title: '知数星耀用户协议',
-  meta: `生效日期：${EFFECTIVE_DATE}　运营者：杭州梦氧科技有限公司`,
+  meta: `生效日期：${TERMS_EFFECTIVE_DATE}　运营者：杭州梦氧科技有限公司`,
   sections: [
     { h: '1. 服务是什么', body: [
       '知数星耀（dk.dreamotech.cn，下称「本平台」）提供 A 股市场已发生事实的汇总和历史统计，包括市场总览、参与度与资金环境、行业比较、题材与涨跌结构、事件日历。',

@@ -1,10 +1,10 @@
 // 《知数星耀隐私政策》正文。来源：ZS-136-用户协议与隐私政策改法.md 第三节，逐字照搬，不要改动。
 // ZS-140（2026-12-01 用户确认）：第 1 条「邮箱」收集时机、第 5 条三段按 openspec add-account-deletion-and-email-recovery-v1 design §6 逐字改写
-import { EFFECTIVE_DATE, type LegalDoc } from './types'
+import { PRIVACY_EFFECTIVE_DATE, type LegalDoc } from './types'
 
 export const PRIVACY: LegalDoc = {
   title: '知数星耀隐私政策',
-  meta: `生效日期：${EFFECTIVE_DATE}　运营者：杭州梦氧科技有限公司　联系：business@dreamotech.cn`,
+  meta: `生效日期：${PRIVACY_EFFECTIVE_DATE}　运营者：杭州梦氧科技有限公司　联系：business@dreamotech.cn`,
   sections: [
     { h: '1. 我们收集什么、用来做什么', body: [
       { table: { head: ['信息', '什么时候收集', '用途'], rows: [
