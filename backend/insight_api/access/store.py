@@ -150,9 +150,13 @@ class Store:
         return rows[0] if rows else None
 
     def x(self, sql: str, args: Iterable[Any] = ()) -> int:
+        """INSERT 返回新行 id；UPDATE/DELETE 等返回影响行数。
+        sqlite3 的 lastrowid 在 UPDATE/DELETE 后不归零，所以只有 INSERT 才取它。"""
         with self._lock:
             cur = self._conn.execute(sql, tuple(args))
-            return cur.lastrowid or cur.rowcount
+            if sql.lstrip()[:6].upper() == "INSERT":
+                return cur.lastrowid or cur.rowcount
+            return cur.rowcount
 
     def _seed(self) -> None:
         with self.tx() as c:
