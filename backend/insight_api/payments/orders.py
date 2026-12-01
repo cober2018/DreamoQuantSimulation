@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..access.service import AccessError, AccessService
 from ..access.store import sha256
+from .vouchers import VoucherUnavailable, Vouchers
 from .channels.base import ChannelError, Notice, NotifyRejected
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,8 @@ MIGRATE_COLUMNS = (
     ("orders", "credited_cents", "INTEGER NOT NULL DEFAULT 0"),
     ("orders", "value_returned_cents", "INTEGER NOT NULL DEFAULT 0"), # 升级订单：已退回给用户的合计（本单现金 + 来源退回）
     ("orders", "attention", "TEXT"),                                   # 需要人工核对的标记（如 credit_overlap）
+    ("orders", "voucher_cents", "INTEGER NOT NULL DEFAULT 0"),        # 二期：代金券抵扣（应付 = 标价 − 折抵 − 代金券）
+    ("orders", "user_voucher_id", "INTEGER"),
     ("refunds", "credit_id", "INTEGER"),
     ("refunds", "group_no", "TEXT"),
 )
@@ -102,6 +105,9 @@ class OrderService:
                 if col not in cols:
                     self.store._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
             self.store._conn.execute("UPDATE orders SET list_cents=amount_cents WHERE list_cents IS NULL")
+        self.vouchers = Vouchers(access, clock)
+        # 验证了邮箱（注册时或之后绑定）：发「注册后自动发放」的券
+        access.on_email_verified = self.vouchers.issue_register
 
     # ------------------------------------------------------------------ 工具
     def _order(self, order_no: str):
@@ -122,7 +128,7 @@ class OrderService:
     @staticmethod
     def public(o) -> Dict[str, Any]:
         """用户可见的订单字段。"""
-        out = {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents",
+        out = {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents", "voucher_cents",
                                  "channel", "scene", "status", "fulfillment", "refunded_cents", "created_at", "expires_at",
                                  "paid_at", "closed_at")}
         if o["is_test"]:
@@ -200,21 +206,31 @@ class OrderService:
         out["credit_cents"] = sum(x["cents"] for x in out["sources"])
         return out
 
-    def quote(self, user_id: int, plan_id: int, *, tester: bool = False, formal: bool = True) -> Dict[str, Any]:
-        """下单前报价：标价、升级折抵（来源订单与天数）、实付；升级时页面据此显示并要求勾选确认。"""
+    def quote(self, user_id: int, plan_id: int, *, tester: bool = False, formal: bool = True,
+              voucher_id: Optional[int] = None) -> Dict[str, Any]:
+        """下单前报价：标价、升级折抵（来源订单与天数）、代金券、应付；升级或有可用券时页面据此显示并确认。"""
         plan, user, cur = self._plan_for(user_id, plan_id, tester, formal)
         cr = self._upgrade_credits(user, cur, plan)
         price = plan["price_cents"]
         if cr["credit_cents"] >= price and not cr["blocked"]:
             cr["blocked"] = f"你可抵扣 {cr['credit_cents'] / 100:.2f} 元，不低于这个套餐的价格，请选更长的套餐。"
+        usable = self.vouchers.usable(user_id, plan)
+        vc = 0
+        if voucher_id is not None:
+            hit = next((x for x in usable if x["id"] == voucher_id), None)
+            if hit is None:
+                raise AccessError(409, "这张券现在不能用在这个套餐上")
+            vc = min(hit["face_cents"], max(0, price - cr["credit_cents"]))
         return {"plan_id": plan_id, "plan_name": plan["name"], "role": plan["role"], "days": plan["duration_days"],
-                "list_cents": price, "credit_cents": cr["credit_cents"], "amount_cents": max(0, price - cr["credit_cents"]),
+                "list_cents": price, "credit_cents": cr["credit_cents"], "voucher_id": voucher_id, "voucher_cents": vc,
+                "vouchers": usable, "amount_cents": max(0, price - cr["credit_cents"] - vc),
                 "upgrade": cr["upgrade"], "from_role": cur, "sources": [{k: v for k, v in x.items() if k != "order_id"}
                                                                         for x in cr["sources"]],
                 "free_days": cr["free_days"], "blocked": cr["blocked"]}
 
     def create(self, user_id: int, client: str, plan_id: int, channel: str, scene: str, *,
-               tester: bool = False, formal: bool = True, confirm_upgrade: bool = False) -> Dict[str, Any]:
+               tester: bool = False, formal: bool = True, confirm_upgrade: bool = False,
+               voucher_id: Optional[int] = None) -> Dict[str, Any]:
         if client == "mp":
             raise AccessError(403, "请到网页端购买")
         ch = self._channel(channel)
@@ -229,11 +245,13 @@ class OrderService:
             # 复用前按当前状态重新报价（审查 3）：折抵、应付、可选性或是否需要确认变了，就关掉旧单重新下单
             cr0 = self._upgrade_credits(user, cur, plan, ignore_order_id=reuse["id"])
             if (cr0["blocked"] or cr0["credit_cents"] != reuse["credit_cents"] or (cr0["upgrade"] and not confirm_upgrade)
-                    or cr0["credit_cents"] >= plan["price_cents"]):
+                    or cr0["credit_cents"] >= plan["price_cents"] or reuse["user_voucher_id"] != voucher_id):
                 self._close(reuse, "requote")
                 if self._order(reuse["order_no"])["status"] == "pending":
                     raise AccessError(409, "你有一张旧的待支付订单暂时无法关闭，请稍后再试")
                 reuse = None
+        if reuse and reuse["channel"] == "none":
+            reuse = None                     # 零元订单不复用（它要么已开通，要么已关闭）
         if reuse and reuse["pay_payload"]:
             # 复用订单直接返回已生成的支付参数，不再调用渠道
             return {"order_no": reuse["order_no"], "amount_cents": reuse["amount_cents"],
@@ -259,15 +277,25 @@ class OrderService:
                         raise AccessError(409, "升级前请先确认抵扣信息。")
                     if credit >= price:
                         raise AccessError(409, f"你可抵扣 {credit / 100:.2f} 元，不低于这个套餐的价格，请选更长的套餐。")
+                    vc = 0
+                    if voucher_id is not None:
+                        hit = next((x for x in self.vouchers.usable(user_id, plan, now, c) if x["id"] == voucher_id), None)
+                        if hit is None:
+                            raise AccessError(409, "这张券现在不能用在这个套餐上（已用、已过期或不满足条件）")
+                        vc = min(hit["face_cents"], price - credit)        # 多出来的面额作废，不找零
+                    zero = price - credit - vc <= 0
                     n = c.execute("SELECT COUNT(*) FROM orders WHERE user_id=? AND status='pending' AND expires_at>?",
                                   (user_id, now)).fetchone()[0]
                     if n >= MAX_PENDING:
                         raise AccessError(429, "待支付订单过多，请先完成或取消已有订单")
                     oid = c.execute("INSERT INTO orders(order_no,user_id,plan_id,plan_name,role,days,amount_cents,list_cents,"
-                                    "credit_cents,channel,scene,created_at,expires_at,is_test) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                                    (no, user_id, plan_id, plan["name"], plan["role"], plan["duration_days"], price - credit,
-                                     price, credit, channel, scene, now, now + ORDER_TTL,
-                                     int(bool(plan["test_only"])))).lastrowid
+                                    "credit_cents,voucher_cents,user_voucher_id,channel,scene,created_at,expires_at,is_test)"
+                                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                    (no, user_id, plan_id, plan["name"], plan["role"], plan["duration_days"],
+                                     price - credit - vc, price, credit, vc, voucher_id, "none" if zero else channel, scene,
+                                     now, now + ORDER_TTL, int(bool(plan["test_only"])))).lastrowid
+                    if voucher_id is not None:
+                        self.vouchers.lock_in_tx(c, voucher_id, user_id, oid, plan, now)
                     for src in cr["sources"]:
                         c.execute("INSERT INTO order_credits(order_id,source_id,cents,days,created_at) VALUES(?,?,?,?,?)",
                                   (oid, src["order_id"], src["cents"], src["days"], now))
@@ -275,8 +303,14 @@ class OrderService:
                 raise AccessError(409, "你已有一张待支付的升级订单，请先完成支付或取消后再下单")
             order = self._order(no)
             self.store.audit(user["username"], "order_create", no, {
-                "plan_id": plan_id, "list_cents": price, "credit_cents": credit, "amount_cents": price - credit,
-                "credit_from": [x["order_no"] for x in cr["sources"]], "channel": channel, "test": bool(plan["test_only"])})
+                "plan_id": plan_id, "list_cents": price, "credit_cents": credit, "voucher_cents": vc,
+                "amount_cents": price - credit - vc, "credit_from": [x["order_no"] for x in cr["sources"]],
+                "voucher": voucher_id, "channel": "none" if zero else channel, "test": bool(plan["test_only"])})
+            if zero:
+                # 应付为 0（折抵加代金券已够）：不走渠道，直接开通（独立的幂等路径）
+                self._settle_zero(order["order_no"])
+                return {"order_no": no, "amount_cents": 0, "expires_at": order["expires_at"],
+                        "pay": {"type": "none", "url": f"/pay/result?order={no}"}}
         try:
             pay = ch.create(dict(order), scene)
         except ChannelError as e:
@@ -344,9 +378,10 @@ class OrderService:
         with self.store.tx() as c:
             hit = c.execute("UPDATE orders SET status='closed', closed_at=?, close_reason=? WHERE id=? AND status='pending'",
                             (now, reason, o["id"])).rowcount
-            if hit:                                  # 关单释放升级折抵：来源订单完全恢复
+            if hit:                                  # 关单释放升级折抵（来源订单完全恢复）和代金券（回到未使用）
                 c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
                           (now, o["id"]))
+                self.vouchers.release_in_tx(c, o["id"])
 
     def sync(self, order_no: str) -> Dict[str, Any]:
         """主动查单：渠道说已支付就按通知同样处理；浏览器跳回来的参数从不用作依据。"""
@@ -417,7 +452,6 @@ class OrderService:
             return "merchant_mismatch"
         now = self.clock()
         paid = n.amount_cents if isinstance(n.amount_cents, int) and n.amount_cents >= 0 else None
-        held_reason = None
         with self.store.tx() as c:
             hit = c.execute("UPDATE orders SET status='paid', paid_cents=?, paid_at=?, channel_trade_no=? "
                             "WHERE id=? AND status IN ('pending','closed')",
@@ -425,48 +459,7 @@ class OrderService:
             if hit == 0:
                 return "duplicate"
             late = o["status"] == "closed"
-            user = c.execute("SELECT * FROM users WHERE id=?", (o["user_id"],)).fetchone()
-            if paid is None:
-                held_reason = "amount_unknown"           # 金额缺失：不存负数，管理员向渠道核实后再处理
-            elif paid != o["amount_cents"] or not n.currency_ok:
-                held_reason = "amount_mismatch"
-            elif user is None or user["deleted_at"]:
-                held_reason = "account_deleted"
-            elif user["disabled"]:
-                held_reason = "account_disabled"
-            if held_reason is None and user is not None and self._needs_requote(o, user):
-                # 下单后用户又买了低等级的付费套餐：按旧条件开通会把那笔挤出会员链又不折抵（审查 3、第二轮 1），
-                # 挂起交给管理员（通常原路退款后让用户重新下单）
-                held_reason = "requote_needed"
-            if held_reason is None:
-                c.execute("SAVEPOINT grant_sp")
-                try:
-                    self._apply_credits_in_tx(c, o["id"], now, user)
-                    self.access._grant_in_tx(c, user, o["role"], o["days"], now, source="payment", lower="reject",
-                                             plan_id=o["plan_id"], amount_cents=paid, channel=channel,
-                                             note=o["order_no"], actor="payment")
-                    gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
-                    c.execute("RELEASE grant_sp")
-                    c.execute("UPDATE orders SET fulfillment='granted', grant_id=? WHERE id=?", (gid, o["id"]))
-                except CreditUnavailable:
-                    c.execute("ROLLBACK TO grant_sp")
-                    c.execute("RELEASE grant_sp")
-                    held_reason = "credit_unavailable"
-                except AccessError:
-                    c.execute("ROLLBACK TO grant_sp")
-                    c.execute("RELEASE grant_sp")
-                    held_reason = "downgrade_rejected"
-                except Exception:
-                    # 非预期错误：不能让整笔事务回滚把收款也丢掉，记为已收款未开通
-                    logger.exception("grant failed for %s", o["order_no"])
-                    c.execute("ROLLBACK TO grant_sp")
-                    c.execute("RELEASE grant_sp")
-                    held_reason = "grant_error"
-            if held_reason:
-                c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?", (held_reason, o["id"]))
-                # 已收款未开通：释放折抵（来源订单恢复）；补开通时再重新生效
-                c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
-                          (now, o["id"]))
+            held_reason = self._settle_in_tx(c, o, paid, now, channel, n.currency_ok)
         detail = {"channel": channel, "paid_cents": paid, "source": source, "late": late, "test": bool(o["is_test"])}
         if held_reason:
             logger.error("payment held %s: %s", o["order_no"], held_reason)
@@ -474,6 +467,74 @@ class OrderService:
             return f"held:{held_reason}"
         self.store.audit("payment", "late_payment" if late else "payment_paid", o["order_no"], detail)
         return "granted"
+
+    def _settle_zero(self, order_no: str) -> str:
+        """零元订单（折抵加代金券已覆盖应付）：不走渠道，直接按「已支付 0 元」开通。条件更新保证只开通一次。"""
+        o = self._order(order_no)
+        now = self.clock()
+        with self.store.tx() as c:
+            hit = c.execute("UPDATE orders SET status='paid', paid_cents=0, paid_at=?, channel_trade_no='ZERO' "
+                            "WHERE id=? AND status='pending' AND channel='none' AND amount_cents=0", (now, o["id"])).rowcount
+            if hit == 0:
+                return "duplicate"
+            held_reason = self._settle_in_tx(c, o, 0, now, "none", True)
+        self.store.audit("payment", "order_zero_pay", order_no, {"held": held_reason, "credit_cents": o["credit_cents"],
+                                                                  "voucher_cents": o["voucher_cents"]})
+        return f"held:{held_reason}" if held_reason else "granted"
+
+    def _settle_in_tx(self, c, o, paid, now: float, channel: str, currency_ok: bool) -> Optional[str]:
+        """收款已记上（status=paid）之后：校验、重新报价、折抵与代金券生效、开通；不能开通就挂起。返回挂起原因或 None。"""
+        held_reason = None
+        user = c.execute("SELECT * FROM users WHERE id=?", (o["user_id"],)).fetchone()
+        if paid is None:
+            held_reason = "amount_unknown"           # 金额缺失：不存负数，管理员向渠道核实后再处理
+        elif paid != o["amount_cents"] or not currency_ok:
+            held_reason = "amount_mismatch"
+        elif user is None or user["deleted_at"]:
+            held_reason = "account_deleted"
+        elif user["disabled"]:
+            held_reason = "account_disabled"
+        if held_reason is None and user is not None and self._needs_requote(o, user):
+            # 下单后用户又买了低等级的付费套餐：按旧条件开通会把那笔挤出会员链又不折抵（审查 3、第二轮 1），
+            # 挂起交给管理员（通常原路退款后让用户重新下单）
+            held_reason = "requote_needed"
+        if held_reason is None:
+            c.execute("SAVEPOINT grant_sp")
+            try:
+                self._apply_credits_in_tx(c, o["id"], now, user)
+                self.vouchers.use_in_tx(c, o, now)
+                self.access._grant_in_tx(c, user, o["role"], o["days"], now, source="payment", lower="reject",
+                                         plan_id=o["plan_id"], amount_cents=paid, channel=channel,
+                                         note=o["order_no"], actor="payment")
+                gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
+                c.execute("RELEASE grant_sp")
+                c.execute("UPDATE orders SET fulfillment='granted', grant_id=? WHERE id=?", (gid, o["id"]))
+            except CreditUnavailable:
+                c.execute("ROLLBACK TO grant_sp")
+                c.execute("RELEASE grant_sp")
+                held_reason = "credit_unavailable"
+            except VoucherUnavailable:
+                # 关单后迟到的付款，券已被别的订单用掉或过期：按原折扣收的钱不对应可用的券，挂起只能退款
+                c.execute("ROLLBACK TO grant_sp")
+                c.execute("RELEASE grant_sp")
+                held_reason = "voucher_unavailable"
+            except AccessError:
+                c.execute("ROLLBACK TO grant_sp")
+                c.execute("RELEASE grant_sp")
+                held_reason = "downgrade_rejected"
+            except Exception:
+                # 非预期错误：不能让整笔事务回滚把收款也丢掉，记为已收款未开通
+                logger.exception("grant failed for %s", o["order_no"])
+                c.execute("ROLLBACK TO grant_sp")
+                c.execute("RELEASE grant_sp")
+                held_reason = "grant_error"
+        if held_reason:
+            c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?", (held_reason, o["id"]))
+            # 已收款未开通：释放折抵（来源订单恢复）；补开通时再重新生效
+            c.execute("UPDATE order_credits SET status='released', released_at=? WHERE order_id=? AND status='pending'",
+                      (now, o["id"]))
+            # 代金券：仍锁在这张订单上（这笔钱按券后的价格收的）；补开通时记为已用，从未开通就全额退款时回到未使用
+        return held_reason
 
     def _needs_requote(self, o, user) -> bool:
         """开通前重新报价（第二轮 1）：此刻会被这次开通结束掉的付费订单，不在这张订单的折抵来源里，就要重新下单。"""
@@ -567,7 +628,7 @@ class OrderService:
                 raise AccessError(409, "只有已收款未开通的订单可以补开通")
             if cur["held_reason"] in NO_GRANT_REASONS:
                 raise AccessError(409, "金额不符或未核实的订单不能补开通，请先向渠道查询金额或直接退款")
-            if cur["held_reason"] in ("credit_unavailable", "requote_needed"):
+            if cur["held_reason"] in ("credit_unavailable", "requote_needed", "voucher_unavailable"):
                 raise AccessError(409, "这笔升级订单的折抵已不成立（或付款时等级已变化），不能补开通，请原路退款后让用户重新下单")
             if c.execute("SELECT 1 FROM refunds WHERE order_id=? AND status IN ('pending','queued','success')", (o["id"],)).fetchone():
                 raise AccessError(409, "这笔订单有处理中或已成功的退款，不能补开通")
@@ -583,17 +644,20 @@ class OrderService:
                 c.execute("UPDATE orders SET fulfillment='held', held_reason='requote_needed' WHERE id=?", (o["id"],))
                 requote = True
             c.execute("SAVEPOINT credit_sp")
+            why = None
             try:
                 if requote:
                     raise CreditUnavailable()
                 self._apply_credits_in_tx(c, o["id"], now, user)
+                self.vouchers.use_in_tx(c, cur, now)
                 c.execute("RELEASE credit_sp")
-            except CreditUnavailable:
-                # 补开通时按此刻重新核对来源订单（审查 2）：不够就保持挂起，原因改为 credit_unavailable
+            except (CreditUnavailable, VoucherUnavailable) as ex_:
+                # 补开通时按此刻重新核对（审查 2、第二轮 1、二期）：不成立就保持挂起，并写明原因
+                why = ("requote_needed" if requote else
+                       "voucher_unavailable" if isinstance(ex_, VoucherUnavailable) else "credit_unavailable")
                 c.execute("ROLLBACK TO credit_sp")
                 c.execute("RELEASE credit_sp")
-                c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?",
-                          ("requote_needed" if requote else "credit_unavailable", o["id"]))
+                c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?", (why, o["id"]))
                 unavailable = True
             if not unavailable:
                 self.access._grant_in_tx(c, user, o["role"], o["days"], now, source="payment", lower="reject",
@@ -602,11 +666,11 @@ class OrderService:
                 gid = c.execute("SELECT last_insert_rowid()").fetchone()[0]
                 c.execute("UPDATE orders SET grant_id=? WHERE id=?", (gid, o["id"]))
         if unavailable:
-            why = "requote_needed" if requote else "credit_unavailable"
             self.store.audit(actor, "order_fulfill_rejected", order_no, {"reason": why})
-            raise AccessError(409, "挂起期间用户又买了低等级的付费套餐，按原条件开通会让那笔作废；请原路退款后让用户重新下单"
-                              if requote else
-                              "折抵来源已变化（来源订单已退款、有处理中的退款或未使用天数不够），不能补开通；订单保持挂起，请原路退款")
+            raise AccessError(409, {
+                "requote_needed": "挂起期间用户又买了低等级的付费套餐，按原条件开通会让那笔作废；请原路退款后让用户重新下单",
+                "voucher_unavailable": "这笔订单用的代金券已不可用（过期、作废或被别的订单用掉），不能补开通；请原路退款",
+            }.get(why, "折抵来源已变化（来源订单已退款、有处理中的退款或未使用天数不够），不能补开通；订单保持挂起，请原路退款"))
         self.store.audit(actor, "order_fulfill", order_no)
         return dict(self._order(order_no))
 
@@ -614,6 +678,8 @@ class OrderService:
         o = self._order(order_no)
         if not o or o["status"] not in PAID_STATES:
             raise AccessError(409, "只有已支付的订单可以标记开票")
+        if not o["paid_cents"]:
+            raise AccessError(409, "零元订单没有收款，不开发票")
         self.store.x("UPDATE orders SET invoiced_at=?, invoice_note=? WHERE id=?",
                      (self.clock() if invoiced else None, (note or "").strip()[:200] or None, o["id"]))
         self.store.audit(actor, "order_invoice", order_no, {"invoiced": invoiced, "note": (note or "")[:200]})
@@ -724,7 +790,8 @@ class OrderService:
         o = self._order(order_no)
         if not o:
             raise AccessError(404, "订单不存在")
-        ch = self._channel(o["channel"])          # 渠道不可用：先拒绝，不留孤儿行（审查 2）
+        if o["channel"] != "none" or amount_cents:
+            self._channel(o["channel"])           # 渠道不可用：先拒绝，不留孤儿行（审查 2）；零元订单只能退来源部分
         if not isinstance(source_cents, int) or source_cents < 0:
             raise AccessError(422, "来源订单退回金额无效")
         reason = (reason or "").strip()
@@ -1012,6 +1079,9 @@ class OrderService:
                 c.execute("UPDATE orders SET refunded_cents=?, credited_cents=?, status=? WHERE id=?",
                           (refunded, credited, "refunded" if refunded >= (order["paid_cents"] or 0) else "partially_refunded",
                            o["id"]))
+                if order["fulfillment"] == "held" and refunded >= (order["paid_cents"] or 0):
+                    # 从未开通、钱已全额退回：券回到未使用（退款不退券只针对开通过的订单）
+                    self.vouchers.release_in_tx(c, order["id"])
                 user = c.execute("SELECT * FROM users WHERE id=?", (o["user_id"],)).fetchone()
                 before = user["member_expires_at"] if user else None
                 after = before

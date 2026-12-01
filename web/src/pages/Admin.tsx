@@ -8,10 +8,11 @@ import { OrdersTab } from '@/components/admin/OrdersTab'
 import { RolesTab } from '@/components/admin/RolesTab'
 import { InvitesTab } from '@/components/admin/InvitesTab'
 import { AuditTab } from '@/components/admin/AuditTab'
+import { VouchersTab } from '@/components/admin/VouchersTab'
 import { RolePolicy } from '@/components/admin/RolePolicy'
 
 const TABS = [
-  { value: 'users', label: '用户', view: UsersTab }, { value: 'plans', label: '套餐', view: PlansTab }, { value: 'grants', label: '开通记录', view: GrantsTab }, { value: 'orders', label: '订单', view: OrdersTab },
+  { value: 'users', label: '用户', view: UsersTab }, { value: 'plans', label: '套餐', view: PlansTab }, { value: 'grants', label: '开通记录', view: GrantsTab }, { value: 'orders', label: '订单', view: OrdersTab }, { value: 'vouchers', label: '代金券与试用', view: VouchersTab },
   { value: 'policy', label: '角色权限配置', view: RolePolicy }, { value: 'roles', label: '角色', view: RolesTab }, { value: 'invites', label: '邀请码', view: InvitesTab }, { value: 'audit', label: '审计', view: AuditTab },
 ]
 

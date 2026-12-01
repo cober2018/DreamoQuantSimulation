@@ -53,7 +53,7 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               <dt className="text-ink-3">用户</dt><dd>{o.username}</dd>
               <dt className="text-ink-3">套餐</dt><dd>{o.plan_name}（{o.days} 天）</dd>
               <dt className="text-ink-3">金额</dt><dd className="tnum">
-                {o.credit_cents > 0 && <>标价 ¥{yuan(o.list_cents)} · 升级折抵 −¥{yuan(o.credit_cents)} · </>}
+                {(o.credit_cents > 0 || o.voucher_cents > 0) && <>标价 ¥{yuan(o.list_cents)} · </>}{o.credit_cents > 0 && <>升级折抵 −¥{yuan(o.credit_cents)} · </>}{o.voucher_cents > 0 && <>代金券 −¥{yuan(o.voucher_cents)} · </>}
                 应付 ¥{yuan(o.amount_cents)}{o.paid_cents != null && <> · 实付 ¥{yuan(o.paid_cents)}</>}{o.refunded_cents > 0 && <> · 已退 ¥{yuan(o.refunded_cents)}</>}
                 {o.credited_cents > 0 && <> · 已被折抵 ¥{yuan(o.credited_cents)}</>}</dd>
               {o.credits_used?.length > 0 && <><dt className="text-ink-3">折抵来源</dt><dd className="text-xs">{o.credits_used.map((c: any) => (

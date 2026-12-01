@@ -68,6 +68,11 @@ class AccessService:
         self.pay_test_users = pay_test_users
         self.trial_role = trial_role
         self.trial_until = trial_until
+        # 后台「结束全员试用」（ZS-143 二期）：只能结束、不能恢复；写在 meta，重启后仍有效
+        row = store.q1("SELECT value FROM meta WHERE key='trial_ended_at'")
+        self.trial_ended_at = float(row["value"]) if row else None
+        # 验证了邮箱之后的回调（OrderService 装上「注册后自动发券」）
+        self.on_email_verified: Optional[Callable[[int], Any]] = None
         self._secrets = jwt_secrets
         self.registration = registration  # open | invite_only
         self._perm_cache: Dict[str, tuple] = {}
@@ -102,7 +107,30 @@ class AccessService:
         return allowed_indicators(roles[role]) if role in roles else set()
 
     def trial_active(self) -> bool:
-        return bool(self.trial_role) and time.time() < self.trial_until
+        return bool(self.trial_role) and time.time() < self.trial_until and self.trial_ended_at is None
+
+    def end_trial(self, actor: str) -> Dict[str, Any]:
+        """结束全员试用（收费开通当天，后台按一次）。立即生效、不能恢复；不改配置、不重启。"""
+        if self.trial_ended_at is not None:
+            raise AccessError(409, "试用已经结束")
+        if not self.trial_active():
+            raise AccessError(409, "现在没有进行中的试用")
+        now = time.time()
+        self.store.x("INSERT INTO meta(key,value) VALUES('trial_ended_at',?)", (str(now),))
+        self.trial_ended_at = now
+        self.store.audit(actor, "trial_end", self.trial_role, {"configured_until": self.trial_until})
+        return self.trial_status()
+
+    def trial_status(self) -> Dict[str, Any]:
+        return {"role": self.trial_role or None, "configured_until": self.trial_until or None,
+                "ended_at": self.trial_ended_at, "active": self.trial_active()}
+
+    def _email_verified(self, user_id: int) -> None:
+        if self.on_email_verified:
+            try:
+                self.on_email_verified(user_id)
+            except Exception:
+                logger.exception("on_email_verified failed for %s", user_id)
 
     def effective_role(self, user) -> str:
         role = self.actual_role(user)
@@ -251,6 +279,8 @@ class AccessService:
             self._check_code(email, "register", email_code)
         uid = self._create_user(username, password, email=email)
         self.store.audit(username, "register", ip=ip)
+        if self.email_verify and email:
+            self._email_verified(uid)                 # 注册时已验证邮箱：发「注册后自动发放」的券
         out: Dict[str, Any] = {"user_id": uid}
         if invite_code:
             out["redeemed"] = self.redeem(uid, invite_code, ip)
@@ -386,6 +416,7 @@ class AccessService:
         except sqlite3.IntegrityError:
             raise AccessError(409, "该邮箱已被其他账号使用")
         self.store.audit(user["username"], "email_bind", detail={"changed": bool(old)}, ip=ip)
+        self._email_verified(user_id)                 # 绑定（验证）了邮箱：同样只发给开关打开之后注册的账号、每人一张
         if old and old != email:
             try:  # 通知旧邮箱；发不出去不影响绑定结果
                 self.mailer.send(old, "知数星耀 账号邮箱已更换",

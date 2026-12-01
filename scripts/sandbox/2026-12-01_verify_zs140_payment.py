@@ -127,7 +127,7 @@ def verify_orders():
               and access.store.q1("SELECT COUNT(*) c FROM membership_grants WHERE user_id=?", (u,))["c"] == 1)
         ev = access.store.q("SELECT outcome FROM payment_events WHERE order_no=? ORDER BY id", (r["order_no"],))
         check("回调事件：首个 granted，其后 duplicate", [e["outcome"] for e in ev] == ["granted", "duplicate", "duplicate"], [e["outcome"] for e in ev])
-        check("用户侧订单只露出必要字段", set(svc.get_mine(u, r["order_no"])) == {"order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents", "channel",
+        check("用户侧订单只露出必要字段", set(svc.get_mine(u, r["order_no"])) == {"order_no", "plan_name", "role", "days", "amount_cents", "list_cents", "credit_cents", "voucher_cents", "channel",
                                                                                "scene", "status", "fulfillment", "refunded_cents", "created_at", "expires_at", "paid_at", "closed_at"})
         try:
             svc.get_mine(mkuser(access, "eve"), r["order_no"]); check("别人的订单看不到", False)
