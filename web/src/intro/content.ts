@@ -66,3 +66,5 @@ export const STUBS: Record<string, { title: string; desc: string }> = {
 export const NOT_FOUND = { title: '没有这个页面', box: '地址可能输错了', desc: '或者页面已经移走。' }
 
 export const FOOTER_DISCLAIMER = '本平台提供市场数据与历史统计，仅供研究和学习参考，不构成任何投资建议、证券推荐或交易指令。数据可能存在延迟、缺失或误差，请以交易所及上市公司的官方披露为准。'
+// ICP 主体备案号，公开页与数据页的页脚同用；管局若要求带网站序号（-2），只改这里
+export const ICP_RECORD = '浙ICP备2024135110号'

@@ -127,6 +127,8 @@ def verify_sources():
     check("后台：开关关时用免费开通对话框（只提交 role/days/note）", "FreeGrantDialog" in users and "{ role, days: n, note }" in users)
     for f in ("web/src/components/site/SiteFooter.tsx", "site/src/components/SiteFooter.astro"):
         check(f"页脚读取备案号配置：{f}", "/api/v1/meta/site" in (ROOT / f).read_text(encoding="utf-8"))
+    frame = (ROOT / "web/src/components/shell/PageFrame.tsx").read_text(encoding="utf-8")
+    check("数据页页脚复用备案号配置 hook：web/src/components/shell/PageFrame.tsx", "usePsbRecord" in frame and "/api/v1/meta/site" not in frame)
 
 
 def main():
