@@ -938,8 +938,10 @@ class OrderService:
 
     def refund_groups(self, order_id: int) -> List[Dict[str, Any]]:
         """后台展示：本单（或作为来源订单）参与的退款组和状态。partial=已有成功、后面有失败或卡住（用户少拿了钱但会员已扣）。"""
-        nos = [r["group_no"] for r in self.store.q("SELECT DISTINCT group_no FROM refunds WHERE order_id=? "
-                                                     "AND group_no IS NOT NULL", (order_id,))]
+        # 本单的行，以及退回本单折抵的行（现金为 0 时整组都在来源订单上）
+        nos = [r["group_no"] for r in self.store.q(
+            "SELECT DISTINCT group_no FROM refunds WHERE group_no IS NOT NULL AND (order_id=? OR credit_id IN "
+            "(SELECT id FROM order_credits WHERE order_id=?))", (order_id, order_id))]
         out = []
         for g in nos:
             rows = [dict(r) for r in self.store.q("SELECT r.*, o.order_no FROM refunds r JOIN orders o ON o.id=r.order_id "

@@ -78,7 +78,10 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             {o.refund_groups?.some((g: any) => g.state === 'partial') && (
               <Notice tone="error">这笔订单有<b>部分完成</b>的退款组：前面的已成功（会员已扣回），后面的失败，用户少拿了钱。请对失败的那笔「重试」，或确认后人工结束并线下处理。</Notice>
             )}
-            {s && !(o.status === 'refunded' && !(s.source_cents > 0)) && (
+            {s && !s.amount_unknown && o.fulfillment !== 'held' && !(s.amount_cents > 0 || s.source_cents > 0) && (
+              <p className="rounded-md border px-3 py-2 text-sm text-ink-3">这笔订单现在没有可退的金额。</p>
+            )}
+            {s && (s.amount_unknown || o.fulfillment === 'held' || s.amount_cents > 0 || s.source_cents > 0) && (
               <form onSubmit={(e) => { e.preventDefault(); void run('POST', `/api/v1/admin/orders/${orderNo}/refund`, { amount_cents: cents(amt), deduct_days: Number(dd), reason: reason.trim(), request_key: reqKey, source_cents: withSrc ? s.source_cents : 0 }, '已提交退款').then((r) => { if (r.ok) { setReqKey(crypto.randomUUID()); setWithSrc(false) } }) }}
                 className="grid gap-3 rounded-md border p-3">
                 <div className="font-medium">原路退款</div>
@@ -133,7 +136,7 @@ function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => voi
                       {r.status === 'queued' && <div className="mt-1"><Button size="xs" variant="outline" disabled={busy} onClick={() => void resolve(r, 'mark_failed')}>人工结束</Button></div>}</TableCell></TableRow>))}</TableBody>
               </Table>
             )}
-            {['paid', 'partially_refunded', 'refunded'].includes(o.status) && (
+            {['paid', 'partially_refunded', 'refunded'].includes(o.status) && o.paid_cents > 0 && (
               <div className="grid gap-2 rounded-md border p-3">
                 <div className="font-medium">发票{o.invoiced_at && <span className="ml-2 text-xs font-normal text-ink-3">已开票 {dateTimeOf(o.invoiced_at)}{o.invoice_note && ` · ${o.invoice_note}`}</span>}</div>
                 <div className="flex gap-2">
