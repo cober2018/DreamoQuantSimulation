@@ -26,4 +26,4 @@
 
 ## 5. 协议（等用户确认后再做）
 
-- [ ] 5.1 `privacy.ts` 第 1、5 条按 design.md 第 6 节修改
+- [x] 5.1 `privacy.ts` 第 1、5 条按 design.md 第 6 节修改
