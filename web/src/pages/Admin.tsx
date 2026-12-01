@@ -4,13 +4,14 @@ import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { UsersTab } from '@/components/admin/UsersTab'
 import { PlansTab } from '@/components/admin/PlansTab'
 import { GrantsTab } from '@/components/admin/GrantsTab'
+import { OrdersTab } from '@/components/admin/OrdersTab'
 import { RolesTab } from '@/components/admin/RolesTab'
 import { InvitesTab } from '@/components/admin/InvitesTab'
 import { AuditTab } from '@/components/admin/AuditTab'
 import { RolePolicy } from '@/components/admin/RolePolicy'
 
 const TABS = [
-  { value: 'users', label: '用户', view: UsersTab }, { value: 'plans', label: '套餐', view: PlansTab }, { value: 'grants', label: '开通记录', view: GrantsTab },
+  { value: 'users', label: '用户', view: UsersTab }, { value: 'plans', label: '套餐', view: PlansTab }, { value: 'grants', label: '开通记录', view: GrantsTab }, { value: 'orders', label: '订单', view: OrdersTab },
   { value: 'policy', label: '角色权限配置', view: RolePolicy }, { value: 'roles', label: '角色', view: RolesTab }, { value: 'invites', label: '邀请码', view: InvitesTab }, { value: 'audit', label: '审计', view: AuditTab },
 ]
 

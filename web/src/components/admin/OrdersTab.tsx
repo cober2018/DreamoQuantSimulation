@@ -1,0 +1,134 @@
+// 后台订单（ZS-140 第二部分）：筛选、详情、主动查单、退款（按未使用天数给建议值）、补开通、已开票标记
+import { useState } from 'react'
+import { Panel } from '@/components/shell/Panel'
+import { Notice } from '@/components/shell/Notice'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useAdminAct, useAdminQuery } from '@/lib/admin'
+import { cents, dateTimeOf, yuan } from '@/lib/format'
+import { CHANNEL_LABEL, HELD_REASON, ORDER_STATUS, statusText } from '@/lib/pay'
+import { cn } from '@/lib/utils'
+import { QueryState } from './QueryState'
+
+const REFUND_STATUS: Record<string, string> = { pending: '处理中', success: '成功', failed: '失败' }
+
+function OrderDialog({ orderNo, onClose }: { orderNo: string; onClose: () => void }) {
+  const act = useAdminAct()
+  const q = useAdminQuery<any>(['order', orderNo], `/api/v1/admin/orders/${orderNo}`)
+  const o = q.data
+  const s = o?.refund_suggestion
+  const [amount, setAmount] = useState('')
+  const [days, setDays] = useState('')
+  const [reason, setReason] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const amt = amount === '' && s ? yuan(s.amount_cents) : amount
+  const dd = days === '' && s ? String(s.deduct_days) : days
+  async function run(method: string, url: string, body?: unknown, ok?: string) {
+    setBusy(true); await act(method, url, body, ok); setBusy(false); await q.refetch()
+  }
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose() }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader><DialogTitle>订单 {orderNo}</DialogTitle><DialogDescription>金额以服务端套餐快照和渠道通知为准；浏览器跳转结果不作为依据。</DialogDescription></DialogHeader>
+        {!o ? <p className="py-6 text-center text-ink-3">加载中…</p> : (
+          <div className="grid gap-4 text-sm">
+            <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1.5">
+              <dt className="text-ink-3">用户</dt><dd>{o.username}</dd>
+              <dt className="text-ink-3">套餐</dt><dd>{o.plan_name}（{o.days} 天）</dd>
+              <dt className="text-ink-3">金额</dt><dd className="tnum">应付 ¥{yuan(o.amount_cents)}{o.paid_cents != null && <> · 实付 ¥{yuan(o.paid_cents)}</>}{o.refunded_cents > 0 && <> · 已退 ¥{yuan(o.refunded_cents)}</>}</dd>
+              <dt className="text-ink-3">状态</dt><dd>{statusText(o)}{o.fulfillment === 'held' && <span className="ml-1 text-destructive">（{HELD_REASON[o.held_reason] || o.held_reason}）</span>}</dd>
+              <dt className="text-ink-3">渠道</dt><dd>{CHANNEL_LABEL[o.channel] || o.channel}{o.channel_trade_no && <span className="ml-1 text-xs text-ink-3">{o.channel_trade_no}</span>}</dd>
+              <dt className="text-ink-3">时间</dt><dd className="text-xs">下单 {dateTimeOf(o.created_at)}{o.paid_at && <> · 支付 {dateTimeOf(o.paid_at)}</>}</dd>
+            </dl>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/sync`, undefined, '已向渠道查询')}>向渠道查询</Button>
+              {o.fulfillment === 'held' && o.held_reason !== 'amount_mismatch' && !o.refunded_cents &&
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/fulfill`, undefined, '已补开通')}>核实后补开通</Button>}
+            </div>
+            {s && (
+              <form onSubmit={(e) => { e.preventDefault(); void run('POST', `/api/v1/admin/orders/${orderNo}/refund`, { amount_cents: cents(amt), deduct_days: Number(dd), reason: reason.trim() }, '已提交退款') }}
+                className="grid gap-3 rounded-md border p-3">
+                <div className="font-medium">原路退款</div>
+                <Notice>
+                  {o.fulfillment === 'held'
+                    ? '这笔订单没有开通过会员，建议全额退款、不扣天数。'
+                    : <>这笔订单还剩 <b>{s.unused_days}</b> 天未使用；该用户当前会员链上共剩 <b>{s.chain_days}</b> 天（同等级先买的先用，之后的免费开通、邀请码排在后面）。
+                      {!s.in_chain && ' 这笔订单的时长已不在当前会员里（如已升级或已到期），扣回天数只能为 0。'}</>}
+                  <div className="mt-1 text-xs">建议退款 ¥{yuan(s.amount_cents)} = 实付 × 未使用天数 ÷ {o.days}，向上取整到分；可退上限 ¥{yuan(s.refundable_cents)}。</div>
+                </Notice>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="grid gap-1.5"><Label htmlFor="rf-amt">退款金额（元）</Label><Input id="rf-amt" type="number" step="0.01" min="0.01" value={amt} onChange={(e) => setAmount(e.target.value)} /></div>
+                  <div className="grid gap-1.5"><Label htmlFor="rf-days">扣回会员天数</Label><Input id="rf-days" type="number" min="0" max={o.days} step="1" value={dd} onChange={(e) => setDays(e.target.value)} disabled={!s.in_chain} /></div>
+                </div>
+                <div className="grid gap-1.5"><Label htmlFor="rf-reason">退款原因（写入审计）</Label><Input id="rf-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></div>
+                <div><Button type="submit" variant="destructive" size="sm" disabled={busy || !reason.trim() || !(cents(amt) > 0)}>发起退款</Button></div>
+              </form>
+            )}
+            {o.refunds?.length > 0 && (
+              <Table>
+                <TableHeader><TableRow>{['退款单', '金额', '扣回', '状态', '时间'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+                <TableBody>{o.refunds.map((r: any) => (
+                  <TableRow key={r.refund_no}><TableCell className="text-xs">{r.refund_no}</TableCell><TableCell className="tnum">¥{yuan(r.amount_cents)}</TableCell>
+                    <TableCell>{r.deduct_days} 天</TableCell><TableCell>{REFUND_STATUS[r.status] || r.status}{r.fail_reason && <div className="text-xs text-destructive">{r.fail_reason}</div>}</TableCell>
+                    <TableCell className="text-xs">{dateTimeOf(r.created_at)}</TableCell></TableRow>))}</TableBody>
+              </Table>
+            )}
+            {['paid', 'partially_refunded', 'refunded'].includes(o.status) && (
+              <div className="grid gap-2 rounded-md border p-3">
+                <div className="font-medium">发票{o.invoiced_at && <span className="ml-2 text-xs font-normal text-ink-3">已开票 {dateTimeOf(o.invoiced_at)}{o.invoice_note && ` · ${o.invoice_note}`}</span>}</div>
+                <div className="flex gap-2">
+                  <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="发票号码、抬头等备注" aria-label="发票备注" className="flex-1" />
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void run('POST', `/api/v1/admin/orders/${orderNo}/invoice`, { invoiced: !o.invoiced_at, note: note || o.invoice_note || '' }, '已更新')}>{o.invoiced_at ? '取消已开票' : '标记已开票'}</Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function OrdersTab() {
+  const [status, setStatus] = useState('')
+  const [username, setUsername] = useState('')
+  const [held, setHeld] = useState(false)
+  const [open, setOpen] = useState('')
+  const qs = new URLSearchParams(Object.entries({ status, username: username.trim(), held: held ? 'true' : '' }).filter(([, v]) => v)).toString()
+  const q = useAdminQuery<{ items: any[] }>(['orders', qs], `/api/v1/admin/orders${qs ? `?${qs}` : ''}`)
+  const items = q.data?.items || []
+  return (
+    <Panel title={<>订单<small className="ml-2 text-xs font-normal text-ink-3">长期保存；红色为已收款未开通，需要人工处理</small></>}>
+      <div className="mb-4 flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5"><Label htmlFor="of-s">状态</Label>
+          <NativeSelect id="of-s" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">全部</option>{Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect></div>
+        <div className="grid gap-1.5"><Label htmlFor="of-u">用户名</Label><Input id="of-u" value={username} onChange={(e) => setUsername(e.target.value)} className="w-40" /></div>
+        <label className="flex cursor-pointer items-center gap-2 pb-2 text-sm"><Checkbox checked={held} onCheckedChange={(c) => setHeld(!!c)} />只看已收款未开通</label>
+      </div>
+      <QueryState q={q}>
+        <Table>
+          <TableHeader><TableRow>{['订单号', '用户', '套餐', '金额', '渠道', '状态', '下单', '开票'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+          <TableBody>
+            {items.map((o) => (
+              <TableRow key={o.order_no} className={cn('cursor-pointer', o.fulfillment === 'held' && 'bg-destructive/10')} onClick={() => setOpen(o.order_no)}>
+                <TableCell className="text-xs underline">{o.order_no}</TableCell><TableCell>{o.username}</TableCell><TableCell>{o.plan_name}</TableCell>
+                <TableCell className="tnum">¥{yuan(o.amount_cents)}{o.refunded_cents > 0 && <div className="text-xs text-ink-3">已退 ¥{yuan(o.refunded_cents)}</div>}</TableCell>
+                <TableCell>{CHANNEL_LABEL[o.channel] || o.channel}</TableCell>
+                <TableCell className={cn(o.fulfillment === 'held' && 'text-destructive')}>{statusText(o)}{o.fulfillment === 'held' && <div className="text-xs">{HELD_REASON[o.held_reason] || o.held_reason}</div>}</TableCell>
+                <TableCell className="text-xs">{dateTimeOf(o.created_at)}</TableCell><TableCell>{o.invoiced_at ? '已开' : '—'}</TableCell>
+              </TableRow>
+            ))}
+            {!items.length && <TableRow><TableCell colSpan={8} className="py-8 text-center text-ink-3">没有订单</TableCell></TableRow>}
+          </TableBody>
+        </Table>
+      </QueryState>
+      {open && <OrderDialog orderNo={open} onClose={() => setOpen('')} />}
+    </Panel>
+  )
+}

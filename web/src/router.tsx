@@ -21,7 +21,7 @@ function guard(pathname: string, search: string, h: Handle): string | null {
   if (h.public) return null
   if (!user) return `/login?next=${encodeURIComponent(pathname + search)}`
   if (user.must_change_password && pathname !== '/account') return '/account'
-  if (pathname === '/plans' && !user.payment_enabled) return '/overview'
+  if (['/plans', '/orders', '/pay/result'].includes(pathname) && !user.payment_enabled) return '/overview'
   if (h.perm && !can(h.perm)) return '/overview'
   // 无权限的数据页改走预告页, 预告不请求数据接口
   if (h.page && !can(h.page.perm)) return `/locked/${h.page.key}`
@@ -61,6 +61,8 @@ export const router = createBrowserRouter([{
     { path: '/locked/:key', ...lazyPage(() => import('./pages/Locked')), handle: { title: '会员内容' } satisfies Handle },
     { path: '/plans', ...lazyPage(() => import('./pages/Plans')), handle: { title: '会员套餐' } satisfies Handle },
     { path: '/about', ...lazyPage(() => import('./pages/About')), handle: { title: '数据与内容说明' } satisfies Handle },
+    { path: '/orders', ...lazyPage(() => import('./pages/Orders')), handle: { title: '我的订单' } satisfies Handle },
+    { path: '/pay/result', ...lazyPage(() => import('./pages/PayResult')), handle: { title: '支付结果' } satisfies Handle },
     { path: '/account', ...lazyPage(() => import('./pages/Account')), handle: { title: '我的账号' } satisfies Handle },
     { path: '/admin', ...lazyPage(() => import('./pages/Admin')), handle: { title: '管理后台', perm: 'admin.console' } satisfies Handle },
     { path: '/login', ...lazyPage(() => import('./pages/Login')), handle: { title: '登录', bare: true, public: true } satisfies Handle },

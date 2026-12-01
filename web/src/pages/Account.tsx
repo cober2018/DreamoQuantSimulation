@@ -125,12 +125,15 @@ function DeletePanel() {
   const [word, setWord] = useState('')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  // 已支付且未退完的订单：确认页明确提示剩余会员作废、不退款（与付费开关无关）
+  const paid = useQuery({ queryKey: ['paid-orders'], queryFn: () => api('GET', '/api/v1/account/paid-orders') })
+  const paidCount: number = paid.data?.ok ? paid.data.data.count : 0
   if (user.role === 'admin') {
     return <Panel title="注销账号"><p className="text-sm text-ink-3">管理员账号不能自助注销，请先由其他管理员取消你的管理员角色。</p></Panel>
   }
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!(await confirmDialog({ title: '确定注销账号？', body: '注销立即生效，不可恢复。剩余会员时长随之作废，不予退款。', confirmText: '注销', danger: true }))) return
+    if (!(await confirmDialog({ title: '确定注销账号？', body: `${paidCount ? `你有 ${paidCount} 笔已付费订单，` : ''}注销立即生效，不可恢复。剩余会员时长随之作废，注销后不予退款${paidCount ? '；如需退款请先联系客服' : ''}。`, confirmText: '注销', danger: true }))) return
     setMsg(''); setBusy(true)
     const r = await api('POST', '/api/v1/account/delete', { password: pw, confirm: word.trim() })
     setBusy(false)
@@ -142,7 +145,7 @@ function DeletePanel() {
     <Panel title="注销账号">
       <ul className="mb-3 list-disc space-y-1 pl-5 text-sm text-ink-3">
         <li>注销立即生效，不可恢复；账号无法再登录，所有设备的登录和大模型客户端令牌都会失效。</li>
-        <li>剩余会员时长随之作废，不予退款。</li>
+        <li>剩余会员时长随之作废，不予退款。{paidCount > 0 && <strong>你有 {paidCount} 笔已付费订单，如需退款请先通过微信服务号或邮件 business@dreamotech.cn 联系客服，再注销。</strong>}</li>
         <li>我们会删除你的用户名、邮箱、微信绑定和匿名编号的对应关系；开通记录因记账需要保留，但不再对应到你。</li>
       </ul>
       <form onSubmit={submit} className="grid max-w-[420px] gap-3">
@@ -268,7 +271,7 @@ export function Component() {
                 {trial && <Notice>{trial}</Notice>}
                 {left !== null && left <= 7 && <Notice tone="warn">会员将于 {left} 天后到期{payOn() && '，续期请查看会员套餐'}。</Notice>}
               </div>
-              {payOn() && <Button asChild className="mt-4"><Link to="/plans">{user.member_expires_at ? '续期 / 升级' : '开通会员'}</Link></Button>}
+              {payOn() && <div className="mt-4 flex flex-wrap gap-2"><Button asChild><Link to="/plans">{user.member_expires_at ? '续期 / 升级' : '开通会员'}</Link></Button><Button asChild variant="outline"><Link to="/orders">我的订单</Link></Button></div>}
             </Panel>
           </BlurFade>
           <BlurFade delay={0.06}><PasswordPanel /></BlurFade>

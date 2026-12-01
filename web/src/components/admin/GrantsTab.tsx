@@ -12,7 +12,7 @@ import { cents, dateOf, dateTimeOf, yuan } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { QueryState } from './QueryState'
 
-const SRC: Record<string, string> = { admin: '后台开通', invite: '邀请码', payment: '在线支付' }
+const SRC: Record<string, string> = { admin: '后台开通', invite: '邀请码', payment: '在线支付', refund: '退款扣回' }
 const EMPTY = { start_date: '', end_date: '', source: '', username: '' }
 
 export function GrantsTab() {
@@ -34,7 +34,7 @@ export function GrantsTab() {
         <div className="grid gap-1.5"><Label htmlFor="gf-s">起</Label><Input id="gf-s" type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} className="w-40" /></div>
         <div className="grid gap-1.5"><Label htmlFor="gf-e">止</Label><Input id="gf-e" type="date" value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} className="w-40" /></div>
         <div className="grid gap-1.5"><Label htmlFor="gf-src">来源</Label>
-          <NativeSelect id="gf-src" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}><option value="">全部来源</option><option value="admin">后台开通</option><option value="invite">邀请码</option></NativeSelect></div>
+          <NativeSelect id="gf-src" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })}><option value="">全部来源</option><option value="admin">后台开通</option><option value="invite">邀请码</option><option value="payment">在线支付</option><option value="refund">退款扣回</option></NativeSelect></div>
         <div className="grid gap-1.5"><Label htmlFor="gf-u">用户名</Label><Input id="gf-u" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} className="w-40" /></div>
         <Button type="submit" variant="outline">查询</Button>
       </form>
