@@ -14,7 +14,7 @@ import { ZRuler, zText, type RulerRow } from '@/components/charts/ZRuler'
 import { BlurFade } from '@/components/fx/blur-fade'
 import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { useQuery } from '@tanstack/react-query'
-import { fmt, getModule } from '@/lib/api'
+import { fmt, getModule, exportQuery } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { useModule, useSupplementQuery } from '@/lib/queries'
 import { useOpenText } from '@/stores/moduleAccess'
@@ -140,7 +140,7 @@ export function Component() {
   const delay = () => Math.min(order++ * 0.06, 0.4)
 
   return (
-    <PageFrame title="参与度与资金环境" question="参与和资金结构相对历史怎样变化？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
+    <PageFrame exportQuery={exportQuery('participation', { trade_date: tradeDate })} title="参与度与资金环境" question="参与和资金结构相对历史怎样变化？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 

@@ -47,7 +47,8 @@ export const router = createBrowserRouter([{
   children: [
     { path: '/', ...lazyPage(() => import('./pages/Landing')), handle: { title: '知数星耀', public: true, bare: true } satisfies Handle },
     { path: '/follow', ...lazyPage(() => import('./pages/Follow')), handle: { title: '关注知数Talk 主理人', public: true, bare: true } satisfies Handle },
-    stub('/pricing', '价格与权益'), stub('/mp', '小程序'), stub('/docs', '文档'), stub('/blog', '博客'),
+    { path: '/pricing', ...lazyPage(() => import('./pages/Pricing')), handle: { title: '会员与价格', public: true, bare: true } satisfies Handle },
+    stub('/mp', '小程序'), stub('/docs', '文档'), stub('/blog', '博客'),
     { path: '/app', loader: () => redirect('/overview') },
     { path: '/app/states', loader: () => redirect('/overview') },
     { ...dataPage('/overview'), ...lazyPage(() => import('./pages/Overview')) },

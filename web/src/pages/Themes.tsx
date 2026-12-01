@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input'
 import { RankBars } from '@/components/charts/RankBars'
 import { TrendTile } from '@/components/charts/TrendTile'
 import { BlurFade } from '@/components/fx/blur-fade'
-import { fmt } from '@/lib/api'
+import { fmt, exportQuery } from '@/lib/api'
 import { HIGH_TIER, sealRate, tierHeight } from '@/lib/limitStructure'
 import { useModule } from '@/lib/queries'
 
@@ -70,7 +70,7 @@ export function Component() {
   const shownDate = hover == null ? env.trade_date : recent[hover]?.trade_date
 
   return (
-    <PageFrame title="题材与涨跌结构" question="当日涨停、跌停、炸板如何分布，连板和涨停集中在哪些行业？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
+    <PageFrame exportQuery={exportQuery('themes', { trade_date: tradeDate })} title="题材与涨跌结构" question="当日涨停、跌停、炸板如何分布，连板和涨停集中在哪些行业？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {defs.length > 0 && (

@@ -16,7 +16,7 @@ import { TreemapPanel } from '@/components/industries/TreemapPanel'
 import { BlurFade } from '@/components/fx/blur-fade'
 import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { Input } from '@/components/ui/input'
-import { fmt } from '@/lib/api'
+import { fmt, exportQuery } from '@/lib/api'
 import { useCan, useSession } from '@/lib/auth'
 import { INDUSTRY_FLOOR, rollingMask } from '@/lib/industryPending'
 import { cellPending } from '@/lib/industryPending'
@@ -108,7 +108,7 @@ export function Component() {
   const flowLabel = FLOW_PERIODS.find((p) => p.value === flowPeriod)?.label.replace(' ', '') || ''
 
   return (
-    <PageFrame title="行业比较与轮动" question="不同板块已发生的表现有什么差异？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
+    <PageFrame exportQuery={exportQuery('industries', { trade_date: tradeDate, idx_type: idxType })} title="行业比较与轮动" question="不同板块已发生的表现有什么差异？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={
         <div className="flex flex-wrap items-center gap-2">
           <HaloSegmented items={IDX_TYPES} value={idxType} onValueChange={setIdxType} translucent={false} className="[&_button]:whitespace-nowrap" />

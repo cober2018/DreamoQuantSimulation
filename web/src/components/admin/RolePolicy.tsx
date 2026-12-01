@@ -21,7 +21,7 @@ const STATUS: Record<string, string> = { draft: '草稿', pending: '待审批', 
 const ROLE_ORDER = ['free', 'vip', 'svip', 'admin']
 const roleRank = (n: string) => (ROLE_ORDER.indexOf(n) + 1 || 99)
 
-interface RoleCfg { pages: Record<string, string[]>; history_days: number; max_sessions: number; entries: string[]; admin_console: boolean }
+interface RoleCfg { pages: Record<string, string[]>; history_days: number; max_sessions: number; entries: string[]; data_export?: boolean; admin_console: boolean }
 interface Policy { routes: Record<string, string>; roles: Record<string, RoleCfg> | null }
 const EMPTY: Policy = { routes: {}, roles: null }
 
@@ -197,7 +197,8 @@ export function RolePolicy() {
                         <NativeSelect value={work.routes[sel]} onChange={(e) => upd((w) => { w.routes[sel] = e.target.value })}>{Object.keys(accounts).map((a) => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
                       <label className="flex items-center gap-2">可查历史（交易日）<Input type="number" min={1} max={250} value={cfg.history_days} onChange={(e) => upd((w) => { w.roles![sel].history_days = Number(e.target.value) })} className="h-9 w-20" /></label>
                       <label className="flex items-center gap-2">同时在线会话数<Input type="number" min={1} max={20} value={cfg.max_sessions} onChange={(e) => upd((w) => { w.roles![sel].max_sessions = Number(e.target.value) })} className="h-9 w-20" /></label>
-                      {(['web', 'mp'] as const).map((e) => <label key={e} className="flex cursor-pointer items-center gap-2"><Checkbox checked={cfg.entries.includes(e)} onCheckedChange={(c) => toggleEntry(e, !!c)} />{e === 'web' ? '网页' : '小程序'}可登录</label>)}
+                      {(['web', 'mp', 'mcp'] as const).map((e) => <label key={e} className="flex cursor-pointer items-center gap-2"><Checkbox checked={cfg.entries.includes(e)} onCheckedChange={(c) => toggleEntry(e, !!c)} />{e === 'web' ? '网页可登录' : e === 'mp' ? '小程序可登录' : 'MCP 数据服务'}</label>)}
+                      <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={!!cfg.data_export} onCheckedChange={(c) => upd((w) => { w.roles![sel].data_export = !!c })} />数据导出</label>
                       <label className={cn('flex items-center gap-2', sel === 'admin' ? 'cursor-pointer' : 'opacity-60')}><Checkbox checked={cfg.admin_console} disabled={sel !== 'admin'} onCheckedChange={(c) => upd((w) => { w.roles![sel].admin_console = !!c })} />管理后台{sel !== 'admin' && '（仅 admin）'}</label>
                     </div>
 

@@ -42,6 +42,7 @@ export function SiteFooter() {
         </div>
         <p className="mt-4 max-w-[880px] leading-[1.8]">{FOOTER_DISCLAIMER}</p>
         <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 [&_a]:text-ink-2 [&_a:hover]:text-foreground [&_a:hover]:underline">
+          <Link to="/pricing">会员与价格</Link>
           <Link to="/privacy">隐私政策</Link>
           <Link to="/terms">用户协议</Link>
           <a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">{ICP_RECORD}<span className="sr-only">（在新窗口打开）</span></a>

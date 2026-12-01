@@ -1133,9 +1133,84 @@ def verify_pay_test_users():
           and "bob" not in m for m in msg), msg)
 
 
+def verify_long_periods():
+    """ZS-141：同等级月卡、季卡、年卡（30/90/365 天）共存时的续期、会员链、退款建议与扣回。"""
+    clock = Clock()
+    try:
+        access, svc, mock = setup()             # 1 VIP 30 天 3000；2 VIP 90 天 8100；3 SVIP 30 天 6000
+        now = time.time()
+        for name, role, days, price in (("VIP 年卡", "vip", 365, 30000), ("SVIP 年卡", "svip", 365, 60000)):
+            access.store.x("INSERT INTO plans(name,role,duration_days,price_cents,listed,sort,created_at,updated_at)"
+                           " VALUES(?,?,?,?,1,0,?,?)", (name, role, days, price, now, now))     # 4、5
+
+        def bought(uid, plan):
+            no = order(svc, uid, plan); pay(svc, mock, no); return no
+
+        def sugg(no):
+            return svc.refund_suggestion(svc._order(no))
+
+        def ceil_div(a, b):
+            return -(-a // b)
+
+        # 1) 月卡 → 年卡 → 季卡 依次购买：到期日顺延 30 + 365 + 90 天
+        u = mkuser(access, "y1"); t0 = clock.t
+        M, Y, Q = bought(u, 1), bought(u, 4), bought(u, 2)
+        exp = user(access, u)["member_expires_at"]
+        check("同级月卡、年卡、季卡依次购买：到期日顺延 485 天", abs(exp - (t0 + 485 * DAY)) < 5, (exp - t0) / DAY)
+        clock.advance(days=40)
+        sm, sy, sq = sugg(M), sugg(Y), sugg(Q)
+        check("先买的先用：40 天后月卡 0、年卡剩 355、季卡 90 天", (sm["unused_days"], sy["unused_days"], sq["unused_days"])
+              == (0, 355, 90), (sm, sy, sq))
+        check("链上共剩 445 天", sy["chain_days"] == 445, sy)
+        check("年卡建议金额 = 30000 × 355 ÷ 365 向上取整到分", sy["amount_cents"] == ceil_div(30000 * 355, 365) == 29179, sy)
+        clock.advance(seconds=12 * 3600)
+        sy = sugg(Y)
+        check("年卡不足一天按一天（354.5 → 355 天）", sy["unused_days"] == 355 and sy["amount_cents"] == 29179, sy)
+        clock.advance(seconds=12 * 3600 + 1)
+        sy = sugg(Y)
+        check("年卡跨过整天后：354 天、金额 30000 × 354 ÷ 365 向上取整", sy["unused_days"] == 354
+              and sy["amount_cents"] == ceil_div(30000 * 354, 365), sy)
+        check("长周期误差：按天取整的金额差不超过 1 天的价钱（82.19 分）",
+              0 <= sy["amount_cents"] - 30000 * 354 / 365 < 1)
+
+        # 2) 年卡退款成功：只扣这笔还占着的天数，到期日前移，季卡不受影响
+        exp0 = user(access, u)["member_expires_at"]
+        r = svc.refund(Y, sy["amount_cents"], sy["deduct_days"], "年卡退款", "root")
+        check("年卡按建议退款成功：退的是未使用部分，订单 partially_refunded", r["status"] == "success"
+              and svc._order(Y)["status"] == "partially_refunded" and svc._order(Y)["refunded_cents"] == sy["amount_cents"], r)
+        exp1 = user(access, u)["member_expires_at"]
+        check("年卡退款：到期日前移不超过 354 天（只扣年卡还占着的时长）", 353 * DAY < exp0 - exp1 <= 354 * DAY, (exp0 - exp1) / DAY)
+        sq = sugg(Q)
+        check("年卡退掉后季卡仍剩 90 天", sq["unused_days"] == 90 and sq["amount_cents"] == 8100, sq)
+
+        # 3) 先季卡再月卡：季卡先用
+        v = mkuser(access, "y2")
+        Q2, M2 = bought(v, 2), bought(v, 1)
+        clock.advance(days=100)
+        check("季卡在前：100 天后季卡用完、月卡剩 20 天", sugg(Q2)["unused_days"] == 0 and sugg(M2)["unused_days"] == 20,
+              (sugg(Q2), sugg(M2)))
+        check("月卡建议金额 2000 分", sugg(M2)["amount_cents"] == 2000, sugg(M2))
+
+        # 4) VIP 年卡还剩很多时升级 SVIP：按现行规则，VIP 剩余作废、建议 0（升级规则待用户重新定）
+        w = mkuser(access, "y3")
+        VY = bought(w, 4)
+        clock.advance(days=30)
+        before = sugg(VY)
+        SY = bought(w, 5)
+        after, ss = sugg(VY), sugg(SY)
+        check("升级前 VIP 年卡剩 335 天", before["unused_days"] == 335, before)
+        check("现行规则：升级后 VIP 年卡不在链上、建议 0；SVIP 年卡从付款起 365 天",
+              after["unused_days"] == 0 and not after["in_chain"] and ss["unused_days"] == 365
+              and user(access, w)["member_role"] == "svip", (after, ss))
+        check("SVIP 年卡到期日 = 付款时 + 365 天", abs(user(access, w)["member_expires_at"] - (clock.t + 365 * DAY)) < 5)
+    finally:
+        clock.restore()
+
+
 def main():
     verify_orders()
     verify_unused_and_refunds()
+    verify_long_periods()
     verify_wechat()
     verify_alipay()
     verify_http()

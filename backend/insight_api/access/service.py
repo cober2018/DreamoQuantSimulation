@@ -719,6 +719,40 @@ class AccessService:
             raise AccessError(404, "套餐不存在")
         self.store.audit(actor, "plan_delete", str(plan_id))
 
+    def public_pricing(self) -> Dict[str, Any]:
+        """公开价格页（ZS-141，免登录）：已上架的正式套餐，加各等级按当前生效权限算出的权益。
+        只给展示用字段，不含 id、排序、上架和测试标记。"""
+        from ..indicator_catalog import PAGES
+        rows = self.store.q("SELECT name, role, duration_days, price_cents, note FROM plans "
+                            "WHERE listed=1 AND test_only=0 ORDER BY sort, id")
+        plans = [{"name": r["name"], "role": r["role"], "role_label": self.role_label(r["role"]),
+                  "duration_days": r["duration_days"], "price_cents": r["price_cents"], "note": r["note"] or ""}
+                 for r in rows]
+        # 折算：同等级有 30 天套餐时，按它算「相当于每月」和「比月卡省多少」；全部用整数分，四舍五入
+        month = {}
+        for p in plans:
+            if p["duration_days"] == 30:
+                month.setdefault(p["role"], p["price_cents"])
+        for p in plans:
+            base, days, price = month.get(p["role"]), p["duration_days"], p["price_cents"]
+            p["per_month_cents"] = p["save_cents"] = p["save_pct"] = None
+            if base and days != 30:
+                p["per_month_cents"] = (price * 60 + days) // (2 * days)
+                diff = base * days - price * 30                    # 单位：1/30 分
+                if diff > 0:
+                    p["save_cents"] = (diff * 2 + 30) // 60
+                    p["save_pct"] = (diff * 200 + base * days) // (2 * base * days)
+        tiers = []
+        for role in dict.fromkeys(["free", "vip", "svip", *(p["role"] for p in plans)]):
+            perms = self.role_permissions(role)
+            tiers.append({"role": role, "label": self.role_label(role),
+                          "pages": [title for key, title in PAGES.items() if perms.get(f"page.{key}")],
+                          "history_days": int(perms.get("data.history_days", 0)),
+                          "max_sessions": int(perms.get("max_sessions", 0)),
+                          "detail": bool(perms.get("data.detail")), "members": bool(perms.get("data.members")),
+                          "export": bool(perms.get("data.export")), "mcp": bool(perms.get("client.mcp"))})
+        return {"plans": plans, "tiers": tiers}
+
     def plan_contact_text(self) -> str:
         row = self.store.q1("SELECT value FROM meta WHERE key='plan_contact_text'")
         return row["value"] if row else ""

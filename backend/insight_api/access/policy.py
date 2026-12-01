@@ -3,7 +3,7 @@
 策略版本 JSON：
   {"routes": {角色: 等级账号},
    "roles":  {角色: {"pages": {看板: [指标编号...]}, "history_days": n, "max_sessions": n,
-                    "entries": ["web", "mp"], "admin_console": bool}}}
+                    "entries": ["web", "mp", "mcp"], "data_export": bool, "admin_console": bool}}}
 没有 "roles" 时（迁移第 1 步）权限仍读 role_permissions；有 "roles" 时它是唯一的权限来源。
 """
 
@@ -19,7 +19,7 @@ import httpx
 
 from ..indicator_catalog import INDICATORS, PAGES, by_page
 
-ENTRIES = ("web", "mp")
+ENTRIES = ("web", "mp", "mcp")          # mcp：个人 MCP 令牌（ZS-141）
 NUMERIC = {"history_days": (1, 250), "max_sessions": (1, 20)}
 SCOPE_TTL = 600
 _SEL = re.compile(r"^(?P<name>[^\[\]]+)(?:\[(?P<sel>[^\]]*)\])?$")
@@ -112,6 +112,8 @@ def perms_for(cfg: Dict[str, Any]) -> Dict[str, int]:
             perms[INDICATORS[i].perm] = 1
     for e in cfg.get("entries", []):
         perms[f"client.{e}"] = 1
+    if cfg.get("data_export"):
+        perms["data.export"] = 1
     if cfg.get("admin_console"):
         perms["admin.console"] = 1
     perms["data.history_days"] = int(cfg.get("history_days", 1))
@@ -138,6 +140,7 @@ def from_legacy(role_perms: Dict[str, Dict[str, int]]) -> Dict[str, Dict[str, An
             "history_days": int(perms.get("data.history_days", 1)),
             "max_sessions": int(perms.get("max_sessions", 1)),
             "entries": [e for e in ENTRIES if perms.get(f"client.{e}")],
+            "data_export": bool(perms.get("data.export")),
             "admin_console": bool(perms.get("admin.console")),
         }
     return out
@@ -176,6 +179,7 @@ def validate_roles(roles: Any, routes: Dict[str, str], known_roles: Set[str],
         if not isinstance(entries, list) or set(entries) - set(ENTRIES):
             raise PolicyInvalid(422, f"{role} 的可用入口只能是 {', '.join(ENTRIES)}")
         out["entries"] = [e for e in ENTRIES if e in entries]
+        out["data_export"] = bool(cfg.get("data_export"))
         out["admin_console"] = bool(cfg.get("admin_console"))
         if out["admin_console"] and role != "admin":
             raise PolicyInvalid(422, "管理后台权限只能授予 admin")
@@ -228,7 +232,7 @@ def diff_roles(before: Optional[Dict[str, Any]], after: Optional[Dict[str, Any]]
         if bi - ai:
             d["indicators_removed"] = sorted(bi - ai)
         settings = {k: {"before": b.get(k), "after": a.get(k)}
-                    for k in ("history_days", "max_sessions", "entries", "admin_console") if b.get(k) != a.get(k)}
+                    for k in ("history_days", "max_sessions", "entries", "data_export", "admin_console") if b.get(k) != a.get(k)}
         if settings:
             d["settings"] = settings
         out[role] = d

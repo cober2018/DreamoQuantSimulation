@@ -237,6 +237,8 @@ export function Component() {
   const left = daysLeft(user.member_expires_at)
   const mcp = useQuery({ queryKey: ['mcp-tokens'], queryFn: () => api('GET', '/api/v1/account/mcp-tokens') })
   const mcpData = mcp.data?.ok ? mcp.data.data : null
+  // MCP 打开但当前等级没有权限（403）：提示需要 SVIP；总开关关着时接口 404，不提示
+  const mcpNeedsSvip = mcp.data?.status === 403
   async function out() { await logout(); nav('/login', { replace: true }) }
   const [outAllMsg, setOutAllMsg] = useState('')
   async function outAll() {
@@ -287,6 +289,11 @@ export function Component() {
               {outAllMsg && <Notice tone="error" className="mt-3">{outAllMsg}</Notice>}
             </Panel>
           </BlurFade>
+          {mcpNeedsSvip && (
+            <p className="rounded-md border bg-card px-4 py-3 text-sm text-ink-2">
+              MCP 数据服务需要 SVIP。<Link to="/pricing" className="text-primary underline-offset-4 hover:underline">查看会员与价格</Link>
+            </p>
+          )}
           <BlurFade delay={0.2}><DeletePanel /></BlurFade>
         </div>
         {mcpData && <div className="xl:col-span-7"><BlurFade delay={0.1}><McpPanel data={mcpData} /></BlurFade></div>}

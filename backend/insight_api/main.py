@@ -11,12 +11,14 @@ from typing import Literal, Optional
 
 import os
 import secrets as _secrets
+import time
+from dataclasses import replace
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
-from .access.gate import Gate
+from .access.gate import Gate, client_ip
 from .access.routes import build_router
 from .access.service import AccessService
 from .access.store import Store
@@ -25,6 +27,7 @@ from .mcp import McpPages, build_mcp_router
 from . import modules, public_modules
 from .config import ConfigError, load_settings
 from .content_scope import CONTENT_SCOPE, DISCLAIMER, ContentGuardViolation, validate_registry
+from .indicator_catalog import PAGES
 from .upstream import VISIBLE_CUTOFF, Upstream, UpstreamError
 from .access.policy import UpstreamScope, trim
 from .tier_routing import (PolicyService, RequestContext, RouteLog, RouteRejected, TierRouter, end_user_ref,
@@ -33,6 +36,10 @@ from .tier_routing import (PolicyService, RequestContext, RouteLog, RouteRejecte
 logger = logging.getLogger("insight_api")
 
 DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+# ZS-141：公开价格接口每个 IP 每分钟上限、缓存秒数；数据导出每个账号 (每分钟, 滚动 24 小时) 上限
+PRICING_PER_MIN = 60
+PRICING_CACHE_SECONDS = 30
+EXPORT_LIMITS = (10, 200)
 IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
 
@@ -183,6 +190,24 @@ def create_app() -> FastAPI:
         rec = settings.psb_record
         code = re.search(r"\d{6,}", rec).group(0) if rec else None
         return {"psb_record": rec or None, "psb_code": code, "service_wechat": settings.service_wechat or None}
+
+    # 公开价格页（ZS-141）：免登录只读；按 IP 限流，短缓存。付费开关只决定页面按钮，不影响这里列出的内容
+    pricing_cache: dict = {"at": 0.0, "body": None}
+
+    @app.get("/api/v1/meta/pricing")
+    async def pricing(request: Request):
+        ok, wait = gate.limiter.hit(f"pricing:{client_ip(request)}", PRICING_PER_MIN, 60)
+        if not ok:
+            raise HTTPException(429, "请求过于频繁", headers={"Retry-After": str(wait)})
+        now = time.monotonic()
+        if pricing_cache["body"] is None or now - pricing_cache["at"] > PRICING_CACHE_SECONDS:
+            body = access.public_pricing() if access else {"plans": [], "tiers": []}
+            for t in body["tiers"]:
+                t["mcp"] = t["mcp"] and settings.mcp_enabled      # MCP 总开关关着时不算已有权益
+            body["payment_enabled"] = settings.payment_enabled
+            body["service_wechat"] = settings.service_wechat or None
+            pricing_cache.update(at=now, body=body)
+        return pricing_cache["body"]
 
     @app.get("/api/v1/meta/visible-date")
     async def visible_date(request: Request):
@@ -344,6 +369,74 @@ def create_app() -> FastAPI:
     ):
         p = entitled(request, "page.calendar", trade_date)
         return await load_calendar(up(request), p, trade_date, days)
+
+    # ---- 数据导出 CSV（ZS-141）：权限点 data.export（默认 svip、admin）；只在签名网页会话里用。
+    # 取数走上面同一组 load_* 和 bind()，裁剪与网页一致；涨跌停个股名单（CNT-038）不导出，按非网页端处理
+    def export_principal(request: Request, perm: str, trade_date: Optional[str]):
+        p = gate.require(request, perm)
+        if p.client != "web":
+            raise HTTPException(403, "请在网页端导出")
+        if not p.can("data.export"):
+            raise HTTPException(403, "数据导出需要 SVIP")
+        per_min, per_day = EXPORT_LIMITS
+        for key, limit, window, text in ((f"export:d:{p.user_id}", per_day, 86400, f"已达 24 小时导出上限（{per_day} 次）"),
+                                         (f"export:m:{p.user_id}", per_min, 60, f"导出过于频繁（每分钟最多 {per_min} 次）")):
+            ok, wait = gate.limiter.hit(key, limit, window)
+            if not ok:
+                raise HTTPException(429, f"{text}，请 {wait} 秒后再试", headers={"Retry-After": str(wait)})
+        return bind(p, trade_date)
+
+    def csv_response(request: Request, p, dataset: str, title: str, out, params: dict):
+        from .export import to_csv
+        from urllib.parse import quote
+        day = out.get("trade_date") or params.get("trade_date") or ""
+        if access:
+            access.store.audit(p.username, "data_export", dataset, {"trade_date": day, **params}, ip=client_ip(request))
+        name = f"知数星耀-{title}-{day or 'latest'}.csv"
+        return Response(content=to_csv(title, out, params), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename=\"export.csv\"; filename*=UTF-8''{quote(name)}",
+                                 "Cache-Control": "no-store"})
+
+    @app.get("/api/v1/export/{dataset}")
+    async def export_dataset(
+        request: Request,
+        dataset: str = Path(..., pattern=r"^[a-z]{1,20}$"),
+        trade_date: Optional[str] = TradeDate,
+        idx_type: IdxType = "行业板块",
+        period: Literal["1d", "5d", "20d"] = "1d",
+        days: int = Query(14, ge=1, le=60),
+    ):
+        if dataset not in PAGES:
+            raise HTTPException(404, "没有这个数据集")
+        p = export_principal(request, f"page.{dataset}", trade_date)
+        u, pe = up(request), replace(p, client="export")
+        params = {"trade_date": trade_date}
+        if dataset == "overview":
+            out = await load_overview(u, pe, trade_date)
+        elif dataset == "participation":
+            out = await load_participation(u, pe, trade_date)
+        elif dataset == "industries":
+            out, params["idx_type"] = await load_industries(u, pe, trade_date, idx_type), idx_type
+        elif dataset == "themes":
+            out = await load_themes(u, pe, trade_date)
+        elif dataset == "history":
+            out = await load_history(u, pe, trade_date, idx_type, period)
+            params.update(idx_type=idx_type, period=period)
+        else:
+            out, params["days"] = await load_calendar(u, pe, trade_date, days), days
+        return csv_response(request, p, dataset, PAGES[dataset], out, params)
+
+    @app.get("/api/v1/export/industries/{sector_code}/members")
+    async def export_members(
+        request: Request,
+        sector_code: str = Path(..., pattern=r"^[A-Za-z0-9._-]{1,32}$"),
+        trade_date: Optional[str] = TradeDate,
+        idx_type: IdxType = "行业板块",
+    ):
+        p = export_principal(request, "page.industries", trade_date)
+        out = await load_industry_members(up(request), p, sector_code, trade_date, idx_type, limit=500)
+        return csv_response(request, p, "industry_members", "行业成分股统计", out,
+                            {"trade_date": trade_date, "idx_type": idx_type, "sector_code": sector_code})
 
     # ---- MCP（内部封闭测试）：关闭时不挂路由，/mcp 与令牌接口均 404 ----
     if access and settings.mcp_enabled:

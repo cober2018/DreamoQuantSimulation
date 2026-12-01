@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { fmt, SERVICE_NAMES, type Envelope } from '@/lib/api'
 import { payOn } from '@/lib/auth'
 import { RecordLine } from './RecordLine'
+import { ExportButton } from './ExportButton'
 
 export const DISCLAIMER = '本平台提供市场数据与历史统计，仅供研究和学习参考，不构成任何投资建议、证券推荐或交易指令。数据可能存在延迟、缺失或误差，请以交易所及上市公司的官方披露为准。投资有风险，决策请独立判断。'
 const LABELS: Record<string, string> = {
@@ -24,12 +25,14 @@ interface Props {
   env: Envelope
   loading?: boolean
   tools?: ReactNode
+  /** 导出 CSV 的数据集和参数（exportQuery 生成）；不给就不显示导出入口 */
+  exportQuery?: string
   onRetry?: () => void
   onJump?: (date: string) => void
   children: ReactNode
 }
 
-export function PageFrame({ title, question, env, loading, tools, onRetry, onJump, children }: Props) {
+export function PageFrame({ title, question, env, loading, tools, exportQuery, onRetry, onJump, children }: Props) {
   // 数据中台慢时（约 10 秒仍未返回）提示用户稍后刷新，不一直转圈
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -58,6 +61,7 @@ export function PageFrame({ title, question, env, loading, tools, onRetry, onJum
             </span>
           )}
           {tools}
+          {exportQuery && <ExportButton query={exportQuery} />}
         </div>
         <p className="mt-1.5 text-sm text-ink-3">
           {question}{question && env.trade_date && <span className="mx-2">·</span>}{env.trade_date && <span className="tnum">数据日期 {env.trade_date}</span>}
