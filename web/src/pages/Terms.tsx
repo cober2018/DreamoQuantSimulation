@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { BrandMark } from '@/components/shell/BrandMark'
 import { ThemeToggle } from '@/components/shell/ThemeToggle'
 import { TERMS } from '@/legal/terms'
@@ -43,6 +44,16 @@ export function LegalPage({ doc, other }: { doc: LegalDoc; other: { to: string; 
   )
 }
 
+// 「会员购买与退款」里的服务号名称来自配置 INSIGHT_SERVICE_WECHAT；没配时只写邮箱
+function fillService(doc: LegalDoc, name: string): LegalDoc {
+  const put = (t: string) => t.replace('{SERVICE_WECHAT}', name ? `通过微信服务号「${name}」或` : '')
+  return { ...doc, sections: doc.sections.map((s) => ({ ...s, body: s.body.map((b) =>
+    typeof b === 'string' ? put(b) : 'list' in b ? { list: b.list.map(put) } : b) })) }
+}
+
 export function Component() {
-  return <LegalPage doc={TERMS} other={{ to: '/privacy', label: '隐私政策' }} />
+  const q = useQuery({ queryKey: ['meta-site'], staleTime: Infinity, retry: false,
+    queryFn: async () => { const r = await fetch('/api/v1/meta/site'); return r.ok ? r.json() : {} } })
+  const doc = fillService(TERMS, (q.data?.service_wechat as string | undefined) || '')
+  return <LegalPage doc={doc} other={{ to: '/privacy', label: '隐私政策' }} />
 }
