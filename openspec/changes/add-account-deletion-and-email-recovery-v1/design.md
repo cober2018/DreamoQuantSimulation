@@ -21,6 +21,7 @@
 - 不做手机号、短信。
 - 不改注册流程。
 - 不做数据导出。
+- 小程序用户（微信登录创建、没有自设密码）这一轮不支持绑定邮箱：绑定要输入当前密码，他们没有。小程序上不显示绑定入口；他们可以先在小程序里「绑定网页账号」，再到网页端绑定邮箱。（总控审阅 c）
 
 ## Decisions
 
@@ -68,11 +69,13 @@
 
 | 入口 | 确认方式 |
 |---|---|
-| 网页自助注销 | 当前密码，加输入「注销」两字。密码错误计入登录失败锁定（复用 `_check_lockout`） |
+| 网页自助注销 | 当前密码，加输入「注销」两字。密码错误计入登录失败锁定（复用 `_check_lockout`）。`base_role=admin` 的账号不能自助注销，要先由别的管理员降级，原因是防止系统里没有管理员；和「管理员账号不能被删除」一致（总控审阅 a） |
 | 小程序自助注销 | 新的 `wx.login` code，换到的 openid 必须等于当前账号的绑定 |
 | 管理员删除 | 输入对方用户名，加原因（必填，最多 200 字）。不能删除自己，不能删除 `base_role=admin` 的账号 |
 
 注销前若有未支付的订单（第二部分），一并关闭。
+
+账号还有「已支付且没有退完」的订单时（第二部分），照常允许注销，但确认页要明确写：「你有 N 笔已付费订单，剩余会员时长将作废，注销后不予退款；如需退款请先联系客服。」这和第二部分协议草稿第 5 条对应（总控审阅 d）。
 
 ### 4. 验证码按用途区分
 
@@ -89,7 +92,7 @@
 | `POST /account/email/code` | 签名 | `{email}`；该邮箱已被别的账号占用返回 409 |
 | `POST /account/email` | 签名 | `{email, code, password}`；绑定或更换；有旧邮箱时发一封通知到旧邮箱 |
 | `POST /auth/password/forgot` | 无 | `{email}`；校验来源；按 IP 每小时最多 10 次；无论邮箱有没有绑定都返回 `{sent: true}` |
-| `POST /auth/password/reset` | 无 | `{email, code, new_password}`；改密码，`token_version` 加 1，吊销全部会话，清掉登录失败锁定 |
+| `POST /auth/password/reset` | 无 | `{email, code, new_password}`；改密码，`token_version` 加 1，吊销全部会话，清掉登录失败锁定。**不改 `disabled`**：被管理员停用的账号重置后仍然登不上；已停用或已注销的账号，`forgot` 也不发信（响应照旧统一）（总控审阅 b） |
 | `POST /account/delete` | 签名 | 网页：`{password, confirm: "注销"}`；小程序：`{wx_code, confirm: "注销"}` |
 | `DELETE /admin/users/{id}` | 管理员 | `{confirm_username, reason}` |
 
