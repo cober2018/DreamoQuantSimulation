@@ -41,6 +41,37 @@ class ChangePasswordIn(BaseModel):
     new_password: str
 
 
+class EmailCodeIn(BaseModel):
+    email: str
+
+
+class EmailBindIn(BaseModel):
+    email: str
+    code: str
+    password: str
+
+
+class ForgotIn(BaseModel):
+    email: str
+
+
+class ResetIn(BaseModel):
+    email: str
+    code: str
+    new_password: str
+
+
+class DeleteSelfIn(BaseModel):
+    confirm: str = ""
+    password: Optional[str] = None
+    wx_code: Optional[str] = None
+
+
+class AdminDeleteIn(BaseModel):
+    confirm_username: str = ""
+    reason: str = ""
+
+
 class RedeemIn(BaseModel):
     code: str
 
@@ -237,6 +268,65 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
         return {"ok": True, "detail": "密码已修改，请重新登录"}
 
+    # ---------------- 邮箱绑定 / 找回密码 / 注销 (ZS-140) ----------------
+    @r.post("/account/email/code")
+    def email_code(body: EmailCodeIn, request: Request):
+        p = gate.principal(request, require_signature=True)
+        try:
+            return access.send_bind_code(p.user_id, body.email, client_ip(request))
+        except AccessError as e:
+            raise _err(e)
+
+    @r.post("/account/email")
+    def email_bind(body: EmailBindIn, request: Request):
+        p = gate.principal(request, require_signature=True)
+        try:
+            return access.bind_email(p.user_id, body.email, body.code, body.password, client_ip(request))
+        except AccessError as e:
+            raise _err(e)
+
+    @r.post("/auth/password/forgot")
+    def password_forgot(body: ForgotIn, request: Request):
+        check_origin(request)
+        ip = client_ip(request)
+        ok, wait = gate.limiter.hit(f"forgot:{ip}", 10, 3600)
+        if not ok:
+            raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
+        try:
+            return access.forgot_password(body.email, ip)
+        except AccessError as e:
+            raise _err(e)
+
+    @r.post("/auth/password/reset")
+    def password_reset(body: ResetIn, request: Request, response: Response):
+        check_origin(request)
+        ip = client_ip(request)
+        ok, wait = gate.limiter.hit(f"reset:{ip}", 20, 3600)
+        if not ok:
+            raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
+        try:
+            access.reset_password_by_email(body.email, body.code, body.new_password, ip)
+        except AccessError as e:
+            raise _err(e)
+        response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
+        return {"ok": True, "detail": "密码已重置，请用新密码登录"}
+
+    @r.post("/account/delete")
+    async def account_delete(body: DeleteSelfIn, request: Request, response: Response):
+        p = gate.principal(request, require_signature=True)
+        try:
+            if p.client == "mp":
+                if not body.wx_code:
+                    raise HTTPException(422, "请用微信确认身份")
+                openid, _ = await wechat_openid(body.wx_code)
+                access.delete_self(p.user_id, body.confirm, client_ip(request), wechat_openid=openid)
+            else:
+                access.delete_self(p.user_id, body.confirm, client_ip(request), password=body.password)
+        except AccessError as e:
+            raise _err(e)
+        response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
+        return {"ok": True}
+
     @r.post("/invite/redeem")
     def redeem(body: RedeemIn, request: Request):
         p = gate.principal(request, require_signature=True)
@@ -246,27 +336,29 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
             raise _err(e)
 
     # ---------------- 微信登录 (小程序) ----------------
-    @r.post("/auth/wechat")
-    async def wechat_login(body: WechatIn, request: Request):
-        ip = client_ip(request)
-        openid: Optional[str] = None
-        mock = False
+    async def wechat_openid(code: str):
+        """wx.login 的 code 换 openid；返回 (openid, 是否模拟)。"""
         if settings.wechat_appid and settings.wechat_secret:
             try:
                 async with httpx.AsyncClient(timeout=8) as c:
                     resp = await c.get("https://api.weixin.qq.com/sns/jscode2session", params={
                         "appid": settings.wechat_appid, "secret": settings.wechat_secret,
-                        "js_code": body.code, "grant_type": "authorization_code"})
+                        "js_code": code, "grant_type": "authorization_code"})
                 data = resp.json()
             except (httpx.HTTPError, ValueError):
                 raise HTTPException(502, "微信登录服务暂不可用")
             openid = data.get("openid")
             if not openid:
                 raise HTTPException(401, "微信登录失败")
-        elif settings.env != "production" and settings.mp_mock_login and body.code.startswith("mock:"):
-            openid, mock = f"mock-{body.code[5:]}", True
-        else:
-            raise HTTPException(503, "微信登录尚未开通")
+            return openid, False
+        if settings.env != "production" and settings.mp_mock_login and code.startswith("mock:"):
+            return f"mock-{code[5:]}", True
+        raise HTTPException(503, "微信登录尚未开通")
+
+    @r.post("/auth/wechat")
+    async def wechat_login(body: WechatIn, request: Request):
+        ip = client_ip(request)
+        openid, mock = await wechat_openid(body.code)
         user = access.store.q1("SELECT * FROM users WHERE wechat_openid=?", (openid,))
         if user is None:
             if not body.accept_terms:
@@ -398,6 +490,15 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         p = admin(request)
         try:
             access.update_user(user_id, p.username, **body.model_dump())
+        except AccessError as e:
+            raise _err(e)
+        return {"ok": True}
+
+    @r.delete("/admin/users/{user_id}")
+    def admin_user_delete(user_id: int, body: AdminDeleteIn, request: Request):
+        p = admin(request)
+        try:
+            access.admin_delete_user(user_id, p.user_id, p.username, body.confirm_username, body.reason, client_ip(request))
         except AccessError as e:
             raise _err(e)
         return {"ok": True}

@@ -121,6 +121,8 @@ class Store:
             cols = [r["name"] for r in self._conn.execute("PRAGMA table_info(users)")]
             if "email" not in cols:
                 self._conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            if "deleted_at" not in cols:  # ZS-140：注销后账号行保留为「墓碑」，用于记账关联
+                self._conn.execute("ALTER TABLE users ADD COLUMN deleted_at REAL")
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(email) WHERE email IS NOT NULL")
         self._seed()
 

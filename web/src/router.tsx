@@ -64,6 +64,7 @@ export const router = createBrowserRouter([{
     { path: '/account', ...lazyPage(() => import('./pages/Account')), handle: { title: '我的账号' } satisfies Handle },
     { path: '/admin', ...lazyPage(() => import('./pages/Admin')), handle: { title: '管理后台', perm: 'admin.console' } satisfies Handle },
     { path: '/login', ...lazyPage(() => import('./pages/Login')), handle: { title: '登录', bare: true, public: true } satisfies Handle },
+    { path: '/forgot-password', ...lazyPage(() => import('./pages/ForgotPassword')), handle: { title: '找回密码', bare: true, public: true } satisfies Handle },
     { path: '/terms', ...lazyPage(() => import('./pages/Terms')), handle: { title: '用户协议', public: true, bare: true } satisfies Handle },
     { path: '/privacy', ...lazyPage(() => import('./pages/Privacy')), handle: { title: '隐私政策', public: true, bare: true } satisfies Handle },
     // 不存在的地址：显示「没有这个页面」，不用框架自带的英文报错页

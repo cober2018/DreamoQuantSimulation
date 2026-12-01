@@ -71,6 +71,89 @@ function RedeemPanel() {
   )
 }
 
+function EmailPanel() {
+  const user = useSession((s) => s.user)!
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [pw, setPw] = useState('')
+  const [sent, setSent] = useState(false)
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  if (!user.mail_available) return null
+  async function send() {
+    setRes(null); setBusy(true)
+    const r = await api('POST', '/api/v1/account/email/code', { email: email.trim() })
+    setBusy(false)
+    if (!r.ok) { setRes({ ok: false, text: r.data.detail || '发送失败' }); return }
+    setSent(true); setRes({ ok: true, text: '验证码已发到新邮箱，10 分钟内有效。' })
+  }
+  async function bind(e: FormEvent) {
+    e.preventDefault()
+    setRes(null); setBusy(true)
+    const r = await api('POST', '/api/v1/account/email', { email: email.trim(), code: code.trim(), password: pw })
+    setBusy(false)
+    if (!r.ok) { setRes({ ok: false, text: r.data.detail || '绑定失败' }); return }
+    setRes({ ok: true, text: `已绑定 ${r.data.email}` }); setEmail(''); setCode(''); setPw(''); setSent(false)
+    await reloadMe()
+  }
+  return (
+    <Panel title="邮箱">
+      <p className="mb-3 text-sm text-ink-3">{user.email_bound ? <>当前绑定：<span className="font-medium text-foreground">{String(user.email)}</span>。忘记密码时可用它自助重置。</> : '还没有绑定邮箱。绑定后，忘记密码时可以在登录页自助重置。'}</p>
+      <form onSubmit={bind} className="grid max-w-[420px] gap-3">
+        <div className="flex gap-2">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={user.email_bound ? '新邮箱' : '邮箱'} aria-label="邮箱" autoComplete="email" className="flex-1" />
+          <Button type="button" variant="outline" disabled={!email.trim() || busy} onClick={send}>{sent ? '重新发送' : '获取验证码'}</Button>
+        </div>
+        {sent && (
+          <>
+            <Input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} placeholder="邮箱验证码" aria-label="邮箱验证码" className="tnum" />
+            <PasswordInput label="当前密码" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="当前密码" autoComplete="current-password" />
+            <div><Button type="submit" disabled={!code.trim() || !pw || busy}>{user.email_bound ? '更换邮箱' : '绑定邮箱'}</Button></div>
+          </>
+        )}
+      </form>
+      {res && <Notice tone={res.ok ? 'info' : 'error'} className="mt-3">{res.text}</Notice>}
+    </Panel>
+  )
+}
+
+function DeletePanel() {
+  const nav = useNavigate()
+  const user = useSession((s) => s.user)!
+  const [pw, setPw] = useState('')
+  const [word, setWord] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (user.role === 'admin') {
+    return <Panel title="注销账号"><p className="text-sm text-ink-3">管理员账号不能自助注销，请先由其他管理员取消你的管理员角色。</p></Panel>
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!(await confirmDialog({ title: '确定注销账号？', body: '注销立即生效，不可恢复。剩余会员时长随之作废，不予退款。', confirmText: '注销', danger: true }))) return
+    setMsg(''); setBusy(true)
+    const r = await api('POST', '/api/v1/account/delete', { password: pw, confirm: word.trim() })
+    setBusy(false)
+    if (!r.ok) { setMsg(r.data.detail || '注销失败'); return }
+    await logout()
+    nav('/login', { replace: true })
+  }
+  return (
+    <Panel title="注销账号">
+      <ul className="mb-3 list-disc space-y-1 pl-5 text-sm text-ink-3">
+        <li>注销立即生效，不可恢复；账号无法再登录，所有设备的登录和大模型客户端令牌都会失效。</li>
+        <li>剩余会员时长随之作废，不予退款。</li>
+        <li>我们会删除你的用户名、邮箱、微信绑定和匿名编号的对应关系；开通记录因记账需要保留，但不再对应到你。</li>
+      </ul>
+      <form onSubmit={submit} className="grid max-w-[420px] gap-3">
+        <PasswordInput label="当前密码" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="当前密码" autoComplete="current-password" />
+        <Input value={word} onChange={(e) => setWord(e.target.value)} placeholder="输入「注销」两个字确认" aria-label="输入注销确认" />
+        <div><Button type="submit" variant="destructive" disabled={!pw || word.trim() !== '注销' || busy}>注销账号</Button></div>
+      </form>
+      {msg && <Notice tone="error" className="mt-3">{msg}</Notice>}
+    </Panel>
+  )
+}
+
 // 接口 404（未开启）或 403（不在名单）时整块不显示
 function McpPanel({ data }: { data: any }) {
   const qc = useQueryClient()
@@ -188,6 +271,7 @@ export function Component() {
             </Panel>
           </BlurFade>
           <BlurFade delay={0.06}><PasswordPanel /></BlurFade>
+          <BlurFade delay={0.09}><EmailPanel /></BlurFade>
           <BlurFade delay={0.12}><RedeemPanel /></BlurFade>
           <BlurFade delay={0.18}>
             <Panel>
@@ -198,6 +282,7 @@ export function Component() {
               {outAllMsg && <Notice tone="error" className="mt-3">{outAllMsg}</Notice>}
             </Panel>
           </BlurFade>
+          <BlurFade delay={0.2}><DeletePanel /></BlurFade>
         </div>
         {mcpData && <div className="xl:col-span-7"><BlurFade delay={0.1}><McpPanel data={mcpData} /></BlurFade></div>}
       </div>

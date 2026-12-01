@@ -32,7 +32,7 @@ export async function restore() {
   session.ready = true
 }
 
-async function code() {
+export async function wxCode() {
   // H5 预览: 构建时注入 VITE_H5_MOCK_CODE (开发网关 INSIGHT_MP_MOCK_LOGIN=1 才接受); 小程序构建不设置, 产物不含该值
   const mock = import.meta.env.VITE_H5_MOCK_CODE
   if (mock) return mock
@@ -40,7 +40,7 @@ async function code() {
 }
 
 export async function wechatLogin(acceptTerms) {
-  const r = await raw('POST', '/api/v1/auth/wechat', { code: await code(), accept_terms: acceptTerms })
+  const r = await raw('POST', '/api/v1/auth/wechat', { code: await wxCode(), accept_terms: acceptTerms })
   if (r.ok) adopt(r.data)
   return r
 }

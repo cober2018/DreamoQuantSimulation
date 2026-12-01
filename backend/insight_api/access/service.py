@@ -5,6 +5,7 @@ import hmac
 import logging
 import re
 import secrets
+import sqlite3
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -132,22 +133,23 @@ class AccessService:
              time.time() if terms else None, time.time(), email))
 
     @staticmethod
-    def _code_hash(email: str, code: str) -> str:
-        return sha256(f"{email}|{code}")
+    def _code_hash(purpose: str, email: str, code: str) -> str:
+        # 用途进哈希：注册验证码不能拿去绑定邮箱或重置密码
+        return sha256(f"{purpose}|{email}|{code}")
 
-    def send_register_code(self, email: str, ip: str) -> Dict[str, Any]:
-        if not self.email_verify or self.mailer is None:
-            raise AccessError(404, "当前未开启邮箱验证")
+    @staticmethod
+    def _norm_email(email: Optional[str]) -> str:
         email = (email or "").strip().lower()
         if len(email) > 254 or not EMAIL_RE.match(email):
             raise AccessError(422, "邮箱格式不正确")
-        if self.store.q1("SELECT 1 FROM users WHERE email=?", (email,)):
-            raise AccessError(409, "该邮箱已注册")
+        return email
+
+    def _issue_code(self, email: str, purpose: str, subject: str, body: str, actor: str, ip: str) -> Dict[str, Any]:
+        """发验证码：同一邮箱 60 秒间隔、10 分钟有效；全站每日上限（按北京时间零点重置，注册/绑定/找回共用）。"""
         now = time.time()
         row = self.store.q1("SELECT sent_at FROM email_codes WHERE email=?", (email,))
         if row and now - row["sent_at"] < CODE_GAP:
             raise AccessError(429, "验证码发送过于频繁，请稍后再试", {"Retry-After": str(int(CODE_GAP - (now - row["sent_at"])) + 1)})
-        # 全站每日发码上限，按北京时间零点重置；计数在数据库里，重启不丢
         day = time.strftime("%Y-%m-%d", time.gmtime(now + 8 * 3600))
         with self.store.tx():
             self.store.x("INSERT OR IGNORE INTO email_send_daily(day,sent) VALUES(?,0)", (day,))
@@ -160,17 +162,16 @@ class AccessService:
         code = f"{secrets.randbelow(1000000):06d}"
         self.store.x(
             "INSERT OR REPLACE INTO email_codes(email,code_hash,expires_at,attempts,sent_at) VALUES(?,?,?,?,?)",
-            (email, self._code_hash(email, code), now + CODE_TTL, 0, now))
+            (email, self._code_hash(purpose, email, code), now + CODE_TTL, 0, now))
         try:
-            self.mailer.send(email, "知数星耀 注册验证码",
-                             f"您的注册验证码是 {code}，{CODE_TTL // 60} 分钟内有效。如非本人操作，请忽略本邮件。")
+            self.mailer.send(email, subject, body.format(code=code, minutes=CODE_TTL // 60))
         except Exception as e:
             self.store.x("DELETE FROM email_codes WHERE email=?", (email,))
             raise AccessError(502, "验证码邮件发送失败，请稍后再试") from e
-        self.store.audit(email, "register_code_sent", ip=ip)
+        self.store.audit(actor, f"{purpose}_code_sent", ip=ip)
         return {"sent": True, "expires_in": CODE_TTL}
 
-    def _check_email_code(self, email: str, code: str) -> None:
+    def _check_code(self, email: str, purpose: str, code: str) -> None:
         row = self.store.q1("SELECT code_hash,expires_at,attempts FROM email_codes WHERE email=?", (email,))
         if not row:
             raise AccessError(422, "请先获取邮箱验证码")
@@ -179,10 +180,24 @@ class AccessService:
             raise AccessError(422, "验证码已过期，请重新获取")
         if row["attempts"] >= CODE_MAX_ATTEMPTS:
             raise AccessError(429, "验证码错误次数过多，请重新获取")
-        if not hmac.compare_digest(row["code_hash"], self._code_hash(email, (code or "").strip())):
+        if not hmac.compare_digest(row["code_hash"], self._code_hash(purpose, email, (code or "").strip())):
             self.store.x("UPDATE email_codes SET attempts=attempts+1 WHERE email=?", (email,))
             raise AccessError(422, "验证码错误")
         self.store.x("DELETE FROM email_codes WHERE email=?", (email,))
+
+    def _require_mailer(self) -> None:
+        if self.mailer is None:
+            raise AccessError(404, "邮件服务未开通")
+
+    def send_register_code(self, email: str, ip: str) -> Dict[str, Any]:
+        if not self.email_verify or self.mailer is None:
+            raise AccessError(404, "当前未开启邮箱验证")
+        email = self._norm_email(email)
+        if self.store.q1("SELECT 1 FROM users WHERE email=?", (email,)):
+            raise AccessError(409, "该邮箱已注册")
+        # 审计 actor 沿用邮箱（注册前没有用户名）；注销时按邮箱一并脱敏
+        return self._issue_code(email, "register", "知数星耀 注册验证码",
+                                "您的注册验证码是 {code}，{minutes} 分钟内有效。如非本人操作，请忽略本邮件。", email, ip)
 
     def bootstrap_admin(self, username: str, password: str) -> bool:
         if self.store.q1("SELECT 1 FROM users WHERE base_role='admin' LIMIT 1"):
@@ -216,7 +231,7 @@ class AccessService:
         if self.store.q1("SELECT 1 FROM users WHERE username=?", (username.lower(),)):
             raise AccessError(409, "用户名已被使用")
         if self.email_verify:
-            self._check_email_code(email, email_code)
+            self._check_code(email, "register", email_code)
         uid = self._create_user(username, password, email=email)
         self.store.audit(username, "register", ip=ip)
         out: Dict[str, Any] = {"user_id": uid}
@@ -320,6 +335,145 @@ class AccessService:
         user = self.store.q1("SELECT username FROM users WHERE id=?", (user_id,))
         self.store.audit(user["username"] if user else str(user_id), "logout_all", ip=ip)
 
+    # ------------------------------------------------------------------ 邮箱绑定与找回密码 (ZS-140)
+    def _verify_current_password(self, user, password: str, ip: str) -> None:
+        """敏感操作再次输入密码：错误计入登录失败锁定。"""
+        key = self._login_key(user["username"], ip)
+        self._check_lockout(key)
+        if not security.verify_password(user["password_hash"], password or ""):
+            self.store.x("INSERT INTO login_attempts(key,at) VALUES(?,?)", (key, time.time()))
+            self.store.audit(user["username"], "password_confirm_failed", ip=ip)
+            raise AccessError(401, "密码错误")
+
+    def send_bind_code(self, user_id: int, email: str, ip: str) -> Dict[str, Any]:
+        self._require_mailer()
+        email = self._norm_email(email)
+        user = self.store.q1("SELECT * FROM users WHERE id=?", (user_id,))
+        if user["email"] == email:
+            raise AccessError(422, "这已经是当前绑定的邮箱")
+        if self.store.q1("SELECT 1 FROM users WHERE email=? AND id<>?", (email, user_id)):
+            raise AccessError(409, "该邮箱已被其他账号使用")
+        return self._issue_code(email, "bind", "知数星耀 绑定邮箱验证码",
+                                "您正在为知数星耀账号绑定此邮箱，验证码是 {code}，{minutes} 分钟内有效。如非本人操作，请忽略本邮件。",
+                                user["username"], ip)
+
+    def bind_email(self, user_id: int, email: str, code: str, password: str, ip: str) -> Dict[str, Any]:
+        self._require_mailer()
+        email = self._norm_email(email)
+        user = self.store.q1("SELECT * FROM users WHERE id=?", (user_id,))
+        self._verify_current_password(user, password, ip)
+        self._check_code(email, "bind", code)
+        old = user["email"]
+        try:
+            self.store.x("UPDATE users SET email=? WHERE id=?", (email, user_id))
+        except sqlite3.IntegrityError:
+            raise AccessError(409, "该邮箱已被其他账号使用")
+        self.store.audit(user["username"], "email_bind", detail={"changed": bool(old)}, ip=ip)
+        if old and old != email:
+            try:  # 通知旧邮箱；发不出去不影响绑定结果
+                self.mailer.send(old, "知数星耀 账号邮箱已更换",
+                                 f"您的知数星耀账号（{user['username']}）绑定的邮箱已于刚才更换为 {self.mask_email(email)}。"
+                                 "如非本人操作，请立即发邮件到 business@dreamotech.cn。")
+            except Exception:
+                logger.warning("email change notice to old address failed")
+        return {"email": self.mask_email(email), "email_bound": True}
+
+    def forgot_password(self, email: str, ip: str) -> Dict[str, Any]:
+        """无论邮箱是否绑定都返回同样结果，避免被用来探测注册情况。停用、已注销的账号不发信。"""
+        self._require_mailer()
+        email = self._norm_email(email)
+        user = self.store.q1("SELECT * FROM users WHERE email=? AND disabled=0 AND deleted_at IS NULL", (email,))
+        if user:
+            try:
+                self._issue_code(email, "reset", "知数星耀 重置密码验证码",
+                                 "您正在重置知数星耀账号的密码，验证码是 {code}，{minutes} 分钟内有效。"
+                                 "如非本人操作，请忽略本邮件，您的密码不会改变。", user["username"], ip)
+            except AccessError as e:
+                logger.info("reset code not sent: %s", e.detail)
+        return {"sent": True, "expires_in": CODE_TTL}
+
+    def reset_password_by_email(self, email: str, code: str, new_password: str, ip: str) -> None:
+        self._require_mailer()
+        email = self._norm_email(email)
+        user = self.store.q1("SELECT * FROM users WHERE email=? AND deleted_at IS NULL", (email,))
+        # 先校验新密码，避免弱密码白白消耗验证码
+        err = security.password_policy_error(new_password, user["username"] if user else "")
+        if err:
+            raise AccessError(422, err)
+        self._check_code(email, "reset", code)
+        if not user:
+            raise AccessError(422, "请先获取邮箱验证码")
+        # 不改 disabled：被管理员停用的账号重置后仍然登不上
+        with self.store.tx() as c:
+            c.execute("UPDATE users SET password_hash=?, token_version=token_version+1, must_change_password=0 WHERE id=?",
+                      (security.hash_password(new_password), user["id"]))
+            c.execute("UPDATE refresh_tokens SET revoked=1 WHERE user_id=?", (user["id"],))
+            prefix = self._login_key(user["username"], "")
+            c.execute("DELETE FROM login_attempts WHERE substr(key,1,?)=?", (len(prefix), prefix))
+        self.store.audit(user["username"], "password_reset_by_email", ip=ip)
+
+    # ------------------------------------------------------------------ 注销 / 删除 (ZS-140)
+    def delete_self(self, user_id: int, confirm: str, ip: str, *, password: Optional[str] = None,
+                    wechat_openid: Optional[str] = None) -> None:
+        if confirm != "注销":
+            raise AccessError(422, "请输入「注销」两个字确认")
+        user = self.store.q1("SELECT * FROM users WHERE id=?", (user_id,))
+        if not user or user["deleted_at"]:
+            raise AccessError(404, "用户不存在")
+        if user["base_role"] == "admin":
+            raise AccessError(409, "管理员账号不能自助注销，请先由其他管理员取消管理员角色（防止系统里没有管理员）")
+        if wechat_openid is not None:
+            if not user["wechat_openid"] or not hmac.compare_digest(user["wechat_openid"], wechat_openid):
+                raise AccessError(401, "微信身份确认失败")
+        else:
+            self._verify_current_password(user, password or "", ip)
+        self._delete_user(user, by_admin=None, reason="", ip=ip)
+
+    def admin_delete_user(self, user_id: int, actor_id: int, actor: str, confirm_username: str, reason: str, ip: str) -> None:
+        user = self.store.q1("SELECT * FROM users WHERE id=?", (user_id,))
+        if not user or user["deleted_at"]:
+            raise AccessError(404, "用户不存在")
+        if user_id == actor_id:
+            raise AccessError(409, "不能删除自己的账号")
+        if user["base_role"] == "admin":
+            raise AccessError(409, "不能删除管理员账号，请先取消其管理员角色")
+        if (confirm_username or "").strip().lower() != user["username"]:
+            raise AccessError(422, "确认用户名不一致")
+        reason = (reason or "").strip()
+        if not reason or len(reason) > 200:
+            raise AccessError(422, "请填写删除原因（200 字以内）")
+        self._delete_user(user, by_admin=actor, reason=reason, ip=ip)
+
+    def _delete_user(self, user, *, by_admin: Optional[str], reason: str, ip: str) -> None:
+        """按 openspec add-account-deletion-and-email-recovery-v1 design §2：账号行改成墓碑，去掉能指向本人的信息。"""
+        uid, name, email = user["id"], user["username"], user["email"]
+        tomb = f"deleted#{uid}"
+        now = time.time()
+        with self.store.tx() as c:
+            c.execute("UPDATE users SET username=?, email=NULL, wechat_openid=NULL, password_hash=?, disabled=1, "
+                      "token_version=token_version+1, member_role=NULL, member_expires_at=NULL, must_change_password=0, "
+                      "deleted_at=? WHERE id=?",
+                      (tomb, security.hash_password(security.opaque_token()), now, uid))
+            c.execute("DELETE FROM refresh_tokens WHERE user_id=?", (uid,))
+            c.execute("DELETE FROM mcp_tokens WHERE user_id=?", (uid,))
+            c.execute("DELETE FROM end_user_refs WHERE user_id=?", (uid,))
+            prefix = self._login_key(name, "")
+            c.execute("DELETE FROM login_attempts WHERE substr(key,1,?)=?", (len(prefix), prefix))
+            c.execute("DELETE FROM redeem_attempts WHERE key=?", (f"u:{uid}",))
+            c.execute("UPDATE redemptions SET ip=NULL WHERE user_id=?", (uid,))
+            idents = [name] + ([email] if email else [])
+            marks = ",".join("?" * len(idents))
+            # 以 user_id 作 actor 的只有兑换和刷新令牌重用这两类；其余数字 target 是套餐/邀请码等编号，不能误改
+            by_id = "(actor=? AND action IN ('invite_redeem','refresh_reuse_detected'))"
+            c.execute(f"UPDATE audit_log SET ip=NULL WHERE actor IN ({marks}) OR target IN ({marks}) OR {by_id}",
+                      (*idents, *idents, str(uid)))
+            c.execute(f"UPDATE audit_log SET actor=? WHERE actor IN ({marks}) OR {by_id}", (tomb, *idents, str(uid)))
+            c.execute(f"UPDATE audit_log SET target=? WHERE target IN ({marks})", (tomb, *idents))
+            if email:
+                c.execute("DELETE FROM email_codes WHERE email=?", (email,))
+        self.store.audit(by_admin or tomb, "account_delete", tomb,
+                         {"by": "admin" if by_admin else "self", "reason": reason}, None if by_admin is None else ip)
+
     def me_payload(self, p: Principal) -> Dict[str, Any]:
         return {
             "username": p.username, "role": p.role, "role_label": self.role_label(p.role),
@@ -327,9 +481,22 @@ class AccessService:
             "member_expires_at": p.member_expires_at, "must_change_password": p.must_change_password,
             "client": p.client, "perm_min_role": self.perm_min_role(),
             "payment_enabled": self.payment_enabled,
+            **self._email_fields(p.user_id),
             "trial": {"role": self.trial_role, "role_label": self.role_label(self.trial_role), "until": self.trial_until}
             if self.trial_active() else None,
         }
+
+    @staticmethod
+    def mask_email(email: str) -> str:
+        local, _, domain = email.partition("@")
+        keep = 2 if len(local) > 2 else 1
+        return f"{local[:keep]}***@{domain}"
+
+    def _email_fields(self, user_id: int) -> Dict[str, Any]:
+        row = self.store.q1("SELECT email FROM users WHERE id=?", (user_id,)) if user_id else None
+        email = row["email"] if row else None
+        return {"email": self.mask_email(email) if email else None, "email_bound": bool(email),
+                "mail_available": self.mailer is not None}
 
     def role_label(self, role: str) -> str:
         row = self.store.q1("SELECT label FROM roles WHERE name=?", (role,))
@@ -551,14 +718,14 @@ class AccessService:
     def list_users(self, limit: int = 200, expiring_within_days: Optional[int] = None) -> List[Dict[str, Any]]:
         if expiring_within_days:
             now = time.time()
-            rows = self.store.q("SELECT * FROM users WHERE member_expires_at>? AND member_expires_at<=? "
+            rows = self.store.q("SELECT * FROM users WHERE deleted_at IS NULL AND member_expires_at>? AND member_expires_at<=? "
                                 "ORDER BY member_expires_at LIMIT ?", (now, now + expiring_within_days * 86400, limit))
         else:
-            rows = self.store.q("SELECT * FROM users ORDER BY id DESC LIMIT ?", (limit,))
+            rows = self.store.q("SELECT * FROM users WHERE deleted_at IS NULL ORDER BY id DESC LIMIT ?", (limit,))
         return [{"id": r["id"], "username": r["username"], "base_role": r["base_role"], "member_role": r["member_role"],
                  "member_expires_at": r["member_expires_at"], "effective_role": self.effective_role(r),
                  "disabled": bool(r["disabled"]), "created_at": r["created_at"],
-                 "has_wechat": bool(r["wechat_openid"])} for r in rows]
+                 "has_wechat": bool(r["wechat_openid"]), "has_email": bool(r["email"])} for r in rows]
 
     def update_user(self, user_id: int, actor: str, *, base_role: Optional[str] = None, member_role: Optional[str] = None,
                     member_expires_at: Optional[float] = None, disabled: Optional[bool] = None,

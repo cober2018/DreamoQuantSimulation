@@ -36,7 +36,8 @@ IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
 
 def _build_mailer(settings):
-    if not settings.email_verify:
+    # SMTP 配置齐全就建（注册验证、绑定邮箱、找回密码共用）；INSIGHT_EMAIL_VERIFY 只决定注册是否必须验证邮箱
+    if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         return None
     from .access.mailer import SmtpMailer
     return SmtpMailer(settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password, settings.mail_from)

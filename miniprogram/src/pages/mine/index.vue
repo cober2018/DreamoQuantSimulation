@@ -46,6 +46,11 @@
       <view v-if="msg" class="note">{{ msg }}</view>
       <view class="btn ghost" style="margin:20rpx" @click="out">退出登录</view>
       <view class="btn ghost" style="margin:20rpx" @click="outAll">退出所有设备</view>
+      <view v-if="session.user.role !== 'admin'" class="card">
+        <view class="card-title">注销账号</view>
+        <view class="card-sub">注销立即生效，不可恢复；所有设备的登录失效，剩余会员时长作废、不予退款。我们会删除用户名、微信绑定和匿名编号的对应关系，开通记录因记账需要保留但不再对应到你。</view>
+        <view class="btn ghost" @click="removeAccount">注销账号</view>
+      </view>
     </view>
     <view class="foot">{{ DISCLAIMER }}</view>
   </view>
@@ -54,7 +59,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { payOn, session, trialText, wechatLogin, signedRequest, logout } from '../../utils/auth'
+import { payOn, session, trialText, wechatLogin, signedRequest, logout, wxCode } from '../../utils/auth'
 import { DISCLAIMER } from '../../utils/config'
 import MorePages from '../../utils/MorePages.vue'
 
@@ -99,6 +104,24 @@ async function bind() {
   else msg.value = r.data.detail || '绑定失败'
 }
 async function out() { await logout() }
+function removeAccount() {
+  uni.showModal({
+    title: '确定注销账号？',
+    content: '注销立即生效，不可恢复。剩余会员时长作废，不予退款。确认后将用微信确认是本人。',
+    confirmText: '注销',
+    confirmColor: '#c0392b',
+    success: async (m) => {
+      if (!m.confirm) return
+      let code
+      try { code = await wxCode() } catch { msg.value = '微信确认失败，请重试'; return }
+      const r = await signedRequest('POST', '/api/v1/account/delete', {}, { confirm: '注销', wx_code: code })
+      if (!r.ok) { msg.value = r.data.detail || '注销失败'; return }
+      uni.removeStorageSync('insight_rt')
+      session.user = null; session.token = ''; session.signKey = ''
+      msg.value = '账号已注销'
+    },
+  })
+}
 function outAll() {
   uni.showModal({
     title: '退出所有设备？',

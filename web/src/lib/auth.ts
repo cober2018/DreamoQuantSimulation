@@ -13,6 +13,9 @@ export interface SessionUser {
   payment_enabled?: boolean
   member_expires_at?: number
   trial?: { until: number }
+  email?: string | null
+  email_bound?: boolean
+  mail_available?: boolean
   [k: string]: unknown
 }
 

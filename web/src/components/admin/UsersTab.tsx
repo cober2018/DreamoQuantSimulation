@@ -87,12 +87,38 @@ function FreeGrantDialog({ user, roles, onClose }: { user: any; roles: any[]; on
   )
 }
 
+function DeleteDialog({ user, onClose }: { user: any; onClose: () => void }) {
+  const act = useAdminAct()
+  const [name, setName] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit() {
+    setBusy(true)
+    const r = await act('DELETE', `/api/v1/admin/users/${user.id}`, { confirm_username: name.trim(), reason: reason.trim() }, '已删除')
+    setBusy(false)
+    if (r.ok) onClose()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={(e) => { e.preventDefault(); void submit() }} className="grid gap-4">
+          <DialogHeader><DialogTitle>删除用户 {user.username}</DialogTitle><DialogDescription>立即生效，不可恢复：账号改为已注销，用户名、邮箱、微信绑定和所有登录随之删除；开通记录保留但不再对应到该用户。</DialogDescription></DialogHeader>
+          <div className="grid gap-1.5"><Label htmlFor="d-name">输入用户名 {user.username} 确认</Label><Input id="d-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" /></div>
+          <div className="grid gap-1.5"><Label htmlFor="d-reason">删除原因（写入审计）</Label><Input id="d-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="如：用户来信要求注销" /></div>
+          <DialogFooter><Button type="button" variant="outline" onClick={onClose}>取消</Button><Button type="submit" variant="destructive" disabled={name.trim().toLowerCase() !== user.username || !reason.trim() || busy}>删除</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function UsersTab() {
   const act = useAdminAct()
   const [expiring, setExpiring] = useState(false)
   const [kw, setKw] = useState('')
   const [page, setPage] = useState(0)
   const [grantFor, setGrantFor] = useState<any>(null)
+  const [deleteFor, setDeleteFor] = useState<any>(null)
   const users = useAdminQuery<{ items: any[] }>(['users', expiring], `/api/v1/admin/users${expiring ? '?expiring_within_days=7' : ''}`)
   const paid = payOn()
   const plans = useAdminQuery<{ items: any[] }>(['plans'], '/api/v1/admin/plans')
@@ -139,7 +165,7 @@ export function UsersTab() {
             <TableBody>
               {shown.map((u) => (
                 <TableRow key={u.id}>
-                  <TableCell className="tnum">{u.id}</TableCell><TableCell className="font-medium">{u.username}</TableCell>
+                  <TableCell className="tnum">{u.id}</TableCell><TableCell className="font-medium">{u.username}{u.has_email && <span className="ml-1.5 text-xs font-normal text-ink-3">已绑邮箱</span>}</TableCell>
                   <TableCell>{u.base_role}</TableCell><TableCell>{u.member_role || '—'}</TableCell>
                   <TableCell className="tnum">{u.member_expires_at ? dateOf(u.member_expires_at) : '—'}</TableCell>
                   <TableCell>{u.effective_role}</TableCell>
@@ -154,6 +180,7 @@ export function UsersTab() {
                       {u.base_role !== 'admin' && <Button size="xs" variant="outline" onClick={() => setGrantFor(u)}>开通 / 续期</Button>}
                       {u.member_role && <Button size="xs" variant="outline" onClick={() => clearMember(u)}>清除会员</Button>}
                       <Button size="xs" variant="outline" onClick={() => reset(u)}>重置密码</Button>
+                      {u.base_role !== 'admin' && <Button size="xs" variant="outline" className="text-destructive" onClick={() => setDeleteFor(u)}>删除</Button>}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -164,6 +191,7 @@ export function UsersTab() {
           <Pager total={rows.length} page={page} onPage={setPage} />
         </QueryState>
       </Panel>
+      {deleteFor && <DeleteDialog user={deleteFor} onClose={() => setDeleteFor(null)} />}
       {grantFor && (paid
         ? <GrantDialog user={grantFor} plans={plans.data?.items || []} onClose={() => setGrantFor(null)} />
         : <FreeGrantDialog user={grantFor} roles={roles.data?.items || []} onClose={() => setGrantFor(null)} />)}

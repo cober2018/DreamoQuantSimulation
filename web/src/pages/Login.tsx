@@ -119,7 +119,8 @@ export function Component() {
                   </motion.div>
                 )}
               </AnimatePresence>
-              {!isReg && <p className="text-xs leading-relaxed text-ink-3">忘记密码请发邮件到 business@dreamotech.cn，我们核实后为你重置。</p>}
+              {!isReg && params.get('reset') && <p role="status" className="rounded-md border bg-secondary px-3 py-2 text-sm">密码已重置，请用新密码登录。</p>}
+              {!isReg && <p className="text-xs leading-relaxed text-ink-3"><Link to="/forgot-password" className="text-primary underline-offset-4 hover:underline">忘记密码？</Link></p>}
               {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>}
               <Button type="submit" size="lg" disabled={busy} className="mt-1 w-full">{isReg ? '注册并登录' : '登录'}</Button>
             </form>
