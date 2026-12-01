@@ -11,6 +11,7 @@ export interface SessionUser {
   history_days?: number
   must_change_password?: boolean
   payment_enabled?: boolean
+  payment_test?: boolean
   member_expires_at?: number
   trial?: { until: number }
   email?: string | null

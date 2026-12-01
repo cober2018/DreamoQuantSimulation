@@ -27,8 +27,8 @@
         <view class="row" v-for="p in plans" :key="p.id">
           <text>{{ p.name }}（{{ p.duration_days }} 天）</text><text>¥{{ (p.price_cents / 100).toFixed(2) }}</text>
         </view>
-        <view class="card-sub" style="white-space:pre-wrap;margin-top:12rpx">{{ contact || '请联系管理员开通。' }}</view>
-        <view class="muted" style="font-size:22rpx;margin-top:8rpx">付款后由管理员为您的账号（{{ session.user.username }}）开通，同等级续期从原到期日顺延。</view>
+        <view class="card-sub" style="margin-top:12rpx">请到网页端（dk.dreamotech.cn）登录后在「会员套餐」购买；绑定网页账号后，等级与会员期限两边通用。</view>
+        <view class="card-sub" style="white-space:pre-wrap;margin-top:8rpx" v-if="contact">{{ contact }}</view>
       </view>
       <view class="card">
         <view class="card-title">邀请码兑换</view>

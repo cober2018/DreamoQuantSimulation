@@ -104,10 +104,10 @@ def verify_sweep_removed():
 def verify_psb(TestClient):
     with TestClient(make_app(), base_url="http://testserver") as tc:
         r = tc.get("/api/v1/meta/site").json()
-        check("未配置备案号：返回 null", r == {"psb_record": None, "psb_code": None}, r)
+        check("未配置备案号：返回 null", r.get("psb_record") is None and r.get("psb_code") is None, r)
     with TestClient(make_app(INSIGHT_PSB_RECORD="浙公网安备33010602000001号"), base_url="http://testserver") as tc:
         r = tc.get("/api/v1/meta/site").json()
-        check("已配置：返回备案号与编号", r == {"psb_record": "浙公网安备33010602000001号", "psb_code": "33010602000001"}, r)
+        check("已配置：返回备案号与编号", r.get("psb_record") == "浙公网安备33010602000001号" and r.get("psb_code") == "33010602000001", r)
     try:
         make_app(INSIGHT_PSB_RECORD="待定")
         check("备案号没有编号：拒绝启动", False)

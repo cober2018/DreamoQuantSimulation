@@ -54,12 +54,14 @@ class Principal:
 class AccessService:
     def __init__(self, store: Store, jwt_secrets: List[str], *, registration: str = "open",
                  payment_enabled: bool = False, trial_role: str = "", trial_until: float = 0.0,
-                 mailer=None, email_verify: bool = False, email_daily_cap: int = 300):
+                 mailer=None, email_verify: bool = False, email_daily_cap: int = 300,
+                 pay_test_users: frozenset = frozenset()):
         self.store = store
         self.email_daily_cap = email_daily_cap
         self.mailer = mailer
         self.email_verify = email_verify
         self.payment_enabled = payment_enabled
+        self.pay_test_users = pay_test_users
         self.trial_role = trial_role
         self.trial_until = trial_until
         self._secrets = jwt_secrets
@@ -474,7 +476,22 @@ class AccessService:
         self.store.audit(by_admin or tomb, "account_delete", tomb,
                          {"by": "admin" if by_admin else "self", "reason": reason}, None if by_admin is None else ip)
 
+    def is_pay_tester(self, username: str) -> bool:
+        return username.lower() in self.pay_test_users
+
+    def can_buy(self, username: str) -> bool:
+        """付费开关打开，或在门槛测试名单里。"""
+        return self.payment_enabled or self.is_pay_tester(username)
+
     def me_payload(self, p: Principal) -> Dict[str, Any]:
+        out = self._me_payload(p)
+        # 名单外的账号：输出与没有名单时逐字节一致；名单内才多出 payment_test 并打开入口
+        if self.is_pay_tester(p.username):
+            out["payment_enabled"] = True
+            out["payment_test"] = True
+        return out
+
+    def _me_payload(self, p: Principal) -> Dict[str, Any]:
         return {
             "username": p.username, "role": p.role, "role_label": self.role_label(p.role),
             "permissions": sorted(p.perms), "history_days": p.history_days,
@@ -656,10 +673,15 @@ class AccessService:
         return {"items": [dict(r) for r in rows], "total_cents": total["t"], "count": total["n"]}
 
     # ------------------------------------------------------------------ 套餐
-    def list_plans(self, listed_only: bool = False) -> List[Dict[str, Any]]:
-        sql = "SELECT * FROM plans" + (" WHERE listed=1" if listed_only else "") + " ORDER BY sort, id"
-        return [{**dict(r), "listed": bool(r["listed"]), "role_label": self.role_label(r["role"])}
-                for r in self.store.q(sql)]
+    def list_plans(self, listed_only: bool = False, *, tester: bool = False, formal: bool = True) -> List[Dict[str, Any]]:
+        """listed_only：用户侧。formal=上架的正式套餐；tester=再加上测试套餐（只对门槛测试名单）。"""
+        if listed_only:
+            conds = (["(listed=1 AND test_only=0)"] if formal else []) + (["test_only=1"] if tester else [])
+            sql = "SELECT * FROM plans WHERE " + (" OR ".join(conds) or "0") + " ORDER BY sort, id"
+        else:
+            sql = "SELECT * FROM plans ORDER BY sort, id"
+        return [{**dict(r), "listed": bool(r["listed"]), "test_only": bool(r["test_only"]),
+                 "role_label": self.role_label(r["role"])} for r in self.store.q(sql)]
 
     def save_plan(self, plan_id: Optional[int], data: Dict[str, Any], actor: str) -> int:
         name = (data.get("name") or "").strip()
@@ -673,18 +695,21 @@ class AccessService:
         if not isinstance(price, int) or not (0 <= price <= 100_000_000):
             raise AccessError(422, "标价无效")
         now = time.time()
+        test_only = int(bool(data.get("test_only")))
+        if test_only and data.get("listed"):
+            raise AccessError(422, "测试套餐不能上架（只给门槛测试名单使用）")
         vals = (name, role, days, price, int(bool(data.get("listed"))), int(data.get("sort") or 0),
                 (data.get("note") or "")[:200])
         if plan_id is None:
             # 新套餐默认不上架: 上架前需确认主体资质与价格
             vals = vals[:4] + (0,) + vals[5:]
             plan_id = self.store.x("INSERT INTO plans(name,role,duration_days,price_cents,listed,sort,note,created_at,"
-                                   "updated_at) VALUES(?,?,?,?,?,?,?,?,?)", (*vals, now, now))
+                                   "updated_at,test_only) VALUES(?,?,?,?,?,?,?,?,?,?)", (*vals, now, now, test_only))
         elif self.store.x("UPDATE plans SET name=?,role=?,duration_days=?,price_cents=?,listed=?,sort=?,note=?,"
-                          "updated_at=? WHERE id=?", (*vals, now, plan_id)) == 0:
+                          "updated_at=?,test_only=? WHERE id=?", (*vals, now, test_only, plan_id)) == 0:
             raise AccessError(404, "套餐不存在")
         self.store.audit(actor, "plan_save", str(plan_id), {"name": name, "role": role, "days": days,
-                                                             "price_cents": price, "listed": vals[4]})
+                                                             "price_cents": price, "listed": vals[4], "test_only": test_only})
         return plan_id
 
     def delete_plan(self, plan_id: int, actor: str) -> None:

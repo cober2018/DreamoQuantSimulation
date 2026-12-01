@@ -1,0 +1,215 @@
+"""在线购买接口（design §8）。付费开关关闭时用户侧接口全部 403；渠道已配置时通知接口照常处理；后台订单接口始终可用。"""
+from __future__ import annotations
+
+import html
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import BaseModel
+
+from ..access.gate import Gate
+from ..access.service import AccessError
+from .orders import OrderService
+
+
+class OrderIn(BaseModel):
+    plan_id: int
+    channel: str
+    scene: str
+
+
+class RefundIn(BaseModel):
+    amount_cents: int
+    deduct_days: int = 0
+    reason: str = ""
+    request_key: Optional[str] = None      # 前端每次打开退款对话框生成一个，防止重复提交退两次
+
+
+class ResolveIn(BaseModel):
+    action: str                           # retry | mark_failed
+    note: str = ""
+
+
+class InvoiceIn(BaseModel):
+    invoiced: bool
+    note: str = ""
+
+
+def _err(e: AccessError) -> HTTPException:
+    return HTTPException(e.status, e.detail, headers=e.headers or None)
+
+
+def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRouter:
+    r = APIRouter(prefix="/api/v1")
+
+    def buyer(request: Request, signed: bool = True):
+        p = gate.principal(request, require_signature=signed)
+        if not orders.access.can_buy(p.username):
+            raise HTTPException(403, "会员购买暂未开放")
+        return p
+
+    def admin(request: Request):
+        p = gate.principal(request, require_signature=True)
+        if p.client != "web" or not p.can("admin.console"):
+            raise HTTPException(403, "无权访问")
+        return p
+
+    def limit(key: str, n: int, window: int):
+        ok, wait = gate.limiter.hit(key, n, window)
+        if not ok:
+            raise HTTPException(429, "操作过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
+
+    def call(fn, *args, **kw):
+        try:
+            return fn(*args, **kw)
+        except AccessError as e:
+            raise _err(e)
+
+    # ---------------- 用户侧 ----------------
+    @r.get("/pay/channels")
+    def pay_channels(request: Request):
+        p = buyer(request, signed=False)
+        if p.client == "mp":
+            return {"items": {}, "detail": "请到网页端购买"}
+        return {"items": orders.available()}
+
+    @r.post("/orders")
+    def order_create(body: OrderIn, request: Request):
+        p = buyer(request)
+        limit(f"order-create:{p.user_id}", 10, 60)        # 每次下单都可能外呼渠道：按用户限流（审查 13）
+        return call(orders.create, p.user_id, p.client, body.plan_id, body.channel, body.scene,
+                    tester=orders.access.is_pay_tester(p.username), formal=settings.payment_enabled)
+
+    @r.get("/orders")
+    def order_list(request: Request):
+        p = buyer(request)
+        return {"items": orders.list_mine(p.user_id)}
+
+    @r.get("/orders/{order_no}")
+    def order_get(order_no: str, request: Request):
+        p = buyer(request)
+        return call(orders.get_mine, p.user_id, order_no)
+
+    @r.post("/orders/{order_no}/cancel")
+    def order_cancel(order_no: str, request: Request):
+        p = buyer(request)
+        limit(f"order-cancel:{p.user_id}", 10, 60)
+        return call(orders.cancel, p.user_id, order_no)
+
+    @r.get("/account/paid-orders")
+    def paid_orders(request: Request):
+        """注销确认页用（与付费开关无关）：已支付且未退完的订单数。"""
+        p = gate.principal(request, require_signature=True)
+        return {"count": orders.pending_paid_orders(p.user_id)}
+
+    # ---------------- 渠道通知（不鉴权，靠渠道签名）----------------
+    @r.post("/pay/notify/wechat-refund")
+    async def notify_wechat_refund(request: Request):
+        status, ctype, body = orders.handle_notify("wechat", request.headers, await request.body(), refund=True)
+        return Response(content=body, status_code=status, media_type=ctype)
+
+    @r.post("/pay/notify/{channel}")
+    async def notify(channel: str, request: Request):
+        status, ctype, body = orders.handle_notify(channel, request.headers, await request.body())
+        return Response(content=body, status_code=status, media_type=ctype)
+
+    # ---------------- 模拟支付页（只在启用 mock 渠道时挂载）----------------
+    if "mock" in orders.channels:
+        mock = orders.channels["mock"]
+
+        @r.get("/pay/mock/{order_no}", response_class=HTMLResponse)
+        def mock_page(order_no: str):
+            o = orders._order(order_no)
+            if not o:
+                raise HTTPException(404, "订单不存在")
+            no = html.escape(order_no)
+            return (f"<!doctype html><meta charset=utf-8><title>模拟支付</title><body style='font:15px system-ui;padding:40px'>"
+                    f"<h1>模拟支付（仅开发环境）</h1><p>订单 {no} · {html.escape(o['plan_name'])} · ¥{o['amount_cents'] / 100:.2f}</p>"
+                    f"<form method=post action='/api/v1/pay/mock/{no}/pay?mode=ok'><button>模拟支付成功</button></form><br>"
+                    f"<form method=post action='/api/v1/pay/mock/{no}/pay?mode=mismatch'><button>模拟金额不符（付 0.01）</button></form>")
+
+        @r.post("/pay/mock/{order_no}/pay")
+        def mock_pay(order_no: str, mode: str = "ok"):
+            o = orders._order(order_no)
+            if not o:
+                raise HTTPException(404, "订单不存在")
+            try:
+                headers, body = mock.make_notify(order_no, o["amount_cents"] if mode == "ok" else 1)
+            except ValueError as e:
+                raise HTTPException(409, str(e))
+            orders.handle_notify("mock", headers, body)
+            return RedirectResponse(f"/pay/result?order={order_no}", status_code=303)
+
+    # ---------------- 后台 ----------------
+    @r.get("/admin/orders")
+    def admin_orders(request: Request, status: Optional[str] = None, username: Optional[str] = None,
+                     held: bool = False, invoiced: Optional[bool] = None, test: Optional[bool] = None):
+        admin(request)
+        return {"items": orders.admin_list(status=status or None, username=username or None, held=held, invoiced=invoiced,
+                                           test=test)}
+
+    @r.get("/admin/orders/{order_no}")
+    def admin_order(order_no: str, request: Request):
+        admin(request)
+        return call(orders.admin_detail, order_no)
+
+    @r.post("/admin/orders/{order_no}/sync")
+    def admin_sync(order_no: str, request: Request):
+        admin(request)
+        call(orders.sync, order_no)
+        return call(orders.admin_detail, order_no)
+
+    @r.post("/admin/orders/{order_no}/refund")
+    def admin_refund(order_no: str, body: RefundIn, request: Request):
+        p = admin(request)
+        return call(orders.refund, order_no, body.amount_cents, body.deduct_days, body.reason, p.username,
+                    request_key=body.request_key)
+
+    @r.post("/admin/refunds/{refund_no}/resolve")
+    def admin_refund_resolve(refund_no: str, body: ResolveIn, request: Request):
+        p = admin(request)
+        return call(orders.resolve_refund, refund_no, body.action, p.username, body.note)
+
+    @r.get("/admin/payment-anomalies")
+    def admin_anomalies(request: Request):
+        admin(request)
+        return {"items": orders.anomalies()}
+
+    @r.post("/admin/orders/{order_no}/fulfill")
+    def admin_fulfill(order_no: str, request: Request):
+        p = admin(request)
+        return call(orders.fulfill, order_no, p.username)
+
+    @r.post("/admin/orders/{order_no}/invoice")
+    def admin_invoice(order_no: str, body: InvoiceIn, request: Request):
+        p = admin(request)
+        return call(orders.set_invoice, order_no, body.invoiced, body.note, p.username)
+
+    return r
+
+
+def build_channels(settings) -> dict:
+    """按配置构建渠道；密钥只从文件读取。"""
+    from pathlib import Path
+    out = {}
+    for name in settings.pay_channels:
+        if name == "mock":
+            from .channels.mock import MockChannel
+            out[name] = MockChannel(settings.pay_public_base)
+        elif name == "alipay":
+            from .channels.alipay import AlipayChannel
+            out[name] = AlipayChannel(app_id=settings.alipay_app_id, seller_id=settings.alipay_seller_id,
+                                      private_key_pem=Path(settings.alipay_private_key_file).read_bytes(),
+                                      alipay_public_key_pem=Path(settings.alipay_public_key_file).read_bytes(),
+                                      public_base=settings.pay_public_base, gateway=settings.alipay_gateway)
+        elif name == "wechat":
+            from .channels.wechat import WechatPayChannel
+            out[name] = WechatPayChannel(mchid=settings.wxpay_mchid, appid=settings.wxpay_appid,
+                                         cert_serial=settings.wxpay_cert_serial,
+                                         private_key_pem=Path(settings.wxpay_private_key_file).read_bytes(),
+                                         apiv3_key=Path(settings.wxpay_apiv3_key_file).read_bytes().strip(),
+                                         public_key_id=settings.wxpay_public_key_id,
+                                         public_key_pem=Path(settings.wxpay_public_key_file).read_bytes(),
+                                         public_base=settings.pay_public_base)
+    return out
