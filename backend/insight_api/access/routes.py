@@ -212,6 +212,13 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
         return {"ok": True}
 
+    @r.post("/auth/logout-all")
+    def logout_all(request: Request, response: Response):
+        p = gate.principal(request, require_signature=True)
+        access.logout_all(p.user_id, client_ip(request))
+        response.delete_cookie(REFRESH_COOKIE, path=COOKIE_PATH)
+        return {"ok": True}
+
     @r.get("/auth/me")
     def me(request: Request):
         p = gate.principal(request, require_signature=False)

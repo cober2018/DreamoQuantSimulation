@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 import logging
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
@@ -150,6 +151,13 @@ def create_app() -> FastAPI:
         # 介绍页未登录可读；只给截止时间，不含其他配置
         return {"until": access.trial_until if access and access.trial_active() else None,
                 "email_verify": bool(access and access.email_verify)}
+
+    @app.get("/api/v1/meta/site")
+    async def site_meta():
+        # 页脚未登录可读：公安备案号（没填时为 null，页面不显示）
+        rec = settings.psb_record
+        code = re.search(r"\d{6,}", rec).group(0) if rec else None
+        return {"psb_record": rec or None, "psb_code": code}
 
     @app.get("/api/v1/meta/visible-date")
     async def visible_date(request: Request):

@@ -61,7 +61,7 @@ function RedeemPanel() {
   }
   return (
     <Panel title="邀请码兑换">
-      <p className="mb-3 text-sm text-ink-3">已获得邀请码可在此兑换；付费开通请查看<Link className="text-primary underline" to="/plans">会员套餐</Link>。</p>
+      <p className="mb-3 text-sm text-ink-3">已获得邀请码可在此兑换{payOn() ? <>；付费开通请查看<Link className="text-primary underline" to="/plans">会员套餐</Link></> : null}。</p>
       <form onSubmit={submit} className="flex max-w-[420px] gap-2">
         <Input value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="XXXX-XXXX-XXXX" aria-label="邀请码" />
         <Button type="submit" variant="outline" disabled={!code}>兑换</Button>
@@ -151,6 +151,14 @@ export function Component() {
   const mcp = useQuery({ queryKey: ['mcp-tokens'], queryFn: () => api('GET', '/api/v1/account/mcp-tokens') })
   const mcpData = mcp.data?.ok ? mcp.data.data : null
   async function out() { await logout(); nav('/login', { replace: true }) }
+  const [outAllMsg, setOutAllMsg] = useState('')
+  async function outAll() {
+    if (!(await confirmDialog({ title: '退出所有设备？', body: '本账号在所有网页、小程序上的登录都会失效，已生成的大模型客户端令牌也会失效。之后需要重新登录。', confirmText: '全部退出', danger: true }))) return
+    const r = await api('POST', '/api/v1/auth/logout-all')
+    if (!r.ok) { setOutAllMsg(r.data.detail || '操作失败，请稍后再试'); return }
+    await logout()
+    nav('/login', { replace: true })
+  }
   const trial = trialText(user)
   return (
     <section>
@@ -180,8 +188,16 @@ export function Component() {
             </Panel>
           </BlurFade>
           <BlurFade delay={0.06}><PasswordPanel /></BlurFade>
-          {payOn() && <BlurFade delay={0.12}><RedeemPanel /></BlurFade>}
-          <BlurFade delay={0.18}><Panel><Button variant="outline" onClick={out}>退出登录</Button></Panel></BlurFade>
+          <BlurFade delay={0.12}><RedeemPanel /></BlurFade>
+          <BlurFade delay={0.18}>
+            <Panel>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={out}>退出登录</Button>
+                <Button variant="outline" onClick={outAll}>退出所有设备</Button>
+              </div>
+              {outAllMsg && <Notice tone="error" className="mt-3">{outAllMsg}</Notice>}
+            </Panel>
+          </BlurFade>
         </div>
         {mcpData && <div className="xl:col-span-7"><BlurFade delay={0.1}><McpPanel data={mcpData} /></BlurFade></div>}
       </div>

@@ -30,7 +30,7 @@
         <view class="card-sub" style="white-space:pre-wrap;margin-top:12rpx">{{ contact || '请联系管理员开通。' }}</view>
         <view class="muted" style="font-size:22rpx;margin-top:8rpx">付款后由管理员为您的账号（{{ session.user.username }}）开通，同等级续期从原到期日顺延。</view>
       </view>
-      <view v-if="payOn()" class="card">
+      <view class="card">
         <view class="card-title">邀请码兑换</view>
         <input class="input" v-model="code" placeholder="XXXX-XXXX-XXXX" />
         <view class="btn" @click="redeem">兑换</view>
@@ -45,6 +45,7 @@
       <MorePages all />
       <view v-if="msg" class="note">{{ msg }}</view>
       <view class="btn ghost" style="margin:20rpx" @click="out">退出登录</view>
+      <view class="btn ghost" style="margin:20rpx" @click="outAll">退出所有设备</view>
     </view>
     <view class="foot">{{ DISCLAIMER }}</view>
   </view>
@@ -98,4 +99,17 @@ async function bind() {
   else msg.value = r.data.detail || '绑定失败'
 }
 async function out() { await logout() }
+function outAll() {
+  uni.showModal({
+    title: '退出所有设备？',
+    content: '本账号在所有网页、小程序上的登录都会失效，已生成的大模型客户端令牌也会失效。',
+    confirmText: '全部退出',
+    success: async (m) => {
+      if (!m.confirm) return
+      const r = await signedRequest('POST', '/api/v1/auth/logout-all')
+      if (!r.ok) { msg.value = r.data.detail || '操作失败，请稍后再试'; return }
+      await logout()
+    },
+  })
+}
 </script>

@@ -312,6 +312,14 @@ class AccessService:
         self.store.x("UPDATE refresh_tokens SET revoked=1 WHERE user_id=?", (user_id,))
         self.store.audit(user["username"], "change_password", ip=ip)
 
+    def logout_all(self, user_id: int, ip: str) -> None:
+        """退出所有设备：令牌版本加 1（访问令牌、MCP 令牌立即失效），刷新令牌全部吊销。"""
+        with self.store.tx() as c:
+            c.execute("UPDATE users SET token_version=token_version+1 WHERE id=?", (user_id,))
+            c.execute("UPDATE refresh_tokens SET revoked=1 WHERE user_id=?", (user_id,))
+        user = self.store.q1("SELECT username FROM users WHERE id=?", (user_id,))
+        self.store.audit(user["username"] if user else str(user_id), "logout_all", ip=ip)
+
     def me_payload(self, p: Principal) -> Dict[str, Any]:
         return {
             "username": p.username, "role": p.role, "role_label": self.role_label(p.role),
@@ -670,8 +678,3 @@ class AccessService:
     def list_redemptions(self, limit: int = 200) -> List[Dict[str, Any]]:
         return [dict(r) for r in self.store.q(
             "SELECT r.*, u.username FROM redemptions r JOIN users u ON u.id=r.user_id ORDER BY r.id DESC LIMIT ?", (limit,))]
-
-    def sweep_expired_memberships(self) -> int:
-        """到期会员清理 (读取时已按过期判定，这里只落库整洁)。"""
-        return self.store.x("UPDATE users SET member_role=NULL, member_expires_at=NULL "
-                            "WHERE member_expires_at IS NOT NULL AND member_expires_at<=?", (time.time(),))

@@ -10,6 +10,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAdminAct, useAdminQuery } from '@/lib/admin'
+import { payOn } from '@/lib/auth'
 import { confirmDialog, showSecret } from '@/lib/dialogs'
 import { cents, dateOf, yuan } from '@/lib/format'
 import { Pager, PAGE_SIZE } from './Pager'
@@ -50,6 +51,42 @@ function GrantDialog({ user, plans, onClose }: { user: any; plans: any[]; onClos
   )
 }
 
+// 付费开关关闭时（DK2）后端只接受「角色 + 天数」的免费开通：不选套餐、不记金额
+function FreeGrantDialog({ user, roles, onClose }: { user: any; roles: any[]; onClose: () => void }) {
+  const act = useAdminAct()
+  const choices = roles.filter((r) => r.name !== 'admin' && r.name !== 'free')
+  const [role, setRole] = useState('')
+  const [days, setDays] = useState('30')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const n = Number(days)
+  const ok = !!role && Number.isInteger(n) && n >= 1 && n <= 3650
+  async function submit() {
+    setBusy(true)
+    const r = await act('POST', `/api/v1/admin/users/${user.id}/grant`, { role, days: n, note },
+      (d) => `已开通：${d.role_label}，到期 ${dateOf(d.member_expires_at)}`)
+    setBusy(false)
+    if (r.ok) onClose()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={(e) => { e.preventDefault(); void submit() }} className="grid gap-4">
+          <DialogHeader><DialogTitle>为 {user.username} 免费开通</DialogTitle><DialogDescription>付费功能未开放，按等级和天数免费开通，不记金额。同等级从原到期日顺延，升级从现在起算。</DialogDescription></DialogHeader>
+          <div className="grid gap-1.5"><Label htmlFor="g-role">等级</Label>
+            <NativeSelect id="g-role" value={role} onChange={(e) => setRole(e.target.value)}>
+              <option value="" disabled>选择等级</option>
+              {choices.map((r) => <option key={r.name} value={r.name}>{r.label}</option>)}
+            </NativeSelect></div>
+          <div className="grid gap-1.5"><Label htmlFor="g-days">天数（1–3650）</Label><Input id="g-days" type="number" min="1" max="3650" step="1" value={days} onChange={(e) => setDays(e.target.value)} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="g-note">备注</Label><Input id="g-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="如：试用延长、运营补偿" /></div>
+          <DialogFooter><Button type="button" variant="outline" onClick={onClose}>取消</Button><Button type="submit" disabled={!ok || busy}>确认开通</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function UsersTab() {
   const act = useAdminAct()
   const [expiring, setExpiring] = useState(false)
@@ -57,7 +94,9 @@ export function UsersTab() {
   const [page, setPage] = useState(0)
   const [grantFor, setGrantFor] = useState<any>(null)
   const users = useAdminQuery<{ items: any[] }>(['users', expiring], `/api/v1/admin/users${expiring ? '?expiring_within_days=7' : ''}`)
+  const paid = payOn()
   const plans = useAdminQuery<{ items: any[] }>(['plans'], '/api/v1/admin/plans')
+  const roles = useAdminQuery<{ items: any[] }>(['roles'], '/api/v1/admin/roles')
   const all = users.data?.items || []
   const now = Date.now() / 1000
   const stat = {
@@ -125,7 +164,9 @@ export function UsersTab() {
           <Pager total={rows.length} page={page} onPage={setPage} />
         </QueryState>
       </Panel>
-      {grantFor && <GrantDialog user={grantFor} plans={plans.data?.items || []} onClose={() => setGrantFor(null)} />}
+      {grantFor && (paid
+        ? <GrantDialog user={grantFor} plans={plans.data?.items || []} onClose={() => setGrantFor(null)} />
+        : <FreeGrantDialog user={grantFor} roles={roles.data?.items || []} onClose={() => setGrantFor(null)} />)}
     </div>
   )
 }
