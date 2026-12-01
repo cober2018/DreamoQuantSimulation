@@ -75,8 +75,11 @@ def create_app() -> FastAPI:
         access = AccessService(Store(settings.db_path), secrets_list, registration=settings.registration,
                                payment_enabled=settings.payment_enabled, trial_role=settings.trial_role,
                                trial_until=settings.trial_until, email_verify=settings.email_verify,
-                               email_daily_cap=settings.email_daily_cap,
+                               email_daily_cap=settings.email_daily_cap, pay_test_users=settings.pay_test_users,
                                mailer=_build_mailer(settings))
+        if settings.pay_test_users:
+            # 只打数量，不打用户名
+            logger.warning("INSIGHT_PAY_TEST_USERS 已设置（%d 个账号）：上线门槛测试模式，测试完请清空并重启", len(settings.pay_test_users))
         if settings.trial_role and not access.store.q1("SELECT 1 FROM roles WHERE name=?", (settings.trial_role,)):
             raise ConfigError(f"INSIGHT_TRIAL_ROLE 不存在: {settings.trial_role}")
         if settings.bootstrap_admin_user and settings.bootstrap_admin_password:

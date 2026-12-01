@@ -66,6 +66,8 @@ class Settings:
     psb_record: str = ""
     # 微信服务号名称（客服渠道）。没填时页面和协议只显示邮箱
     service_wechat: str = ""
+    # 上线门槛测试名单：名单里的账号在付费开关关闭时也能购买「测试套餐」；名单外行为不变。测试完必须清空并重启
+    pay_test_users: frozenset = frozenset()
     # 在线支付（ZS-140 第二部分）。渠道参数只有名字进仓库，值和密钥文件由用户在服务器上填
     pay_channels: tuple = ()
     pay_public_base: str = ""
@@ -176,6 +178,7 @@ def load_settings() -> Settings:
         mcp_enabled=os.getenv("INSIGHT_MCP_ENABLED", "") == "1",
         psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
         service_wechat=os.getenv("INSIGHT_SERVICE_WECHAT", "").strip(),
+        pay_test_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_PAY_TEST_USERS", "").split(",") if x.strip()),
         pay_channels=tuple(x.strip().lower() for x in os.getenv("INSIGHT_PAY_CHANNELS", "").split(",") if x.strip()),
         pay_public_base=os.getenv("INSIGHT_PAY_PUBLIC_BASE", "").strip().rstrip("/"),
         alipay_app_id=os.getenv("INSIGHT_ALIPAY_APP_ID", "").strip(),
@@ -222,6 +225,9 @@ def load_settings() -> Settings:
     _check_payment(settings)
     if settings.mcp_enabled and settings.auth_mode != "required":
         raise ConfigError("INSIGHT_MCP_ENABLED 需要 INSIGHT_AUTH_MODE=required（令牌要落到具体用户）")
+    bad_testers = [u for u in settings.pay_test_users if not _USERNAME_RE.match(u)]
+    if bad_testers:
+        raise ConfigError(f"INSIGHT_PAY_TEST_USERS 含 {len(bad_testers)} 个格式不合法的用户名")
     bad_users = sorted(u for u in settings.mcp_users if not _USERNAME_RE.match(u))
     if bad_users:
         raise ConfigError(f"INSIGHT_MCP_USERS 含非法用户名: {', '.join(bad_users)}")

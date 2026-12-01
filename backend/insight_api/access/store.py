@@ -121,6 +121,9 @@ class Store:
             cols = [r["name"] for r in self._conn.execute("PRAGMA table_info(users)")]
             if "email" not in cols:
                 self._conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+            pcols = [r["name"] for r in self._conn.execute("PRAGMA table_info(plans)")]
+            if "test_only" not in pcols:  # ZS-140：上线门槛测试专用套餐（只对 INSIGHT_PAY_TEST_USERS 名单可见，永不上架）
+                self._conn.execute("ALTER TABLE plans ADD COLUMN test_only INTEGER NOT NULL DEFAULT 0")
             if "deleted_at" not in cols:  # ZS-140：注销后账号行保留为「墓碑」，用于记账关联
                 self._conn.execute("ALTER TABLE users ADD COLUMN deleted_at REAL")
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(email) WHERE email IS NOT NULL")

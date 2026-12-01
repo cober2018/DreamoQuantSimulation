@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS orders(
   channel TEXT NOT NULL, scene TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', fulfillment TEXT,
   held_reason TEXT, refunded_cents INTEGER NOT NULL DEFAULT 0, paid_cents INTEGER, channel_trade_no TEXT,
   grant_id INTEGER, created_at REAL NOT NULL, expires_at REAL NOT NULL, paid_at REAL, closed_at REAL,
-  close_reason TEXT, last_query_at REAL, invoiced_at REAL, invoice_note TEXT, pay_payload TEXT);
+  close_reason TEXT, last_query_at REAL, invoiced_at REAL, invoice_note TEXT, pay_payload TEXT,
+  is_test INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_orders_user ON orders(user_id, id);
 CREATE INDEX IF NOT EXISTS ix_orders_status ON orders(status, expires_at);
 CREATE TABLE IF NOT EXISTS payment_events(
@@ -90,20 +91,26 @@ class OrderService:
     @staticmethod
     def public(o) -> Dict[str, Any]:
         """用户可见的订单字段。"""
-        return {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "channel", "scene", "status",
-                                  "fulfillment", "refunded_cents", "created_at", "expires_at", "paid_at", "closed_at")}
+        out = {k: o[k] for k in ("order_no", "plan_name", "role", "days", "amount_cents", "channel", "scene", "status",
+                                 "fulfillment", "refunded_cents", "created_at", "expires_at", "paid_at", "closed_at")}
+        if o["is_test"]:
+            out["is_test"] = True
+        return out
 
     # ------------------------------------------------------------------ 下单
     def available(self) -> Dict[str, List[str]]:
         return {name: sorted(ch.scenes) for name, ch in self.channels.items()}
 
-    def create(self, user_id: int, client: str, plan_id: int, channel: str, scene: str) -> Dict[str, Any]:
+    def create(self, user_id: int, client: str, plan_id: int, channel: str, scene: str, *,
+               tester: bool = False, formal: bool = True) -> Dict[str, Any]:
         if client == "mp":
             raise AccessError(403, "请到网页端购买")
         ch = self._channel(channel)
         if scene not in ch.scenes:
             raise AccessError(422, "该支付方式不支持当前场景")
-        plan = self.store.q1("SELECT * FROM plans WHERE id=? AND listed=1", (plan_id,))
+        # 正式套餐：上架且非测试（付费开关打开时）；测试套餐：只有门槛测试名单能买
+        conds = (["(listed=1 AND test_only=0)"] if formal else []) + (["test_only=1"] if tester else [])
+        plan = self.store.q1(f"SELECT * FROM plans WHERE id=? AND ({' OR '.join(conds) or '0'})", (plan_id,))
         if not plan:
             raise AccessError(404, "套餐不存在或已下架")
         if plan["price_cents"] <= 0:
@@ -132,12 +139,12 @@ class OrderService:
                 if n >= MAX_PENDING:
                     raise AccessError(429, "待支付订单过多，请先完成或取消已有订单")
                 c.execute("INSERT INTO orders(order_no,user_id,plan_id,plan_name,role,days,amount_cents,channel,scene,"
-                          "created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                          "created_at,expires_at,is_test) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                           (no, user_id, plan_id, plan["name"], plan["role"], plan["duration_days"], plan["price_cents"],
-                           channel, scene, now, now + ORDER_TTL))
+                           channel, scene, now, now + ORDER_TTL, int(bool(plan["test_only"]))))
             order = self._order(no)
             self.store.audit(user["username"], "order_create", no, {"plan_id": plan_id, "amount_cents": plan["price_cents"],
-                                                                     "channel": channel})
+                                                                     "channel": channel, "test": bool(plan["test_only"])})
         try:
             pay = ch.create(dict(order), scene)
         except ChannelError as e:
@@ -307,7 +314,7 @@ class OrderService:
                     held_reason = "grant_error"
             if held_reason:
                 c.execute("UPDATE orders SET fulfillment='held', held_reason=? WHERE id=?", (held_reason, o["id"]))
-        detail = {"channel": channel, "paid_cents": paid, "source": source, "late": late}
+        detail = {"channel": channel, "paid_cents": paid, "source": source, "late": late, "test": bool(o["is_test"])}
         if held_reason:
             logger.error("payment held %s: %s", o["order_no"], held_reason)
             self.store.audit("payment", "payment_held", o["order_no"], {**detail, "reason": held_reason})
@@ -317,7 +324,7 @@ class OrderService:
 
     # ------------------------------------------------------------------ 后台
     def admin_list(self, *, status: Optional[str] = None, username: Optional[str] = None, held: bool = False,
-                   invoiced: Optional[bool] = None, limit: int = 500) -> List[Dict[str, Any]]:
+                   invoiced: Optional[bool] = None, test: Optional[bool] = None, limit: int = 500) -> List[Dict[str, Any]]:
         where, args = ["1=1"], []
         if status:
             where.append("o.status=?"); args.append(status)
@@ -327,6 +334,8 @@ class OrderService:
             where.append("o.fulfillment='held'")
         if invoiced is not None:
             where.append("o.invoiced_at IS NOT NULL" if invoiced else "o.invoiced_at IS NULL")
+        if test is not None:
+            where.append("o.is_test=1" if test else "o.is_test=0")
         rows = self.store.q(f"SELECT o.*, u.username FROM orders o JOIN users u ON u.id=o.user_id "
                             f"WHERE {' AND '.join(where)} ORDER BY o.id DESC LIMIT ?", (*args, limit))
         return [dict(r) for r in rows]
@@ -467,7 +476,8 @@ class OrderService:
             rid = c.execute("INSERT INTO refunds(refund_no,order_id,amount_cents,deduct_days,reason,actor,created_at,request_key)"
                             " VALUES(?,?,?,?,?,?,?,?)", (no, o["id"], amount_cents, deduct_days, reason, actor, now, key)).lastrowid
         self.store.audit(actor, "refund_request", order_no, {"refund_no": no, "amount_cents": amount_cents,
-                                                              "deduct_days": deduct_days, "reason": reason})
+                                                              "deduct_days": deduct_days, "reason": reason,
+                                                              "test": bool(o["is_test"])})
         r = self.store.q1("SELECT * FROM refunds WHERE id=?", (rid,))
         self._submit_refund(ch, o, r)
         return dict(self.store.q1("SELECT * FROM refunds WHERE id=?", (rid,)))

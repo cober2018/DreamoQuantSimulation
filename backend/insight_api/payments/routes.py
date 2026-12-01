@@ -45,7 +45,7 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
 
     def buyer(request: Request, signed: bool = True):
         p = gate.principal(request, require_signature=signed)
-        if not settings.payment_enabled:
+        if not orders.access.can_buy(p.username):
             raise HTTPException(403, "会员购买暂未开放")
         return p
 
@@ -78,7 +78,8 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     def order_create(body: OrderIn, request: Request):
         p = buyer(request)
         limit(f"order-create:{p.user_id}", 10, 60)        # 每次下单都可能外呼渠道：按用户限流（审查 13）
-        return call(orders.create, p.user_id, p.client, body.plan_id, body.channel, body.scene)
+        return call(orders.create, p.user_id, p.client, body.plan_id, body.channel, body.scene,
+                    tester=orders.access.is_pay_tester(p.username), formal=settings.payment_enabled)
 
     @r.get("/orders")
     def order_list(request: Request):
@@ -143,9 +144,10 @@ def build_payment_router(orders: OrderService, gate: Gate, settings) -> APIRoute
     # ---------------- 后台 ----------------
     @r.get("/admin/orders")
     def admin_orders(request: Request, status: Optional[str] = None, username: Optional[str] = None,
-                     held: bool = False, invoiced: Optional[bool] = None):
+                     held: bool = False, invoiced: Optional[bool] = None, test: Optional[bool] = None):
         admin(request)
-        return {"items": orders.admin_list(status=status or None, username=username or None, held=held, invoiced=invoiced)}
+        return {"items": orders.admin_list(status=status or None, username=username or None, held=held, invoiced=invoiced,
+                                           test=test)}
 
     @r.get("/admin/orders/{order_no}")
     def admin_order(order_no: str, request: Request):

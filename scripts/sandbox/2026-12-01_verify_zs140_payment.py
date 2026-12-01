@@ -1033,6 +1033,106 @@ def verify_review_suggestions():
         check("S12 无法识别的密钥报清楚的错", "格式无法识别" in str(e))
 
 
+def verify_pay_test_users():
+    """INSIGHT_PAY_TEST_USERS（上线门槛测试名单）。"""
+    import importlib.util
+    import logging
+    from fastapi.testclient import TestClient
+    spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/sandbox/2026-10-15_verify_insight_access.py")
+    suite = importlib.util.module_from_spec(spec); spec.loader.exec_module(suite)
+    Client, PW, make_app = suite.Client, suite.PW, suite.make_app
+    base = dict(INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://testserver")
+
+    def boot(tc):
+        adm = Client(tc)
+        adm.login("root", "Init-Passw0rd-1")
+        adm.post("/api/v1/auth/change-password", json={"old_password": "Init-Passw0rd-1", "new_password": "Admin-Passw0rd-2"})
+        adm.login("root", "Admin-Passw0rd-2")
+        formal = adm.post("/api/v1/admin/plans", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000}).json()["id"]
+        adm.put(f"/api/v1/admin/plans/{formal}", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000, "listed": True})
+        test = adm.post("/api/v1/admin/plans", json={"name": "门槛测试", "role": "vip", "duration_days": 1, "price_cents": 2,
+                                                      "test_only": True}).json()["id"]
+        users = {}
+        for name in ("tester", "normal"):
+            tc.post("/api/v1/auth/register", json={"username": name, "password": PW, "accept_terms": True})
+            users[name] = Client(tc); users[name].login(name, PW)
+        return adm, formal, test, users
+
+    def snapshot(c, formal, test):
+        me = c.get("/api/v1/auth/me", signed=False)
+        return (me.status_code, me.json(), [(r.status_code, r.json()) for r in (
+            c.get("/api/v1/plans", signed=False), c.get("/api/v1/pay/channels", signed=False),
+            c.post("/api/v1/orders", json={"plan_id": formal, "channel": "mock", "scene": "pc"}),
+            c.post("/api/v1/orders", json={"plan_id": test, "channel": "mock", "scene": "pc"}),
+            c.get("/api/v1/orders"))])
+
+    with TestClient(make_app(**base), base_url="http://testserver") as tc:
+        adm, formal, test, users = boot(tc)
+        before = snapshot(users["normal"], formal, test)
+    with TestClient(make_app(**base, INSIGHT_PAY_TEST_USERS="tester"), base_url="http://testserver") as tc:
+        adm, formal, test, users = boot(tc)
+        after = snapshot(users["normal"], formal, test)
+        check("T 名单外账号（开关关）：/auth/me 与各用户侧接口的状态码和内容与没有名单时完全一致", before == after,
+              (before[1].get("payment_enabled"), after[1].get("payment_enabled")))
+        check("T 名单外账号（开关关）：payment_enabled 为假、没有 payment_test 字段、用户侧 403",
+              after[1]["payment_enabled"] is False and "payment_test" not in after[1] and {c for c, _ in after[2]} == {403})
+        t = users["tester"]
+        me = t.get("/api/v1/auth/me", signed=False).json()
+        check("T 名单内账号：payment_enabled 为真并带 payment_test", me["payment_enabled"] is True and me["payment_test"] is True)
+        pl = t.get("/api/v1/plans", signed=False).json()["items"]
+        check("T 名单内账号（开关关）：只看到测试套餐", [p["id"] for p in pl] == [test] and pl[0]["test_only"] is True, pl)
+        r = t.post("/api/v1/orders", json={"plan_id": formal, "channel": "mock", "scene": "pc"})
+        check("T 名单内账号（开关关）：不能买正式套餐", r.status_code == 404, r.text)
+        r = t.post("/api/v1/orders", json={"plan_id": test, "channel": "mock", "scene": "pc"}).json()
+        no = r["order_no"]
+        tc.post(f"/api/v1/pay/mock/{no}/pay?mode=ok")
+        o = t.get(f"/api/v1/orders/{no}").json()
+        check("T 测试订单：支付后开通、用户侧带 is_test", o["status"] == "paid" and o["fulfillment"] == "granted" and o.get("is_test") is True, o)
+        lst = adm.get("/api/v1/admin/orders?test=true").json()["items"]
+        check("T 后台可按「门槛测试」筛出订单（is_test=1）", [x["order_no"] for x in lst] == [no] and lst[0]["is_test"] == 1)
+        check("T 后台正式订单筛选不含测试订单", adm.get("/api/v1/admin/orders?test=false").json()["items"] == [])
+        aud = [a for a in adm.get("/api/v1/admin/audit").json()["items"] if a["target"] == no]
+        check("T 审计里能认出测试订单（detail.test=true）", aud and all(json.loads(a["detail"]).get("test") is True for a in aud
+                                                                  if a["action"] in ("order_create", "payment_paid")), [a["action"] for a in aud])
+        rf = adm.post(f"/api/v1/admin/orders/{no}/refund", json={"amount_cents": 2, "deduct_days": 1, "reason": "门槛测试退款"})
+        check("T 测试订单：退款照常（成功、会员扣回）", rf.status_code == 200 and rf.json()["status"] == "success"
+              and t.get("/api/v1/auth/me", signed=False).json()["role"] == "free", rf.text)
+        r2 = t.post("/api/v1/orders", json={"plan_id": test, "channel": "mock", "scene": "native"}).json()
+        tc.post(f"/api/v1/pay/mock/{r2['order_no']}/pay?mode=mismatch")
+        check("T 测试订单：金额不符照常进入 held", adm.get(f"/api/v1/admin/orders/{r2['order_no']}").json()["held_reason"] == "amount_mismatch")
+        r3 = t.post("/api/v1/orders", json={"plan_id": test, "channel": "mock", "scene": "wap"}).json()
+        check("T 测试订单：取消/关单照常", t.post(f"/api/v1/orders/{r3['order_no']}/cancel").json()["status"] == "closed")
+        e = adm.put(f"/api/v1/admin/plans/{test}", json={"name": "门槛测试", "role": "vip", "duration_days": 1, "price_cents": 2,
+                                                          "listed": True, "test_only": True})
+        check("T 测试套餐不能上架", e.status_code == 422, e.text)
+
+    with TestClient(make_app(**base, INSIGHT_PAYMENT_ENABLED="1", INSIGHT_PAY_TEST_USERS="tester"), base_url="http://testserver") as tc:
+        adm, formal, test, users = boot(tc)
+        n = users["normal"]
+        check("T 开关打开：名单外看不到测试套餐", [p["id"] for p in n.get("/api/v1/plans", signed=False).json()["items"]] == [formal])
+        r = n.post("/api/v1/orders", json={"plan_id": test, "channel": "mock", "scene": "pc"})
+        check("T 开关打开：名单外买不了测试套餐", r.status_code == 404, r.text)
+        check("T 开关打开：名单内看到正式和测试套餐", sorted(p["id"] for p in users["tester"].get("/api/v1/plans", signed=False).json()["items"])
+              == sorted([formal, test]))
+
+    try:
+        make_app(**base, INSIGHT_PAY_TEST_USERS="ok_user,坏 名字")
+        check("T 名单含非法用户名：拒绝启动", False)
+    except Exception as e:
+        check("T 名单含非法用户名：拒绝启动，报错不含用户名", "INSIGHT_PAY_TEST_USERS" in str(e) and "坏" not in str(e), e)
+    records = []
+    class H(logging.Handler):
+        def emit(self, rec):
+            records.append(rec.getMessage())
+    h = H(); logging.getLogger("insight_api").addHandler(h)
+    make_app(**base, INSIGHT_PAY_TEST_USERS="alice_t,bob_t")
+    logging.getLogger("insight_api").removeHandler(h)
+    msg = [m for m in records if "INSIGHT_PAY_TEST_USERS" in m]
+    # 导入 main 模块时会先建一次 app（uvicorn 用），make_app 再建一次：每次启动恰好一行
+    check("T 名单非空：每次启动日志一行提示，只有数量不含用户名", msg and len(msg) <= 2 and all("2 个账号" in m and "alice" not in m
+          and "bob" not in m for m in msg), msg)
+
+
 def main():
     verify_orders()
     verify_unused_and_refunds()
@@ -1042,6 +1142,7 @@ def main():
     verify_config()
     verify_review_fixes()
     verify_review_suggestions()
+    verify_pay_test_users()
     print("| 检查 | 结果 |\n|---|---|")
     for name, ok, detail in RESULTS:
         print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")

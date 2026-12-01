@@ -81,6 +81,7 @@ export function Component() {
           </div>
         ) : (
           <>
+            {user?.payment_test && <Notice tone="warn" className="mb-3">门槛测试模式：你的账号在测试名单里，可以购买标有「门槛测试」的套餐（付费开关关闭时只有这些）；产生的订单在后台标为测试订单。</Notice>}
             {err && <Notice tone="error" className="mb-3">{err}</Notice>}
             {!items.length && <div className="py-10 text-center text-ink-3">暂未开放购买，如需开通请联系管理员。</div>}
             <div className="mb-4 grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
@@ -89,7 +90,7 @@ export function Component() {
                 return (
                   <BlurFade key={p.id} delay={Math.min(i * 0.06, 0.4)}>
                     <div className={cn('flex h-full flex-col rounded-lg border bg-card p-5 shadow-[var(--shadow-1)]', current && 'border-primary')}>
-                      <div className="flex items-center justify-between text-xs text-ink-3"><span>{p.role_label}</span>{current && <span className="rounded-full bg-accent px-2 py-0.5 text-primary">当前等级</span>}</div>
+                      <div className="flex items-center justify-between text-xs text-ink-3"><span>{p.role_label}{p.test_only && <span className="ml-1.5 rounded bg-accent px-1.5 py-0.5 text-primary">门槛测试</span>}</span>{current && <span className="rounded-full bg-accent px-2 py-0.5 text-primary">当前等级</span>}</div>
                       <h2 className="mt-1 text-[17px] font-medium">{p.name}</h2>
                       <div className="mt-3 flex items-baseline gap-1">
                         <span className="num-display text-[26px] text-primary">¥{yuan(p.price_cents)}</span>

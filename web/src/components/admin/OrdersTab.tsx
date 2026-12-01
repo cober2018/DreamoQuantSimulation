@@ -135,8 +135,9 @@ export function OrdersTab() {
   const [status, setStatus] = useState('')
   const [username, setUsername] = useState('')
   const [held, setHeld] = useState(false)
+  const [kind, setKind] = useState('')
   const [open, setOpen] = useState('')
-  const qs = new URLSearchParams(Object.entries({ status, username: username.trim(), held: held ? 'true' : '' }).filter(([, v]) => v)).toString()
+  const qs = new URLSearchParams(Object.entries({ status, username: username.trim(), held: held ? 'true' : '', test: kind }).filter(([, v]) => v)).toString()
   const q = useAdminQuery<{ items: any[] }>(['orders', qs], `/api/v1/admin/orders${qs ? `?${qs}` : ''}`)
   const items = q.data?.items || []
   return (
@@ -145,6 +146,8 @@ export function OrdersTab() {
         <div className="grid gap-1.5"><Label htmlFor="of-s">状态</Label>
           <NativeSelect id="of-s" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">全部</option>{Object.entries(ORDER_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</NativeSelect></div>
         <div className="grid gap-1.5"><Label htmlFor="of-u">用户名</Label><Input id="of-u" value={username} onChange={(e) => setUsername(e.target.value)} className="w-40" /></div>
+        <div className="grid gap-1.5"><Label htmlFor="of-k">类型</Label>
+          <NativeSelect id="of-k" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">全部</option><option value="false">正式订单</option><option value="true">门槛测试</option></NativeSelect></div>
         <label className="flex cursor-pointer items-center gap-2 pb-2 text-sm"><Checkbox checked={held} onCheckedChange={(c) => setHeld(!!c)} />只看已收款未开通</label>
       </div>
       <QueryState q={q}>
@@ -153,7 +156,7 @@ export function OrdersTab() {
           <TableBody>
             {items.map((o) => (
               <TableRow key={o.order_no} className={cn('cursor-pointer', o.fulfillment === 'held' && 'bg-destructive/10')} onClick={() => setOpen(o.order_no)}>
-                <TableCell className="text-xs underline">{o.order_no}</TableCell><TableCell>{o.username}</TableCell><TableCell>{o.plan_name}</TableCell>
+                <TableCell className="text-xs"><span className="underline">{o.order_no}</span>{o.is_test ? <span className="ml-1.5 rounded bg-accent px-1.5 py-0.5 text-primary no-underline">门槛测试</span> : null}</TableCell><TableCell>{o.username}</TableCell><TableCell>{o.plan_name}</TableCell>
                 <TableCell className="tnum">¥{yuan(o.amount_cents)}{o.refunded_cents > 0 && <div className="text-xs text-ink-3">已退 ¥{yuan(o.refunded_cents)}</div>}</TableCell>
                 <TableCell>{CHANNEL_LABEL[o.channel] || o.channel}</TableCell>
                 <TableCell className={cn(o.fulfillment === 'held' && 'text-destructive')}>{statusText(o)}{o.fulfillment === 'held' && <div className="text-xs">{HELD_REASON[o.held_reason] || o.held_reason}</div>}</TableCell>

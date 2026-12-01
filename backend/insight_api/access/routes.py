@@ -121,6 +121,7 @@ class PlanIn(BaseModel):
     listed: bool = False
     sort: int = 0
     note: str = ""
+    test_only: bool = False
 
 
 class GrantIn(BaseModel):
@@ -412,10 +413,13 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
 
     @r.get("/plans")
     def plans(request: Request):
-        gate.principal(request, require_signature=False)
-        if not settings.payment_enabled:
+        p = gate.principal(request, require_signature=False)
+        if not access.can_buy(p.username):
             raise HTTPException(403, "会员购买暂未开放")
-        return {"items": access.list_plans(listed_only=True), "contact_text": access.plan_contact_text()}
+        tester = access.is_pay_tester(p.username)
+        # 开关关闭时名单内账号只看到测试套餐；开关打开时名单内账号多看到测试套餐，名单外永远看不到
+        return {"items": access.list_plans(listed_only=True, tester=tester, formal=settings.payment_enabled),
+                "contact_text": access.plan_contact_text()}
 
     @r.get("/admin/users")
     def admin_users(request: Request, expiring_within_days: Optional[int] = None):
