@@ -593,7 +593,11 @@ class AccessService:
                 pass
             else:
                 user = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-                # 低于当前有效会员等级的邀请码只延长不降级 (沿用第四期行为)
+                # 当前真实等级（不含试用）更高时拒绝兑换低等级邀请码，不消耗邀请码（ZS-143 第二轮）：
+                # 否则会延长高等级、并把付费的升级订单挤出会员链
+                cur = self.actual_role(user)
+                if cur != "free" and self._rank(cur) > self._rank(inv["role"]):
+                    raise AccessError(409, "当前等级更高，到期后再兑换")
                 new_role, expires = self._grant_in_tx(c, user, inv["role"], inv["duration_days"], now, source="invite",
                                                       lower="keep", note=f"invite#{inv['id']}", actor=str(user_id))
                 c.execute("UPDATE invite_codes SET used_count=used_count+1 WHERE id=?", (inv["id"],))

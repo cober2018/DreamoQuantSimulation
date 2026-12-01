@@ -765,6 +765,37 @@ def verify_round2():
         clock.restore()
 
 
+def verify_invite_lower():
+    """当前真实等级更高时，拒绝兑换低等级邀请码（总控第二轮答复）：不消耗邀请码、不改会员；同等级和免费用户照常。"""
+    from insight_api.access.service import AccessError
+    clock = Clock()
+    try:
+        access, svc, mock, ids = setup()
+        st = access.store
+        u = mkuser(access, "inv1")
+        no = svc.create(u, "web", ids["VIP 月卡"], "mock", "pc")["order_no"]; pay(svc, mock, no)
+        clock.advance(days=5)
+        S = svc.create(u, "web", ids["SVIP 月卡"], "mock", "pc", confirm_upgrade=True)["order_no"]; pay(svc, mock, S)
+        before = dict(user(access, u))
+        vip_code = access.create_invites("vip", 30, 1, 1, None, "", "root", None)[0]
+        e = ex(lambda: access.redeem(u, vip_code, "127.0.0.1"))
+        inv = st.q1("SELECT * FROM invite_codes ORDER BY id DESC LIMIT 1")
+        check("SVIP 期间兑换 VIP 邀请码：409「当前等级更高，到期后再兑换」", isinstance(e, AccessError) and e.status == 409
+              and "到期后再兑换" in e.detail, e)
+        check("被拒的兑换不消耗邀请码、不改会员", inv["used_count"] == 0 and dict(user(access, u))["member_expires_at"] == before["member_expires_at"])
+        check("升级订单仍在会员链上，建议退款不变为 0", svc.refund_suggestion(svc._order(S))["amount_cents"] > 0)
+        svip_code = access.create_invites("svip", 7, 1, 1, None, "", "root", None)[0]
+        r = access.redeem(u, svip_code, "127.0.0.1")
+        check("同等级邀请码照常延长", r["role"] == "svip" and r["member_expires_at"] > before["member_expires_at"])
+        f = mkuser(access, "inv2")
+        check("免费用户兑换 VIP 邀请码照常", access.redeem(f, access.create_invites("vip", 7, 1, 1, None, "", "root", None)[0],
+                                                     "127.0.0.2")["role"] == "vip")
+        clock.advance(days=40)
+        check("SVIP 到期后，原来那张 VIP 邀请码可以兑换", access.redeem(u, vip_code, "127.0.0.1")["role"] == "vip")
+    finally:
+        clock.restore()
+
+
 def verify_http():
     """接口层：报价、升级确认、后台详情的四项金额与折抵关系、后台退款带来源退回。"""
     from fastapi.testclient import TestClient
@@ -821,6 +852,7 @@ def main():
     verify_refunds()
     verify_review_fixes()
     verify_round2()
+    verify_invite_lower()
     verify_http()
     verify_property()
     if "--long" in sys.argv:                    # 发布前多跑几组种子
