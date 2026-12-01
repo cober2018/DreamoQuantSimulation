@@ -23,10 +23,21 @@ import { SITE, APP_LINKS } from '../site.config.mjs';
       <a href={APP_LINKS.privacy}>隐私政策</a>
       <a href={APP_LINKS.terms}>用户协议</a>
       <a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">{SITE.icp}<span class="sr-only">（在新窗口打开）</span></a>
+      <a id="ft-psb" href="https://beian.mps.gov.cn/" rel="noopener" target="_blank" hidden></a>
       <span>© {SITE.brand}</span>
     </p>
   </div>
 </footer>
+<script>
+  // 公安备案号来自网关配置 INSIGHT_PSB_RECORD（与平台页脚同源）；没填时保持隐藏，静态页不用重新构建
+  fetch('/api/v1/meta/site').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const a = document.getElementById('ft-psb');
+    if (!a || !d || !d.psb_record) return;
+    a.textContent = d.psb_record;
+    a.setAttribute('href', `https://beian.mps.gov.cn/#/query/webSearch?code=${encodeURIComponent(d.psb_code)}`);
+    a.hidden = false;
+  }).catch(() => {});
+</script>
 <style>
   .ft { border-top: 1px solid var(--c-line); background: var(--c-bg-deep); padding: var(--s-6) 0 var(--s-5); font-size: var(--fs-xs); color: var(--c-ink-3); }
   .top { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; padding-bottom: var(--s-4); border-bottom: 1px solid var(--c-line); }
@@ -40,5 +51,6 @@ import { SITE, APP_LINKS } from '../site.config.mjs';
   .disc { margin-top: var(--s-4); line-height: 1.8; max-width: 880px; }
   .links { margin-top: var(--s-3); display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); }
   .links a { color: var(--c-ink-2); display: inline-flex; align-items: center; min-height: 24px; }
+  .links a[hidden] { display: none; }
   .links a:hover { color: var(--c-ink); text-decoration: underline; }
 </style>

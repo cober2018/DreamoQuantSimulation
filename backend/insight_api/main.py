@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 import logging
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
@@ -35,7 +36,8 @@ IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
 
 def _build_mailer(settings):
-    if not settings.email_verify:
+    # SMTP 配置齐全就建（注册验证、绑定邮箱、找回密码共用）；INSIGHT_EMAIL_VERIFY 只决定注册是否必须验证邮箱
+    if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         return None
     from .access.mailer import SmtpMailer
     return SmtpMailer(settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password, settings.mail_from)
@@ -150,6 +152,13 @@ def create_app() -> FastAPI:
         # 介绍页未登录可读；只给截止时间，不含其他配置
         return {"until": access.trial_until if access and access.trial_active() else None,
                 "email_verify": bool(access and access.email_verify)}
+
+    @app.get("/api/v1/meta/site")
+    async def site_meta():
+        # 页脚未登录可读：公安备案号（没填时为 null，页面不显示）
+        rec = settings.psb_record
+        code = re.search(r"\d{6,}", rec).group(0) if rec else None
+        return {"psb_record": rec or None, "psb_code": code}
 
     @app.get("/api/v1/meta/visible-date")
     async def visible_date(request: Request):

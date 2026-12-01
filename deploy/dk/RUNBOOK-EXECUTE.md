@@ -190,7 +190,7 @@ INSIGHT_UPSTREAM_BASE_URL=http://127.0.0.1:18000
 INSIGHT_UPSTREAM_TIMEOUT=15
 INSIGHT_CACHE_TTL=60
 INSIGHT_TRIAL_ROLE=svip
-INSIGHT_TRIAL_UNTIL=2026-12-18
+INSIGHT_TRIAL_UNTIL=2027-01-15
 EOF
 # 6.2 JWT 密钥：在服务器上生成，直接追加，不回显。已存在就不追加（重跑安全；不轮换已有密钥）
 ssh $H 'if sudo grep -q "^INSIGHT_JWT_SECRET=" /etc/dk-insight/insight.env; then echo "JWT 已存在，跳过"; else printf "INSIGHT_JWT_SECRET=%s\n" "$(python3 -c "import secrets;print(secrets.token_urlsafe(48))")" | sudo tee -a /etc/dk-insight/insight.env >/dev/null && echo "JWT 已写入"; fi'

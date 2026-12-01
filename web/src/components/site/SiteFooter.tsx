@@ -1,11 +1,22 @@
 // 公开站页脚：关注主理人（只列可公开的卡片）、免责声明、隐私、协议、备案号
 import { Link } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { BrandMark } from '@/components/shell/BrandMark'
 import { FOOTER_DISCLAIMER, SOCIAL } from '@/intro/content'
 import { PlatformMark } from './PlatformMark'
 import { WRAP } from './wrap'
 
+// 公安备案号来自网关配置 INSIGHT_PSB_RECORD；没填时不显示，填上后重启网关即可，不用改代码
+function usePsbRecord() {
+  const q = useQuery({
+    queryKey: ['meta-site'], staleTime: Infinity, retry: false,
+    queryFn: async () => { const r = await fetch('/api/v1/meta/site'); return r.ok ? r.json() : {} },
+  })
+  return q.data?.psb_record ? { text: q.data.psb_record as string, code: q.data.psb_code as string } : null
+}
+
 export function SiteFooter() {
+  const psb = usePsbRecord()
   return (
     <footer className="border-t border-[var(--c-line)] bg-[var(--c-bg-deep)] pb-5 pt-6 text-[length:var(--fs-xs)] text-ink-3">
       <div className={WRAP}>
@@ -33,6 +44,7 @@ export function SiteFooter() {
           <Link to="/privacy">隐私政策</Link>
           <Link to="/terms">用户协议</Link>
           <a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">浙ICP备2024135110号<span className="sr-only">（在新窗口打开）</span></a>
+          {psb && <a href={`https://beian.mps.gov.cn/#/query/webSearch?code=${psb.code}`} rel="noopener" target="_blank">{psb.text}<span className="sr-only">（在新窗口打开）</span></a>}
           <span>© 2026 杭州梦氧科技有限公司</span>
         </p>
       </div>

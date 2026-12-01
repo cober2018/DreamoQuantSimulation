@@ -61,6 +61,8 @@ class Settings:
     # MCP 内部封闭测试：=1 才挂 /mcp 与令牌接口；名单外只有管理员可用
     mcp_enabled: bool = False
     mcp_users: frozenset = frozenset()
+    # 公安联网备案号（如「浙公网安备33010602000000号」）。没填时页面不显示；备案下来后填上并重启即可
+    psb_record: str = ""
 
 
 _CN = timezone(timedelta(hours=8))
@@ -112,6 +114,7 @@ def load_settings() -> Settings:
         smtp_password=os.getenv("INSIGHT_SMTP_PASSWORD", ""),
         mail_from=os.getenv("INSIGHT_MAIL_FROM", "").strip(),
         mcp_enabled=os.getenv("INSIGHT_MCP_ENABLED", "") == "1",
+        psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
         mcp_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_MCP_USERS", "").split(",") if x.strip()),
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
@@ -139,6 +142,8 @@ def load_settings() -> Settings:
     unknown_pages = settings.public_pages - PAGES
     if unknown_pages:
         raise ConfigError(f"INSIGHT_PUBLIC_PAGES 含未知页面: {', '.join(sorted(unknown_pages))}")
+    if settings.psb_record and not re.search(r"\d{6,}", settings.psb_record):
+        raise ConfigError("INSIGHT_PSB_RECORD 应包含备案编号数字，如「浙公网安备33010602000000号」")
     if settings.mcp_enabled and settings.auth_mode != "required":
         raise ConfigError("INSIGHT_MCP_ENABLED 需要 INSIGHT_AUTH_MODE=required（令牌要落到具体用户）")
     bad_users = sorted(u for u in settings.mcp_users if not _USERNAME_RE.match(u))
