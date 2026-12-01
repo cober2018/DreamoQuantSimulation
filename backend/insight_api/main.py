@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import re
 import logging
@@ -50,7 +51,10 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.upstream = Upstream(settings, router, RouteLog(store))
+        sweeper = asyncio.create_task(_order_sweeper()) if orders else None
         yield
+        if sweeper:
+            sweeper.cancel()
         await app.state.upstream.close()
 
     docs = settings.env != "production"
@@ -98,7 +102,24 @@ def create_app() -> FastAPI:
         access.policy_roles = lambda: router.active_roles
     if access:
         app.include_router(build_router(access, gate, settings, policies, scope))
-    else:
+    # ---- 在线购买（ZS-140 第二部分）：付费开关只管用户侧；渠道配置在就处理通知 ----
+    orders = None
+    if access:
+        from .payments.orders import OrderService
+        from .payments.routes import build_channels, build_payment_router
+        orders = OrderService(access, build_channels(settings))
+        app.include_router(build_payment_router(orders, gate, settings))
+
+    async def _order_sweeper():
+        # 单进程（见 systemd 说明），每 60 秒：超时关单（先查单）、同步处理中的退款
+        while True:
+            await asyncio.sleep(60)
+            try:
+                await asyncio.to_thread(orders.sweep)
+            except Exception:
+                logger.exception("order sweep failed")
+
+    if not access:
         @app.get("/api/v1/auth/me")
         async def _dev_me():
             return {"role": "dev", "permissions": ["*"], "history_days": 250, "username": "anonymous-dev"}
@@ -158,7 +179,7 @@ def create_app() -> FastAPI:
         # 页脚未登录可读：公安备案号（没填时为 null，页面不显示）
         rec = settings.psb_record
         code = re.search(r"\d{6,}", rec).group(0) if rec else None
-        return {"psb_record": rec or None, "psb_code": code}
+        return {"psb_record": rec or None, "psb_code": code, "service_wechat": settings.service_wechat or None}
 
     @app.get("/api/v1/meta/visible-date")
     async def visible_date(request: Request):

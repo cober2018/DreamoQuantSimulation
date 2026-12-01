@@ -63,6 +63,23 @@ class Settings:
     mcp_users: frozenset = frozenset()
     # 公安联网备案号（如「浙公网安备33010602000000号」）。没填时页面不显示；备案下来后填上并重启即可
     psb_record: str = ""
+    # 微信服务号名称（客服渠道）。没填时页面和协议只显示邮箱
+    service_wechat: str = ""
+    # 在线支付（ZS-140 第二部分）。渠道参数只有名字进仓库，值和密钥文件由用户在服务器上填
+    pay_channels: tuple = ()
+    pay_public_base: str = ""
+    alipay_app_id: str = ""
+    alipay_seller_id: str = ""
+    alipay_private_key_file: str = ""
+    alipay_public_key_file: str = ""
+    alipay_gateway: str = "https://openapi.alipay.com/gateway.do"
+    wxpay_mchid: str = ""
+    wxpay_appid: str = ""
+    wxpay_cert_serial: str = ""
+    wxpay_private_key_file: str = ""
+    wxpay_apiv3_key_file: str = ""
+    wxpay_public_key_id: str = ""
+    wxpay_public_key_file: str = ""
 
 
 _CN = timezone(timedelta(hours=8))
@@ -77,6 +94,39 @@ def _trial_until(value: str) -> float:
     except ValueError:
         raise ConfigError("INSIGHT_TRIAL_UNTIL 格式为 YYYY-MM-DD") from None
     return datetime(day.year, day.month, day.day, tzinfo=_CN).timestamp() + 86400
+
+
+PAY_CHANNELS = {"alipay", "wechat", "mock"}
+_PAY_REQUIRED = {
+    "alipay": ("alipay_app_id", "alipay_seller_id", "alipay_private_key_file", "alipay_public_key_file"),
+    "wechat": ("wxpay_mchid", "wxpay_appid", "wxpay_cert_serial", "wxpay_private_key_file", "wxpay_apiv3_key_file",
+               "wxpay_public_key_id", "wxpay_public_key_file"),
+}
+_PAY_FILES = ("alipay_private_key_file", "alipay_public_key_file", "wxpay_private_key_file", "wxpay_apiv3_key_file",
+              "wxpay_public_key_file")
+
+
+def _check_payment(settings: "Settings") -> None:
+    """渠道配置启动校验：只看名字是否齐全、文件是否存在且权限不宽于 0640；报错里不出现任何值。"""
+    unknown = set(settings.pay_channels) - PAY_CHANNELS
+    if unknown:
+        raise ConfigError(f"INSIGHT_PAY_CHANNELS 含未知渠道: {', '.join(sorted(unknown))}")
+    if "mock" in settings.pay_channels and settings.env == "production":
+        raise ConfigError("production 环境禁止启用模拟支付渠道")
+    if settings.pay_channels and not settings.pay_public_base.startswith(("https://", "http://")):
+        raise ConfigError("启用支付渠道时必须设置 INSIGHT_PAY_PUBLIC_BASE（如 https://dk.dreamotech.cn）")
+    if settings.env == "production" and settings.pay_channels and not settings.pay_public_base.startswith("https://"):
+        raise ConfigError("production 环境 INSIGHT_PAY_PUBLIC_BASE 必须是 https")
+    for ch in settings.pay_channels:
+        for field in _PAY_REQUIRED.get(ch, ()):
+            if not getattr(settings, field):
+                raise ConfigError(f"启用 {ch} 渠道时必须设置 INSIGHT_{field.upper()}")
+            if field in _PAY_FILES:
+                path = Path(getattr(settings, field))
+                if not path.is_file():
+                    raise ConfigError(f"INSIGHT_{field.upper()} 指向的文件不存在")
+                if path.stat().st_mode & 0o137:
+                    raise ConfigError(f"INSIGHT_{field.upper()} 指向的文件权限过宽（应不宽于 0640）")
 
 
 def load_settings() -> Settings:
@@ -115,6 +165,21 @@ def load_settings() -> Settings:
         mail_from=os.getenv("INSIGHT_MAIL_FROM", "").strip(),
         mcp_enabled=os.getenv("INSIGHT_MCP_ENABLED", "") == "1",
         psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
+        service_wechat=os.getenv("INSIGHT_SERVICE_WECHAT", "").strip(),
+        pay_channels=tuple(x.strip().lower() for x in os.getenv("INSIGHT_PAY_CHANNELS", "").split(",") if x.strip()),
+        pay_public_base=os.getenv("INSIGHT_PAY_PUBLIC_BASE", "").strip().rstrip("/"),
+        alipay_app_id=os.getenv("INSIGHT_ALIPAY_APP_ID", "").strip(),
+        alipay_seller_id=os.getenv("INSIGHT_ALIPAY_SELLER_ID", "").strip(),
+        alipay_private_key_file=os.getenv("INSIGHT_ALIPAY_PRIVATE_KEY_FILE", "").strip(),
+        alipay_public_key_file=os.getenv("INSIGHT_ALIPAY_PUBLIC_KEY_FILE", "").strip(),
+        alipay_gateway=os.getenv("INSIGHT_ALIPAY_GATEWAY", "").strip() or "https://openapi.alipay.com/gateway.do",
+        wxpay_mchid=os.getenv("INSIGHT_WXPAY_MCHID", "").strip(),
+        wxpay_appid=os.getenv("INSIGHT_WXPAY_APPID", "").strip() or os.getenv("INSIGHT_WECHAT_APPID", "").strip(),
+        wxpay_cert_serial=os.getenv("INSIGHT_WXPAY_CERT_SERIAL", "").strip(),
+        wxpay_private_key_file=os.getenv("INSIGHT_WXPAY_PRIVATE_KEY_FILE", "").strip(),
+        wxpay_apiv3_key_file=os.getenv("INSIGHT_WXPAY_APIV3_KEY_FILE", "").strip(),
+        wxpay_public_key_id=os.getenv("INSIGHT_WXPAY_PUBLIC_KEY_ID", "").strip(),
+        wxpay_public_key_file=os.getenv("INSIGHT_WXPAY_PUBLIC_KEY_FILE", "").strip(),
         mcp_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_MCP_USERS", "").split(",") if x.strip()),
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
@@ -144,6 +209,7 @@ def load_settings() -> Settings:
         raise ConfigError(f"INSIGHT_PUBLIC_PAGES 含未知页面: {', '.join(sorted(unknown_pages))}")
     if settings.psb_record and not re.search(r"\d{6,}", settings.psb_record):
         raise ConfigError("INSIGHT_PSB_RECORD 应包含备案编号数字，如「浙公网安备33010602000000号」")
+    _check_payment(settings)
     if settings.mcp_enabled and settings.auth_mode != "required":
         raise ConfigError("INSIGHT_MCP_ENABLED 需要 INSIGHT_AUTH_MODE=required（令牌要落到具体用户）")
     bad_users = sorted(u for u in settings.mcp_users if not _USERNAME_RE.match(u))

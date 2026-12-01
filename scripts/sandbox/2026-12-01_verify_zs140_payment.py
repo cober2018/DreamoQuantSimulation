@@ -603,11 +603,133 @@ def verify_alipay():
         clock.restore()
 
 
+def verify_http():
+    import importlib.util
+    from fastapi.testclient import TestClient
+    spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/sandbox/2026-10-15_verify_insight_access.py")
+    suite = importlib.util.module_from_spec(spec); spec.loader.exec_module(suite)
+    Client, PW, make_app = suite.Client, suite.PW, suite.make_app
+
+    def admin(tc):
+        adm = Client(tc)
+        adm.login("root", "Init-Passw0rd-1")
+        adm.post("/api/v1/auth/change-password", json={"old_password": "Init-Passw0rd-1", "new_password": "Admin-Passw0rd-2"})
+        adm.login("root", "Admin-Passw0rd-2")
+        return adm
+
+    # ---- 开关关闭（线上状态）----
+    with TestClient(make_app(INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://testserver"), base_url="http://testserver") as tc:
+        adm = admin(tc)
+        plan = adm.post("/api/v1/admin/plans", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000}).json()["id"]
+        adm.put(f"/api/v1/admin/plans/{plan}", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000, "listed": True})
+        tc.post("/api/v1/auth/register", json={"username": "buyer", "password": PW, "accept_terms": True})
+        u = Client(tc); u.login("buyer", PW)
+        check("开关关：me.payment_enabled 为假", u.get("/api/v1/auth/me", signed=False).json()["payment_enabled"] is False)
+        codes = {
+            "GET /plans": u.get("/api/v1/plans", signed=False).status_code,
+            "GET /pay/channels": u.get("/api/v1/pay/channels", signed=False).status_code,
+            "POST /orders": u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "pc"}).status_code,
+            "GET /orders": u.get("/api/v1/orders").status_code,
+            "GET /orders/x": u.get("/api/v1/orders/DKX").status_code,
+            "POST /orders/x/cancel": u.post("/api/v1/orders/DKX/cancel").status_code,
+        }
+        check("开关关：用户侧接口全部 403", set(codes.values()) == {403}, codes)
+        check("开关关：后台订单接口可用", adm.get("/api/v1/admin/orders").status_code == 200)
+        check("开关关：注销页的已付费订单数可查", u.get("/api/v1/account/paid-orders").json() == {"count": 0})
+        check("开关关：渠道已配置时通知接口照常处理（验签失败 → 400）",
+              tc.post("/api/v1/pay/notify/mock", content=b"{}", headers={"x-mock-sign": "bad"}).status_code == 400)
+        check("未配置的渠道通知 404", tc.post("/api/v1/pay/notify/alipay", content=b"x").status_code == 404)
+
+    with TestClient(make_app(), base_url="http://testserver") as tc:
+        check("没配任何渠道：通知接口 404、模拟支付页不存在", tc.post("/api/v1/pay/notify/mock", content=b"{}").status_code == 404
+              and tc.get("/api/v1/pay/mock/DKX").status_code in (401, 404))
+
+    # ---- 开关打开 + 模拟渠道：整条用户路径 ----
+    with TestClient(make_app(INSIGHT_PAYMENT_ENABLED="1", INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://testserver",
+                             INSIGHT_SERVICE_WECHAT="知数星耀服务号", INSIGHT_MP_MOCK_LOGIN="1"), base_url="http://testserver") as tc:
+        adm = admin(tc)
+        plan = adm.post("/api/v1/admin/plans", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000}).json()["id"]
+        adm.put(f"/api/v1/admin/plans/{plan}", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000, "listed": True})
+        tc.post("/api/v1/auth/register", json={"username": "buyer", "password": PW, "accept_terms": True})
+        u = Client(tc); u.login("buyer", PW)
+        check("meta/site 返回服务号名称", tc.get("/api/v1/meta/site").json()["service_wechat"] == "知数星耀服务号")
+        check("可用渠道", u.get("/api/v1/pay/channels", signed=False).json()["items"] == {"mock": ["native", "pc", "wap"]})
+        r = u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "pc", "amount_cents": 1})
+        body = r.json()
+        check("下单：忽略前端传来的金额", r.status_code == 200 and body["amount_cents"] == 3000, body)
+        check("下单不带签名被拒绝", u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "pc"}, signed=False).status_code == 401)
+        no = body["order_no"]
+        check("结果页查单：待支付", u.get(f"/api/v1/orders/{no}").json()["status"] == "pending")
+        page = tc.get(urlsplit(body["pay"]["url"]).path)
+        check("模拟支付页可打开", page.status_code == 200 and "模拟支付成功" in page.text)
+        rr = tc.post(f"/api/v1/pay/mock/{no}/pay?mode=ok", follow_redirects=False)
+        check("模拟支付后跳回结果页", rr.status_code == 303 and rr.headers["location"] == f"/pay/result?order={no}")
+        o = u.get(f"/api/v1/orders/{no}").json()
+        check("结果页查单：已支付、已开通", o["status"] == "paid" and o["fulfillment"] == "granted", o)
+        check("我的订单", [x["order_no"] for x in u.get("/api/v1/orders").json()["items"]] == [no])
+        check("me：已是 VIP", u.get("/api/v1/auth/me", signed=False).json()["role"] == "vip")
+        check("注销页：已付费订单 1 笔", u.get("/api/v1/account/paid-orders").json() == {"count": 1})
+        d = adm.get(f"/api/v1/admin/orders/{no}").json()
+        check("后台订单详情含建议退款（链上与本单剩余天数）", d["refund_suggestion"]["unused_days"] == 30
+              and d["refund_suggestion"]["chain_days"] == 30 and d["username"] == "buyer", d.get("refund_suggestion"))
+        check("非管理员不能看后台订单", u.get("/api/v1/admin/orders").status_code == 403)
+        rf = adm.post(f"/api/v1/admin/orders/{no}/refund", json={"amount_cents": 3000, "deduct_days": 30, "reason": "用户申请"})
+        check("后台退款成功、会员扣回", rf.status_code == 200 and rf.json()["status"] == "success"
+              and u.get("/api/v1/auth/me", signed=False).json()["role"] == "free", rf.text)
+        check("退款原因必填", adm.post(f"/api/v1/admin/orders/{no}/refund", json={"amount_cents": 1, "reason": ""}).status_code in (409, 422))
+        r2 = u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "native"}).json()
+        tc.post(f"/api/v1/pay/mock/{r2['order_no']}/pay?mode=mismatch")
+        held = adm.get("/api/v1/admin/orders?held=true").json()["items"]
+        check("金额不符的订单在后台按「已收款未开通」筛出", [x["order_no"] for x in held] == [r2["order_no"]])
+        inv = adm.post(f"/api/v1/admin/orders/{r2['order_no']}/invoice", json={"invoiced": True, "note": "测试"})
+        check("后台开票标记接口", inv.status_code == 200 and inv.json()["invoice_note"] == "测试")
+        r3 = u.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "wap"}).json()
+        check("用户取消订单", u.post(f"/api/v1/orders/{r3['order_no']}/cancel").json()["status"] == "closed")
+        mp = tc.post("/api/v1/auth/wechat", json={"code": "mock:x", "accept_terms": True}).json()
+        m = Client(tc); m.token, m.sk = mp["access_token"], mp["sign_key"]
+        ch = m.get("/api/v1/pay/channels", signed=False).json()
+        r4 = m.post("/api/v1/orders", json={"plan_id": plan, "channel": "mock", "scene": "pc"})
+        check("小程序会话：没有可用渠道、下单 403「请到网页端购买」", ch["items"] == {} and r4.status_code == 403
+              and "网页端" in r4.json()["detail"], (ch, r4.text))
+
+
+def verify_config():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/sandbox/2026-10-15_verify_insight_access.py")
+    suite = importlib.util.module_from_spec(spec); spec.loader.exec_module(suite)
+    def boom(**env):
+        try:
+            suite.make_app(**env)
+            return ""
+        except Exception as e:
+            return str(e)
+    e = boom(INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="https://x", INSIGHT_ENV="production", INSIGHT_DATA_MODE="live",
+             INSIGHT_JWT_SECRET="s" * 40, INSIGHT_UPSTREAM_API_KEY="k")
+    check("production 禁止模拟渠道", "模拟支付" in e, e)
+    check("未知渠道拒绝启动", "未知渠道" in boom(INSIGHT_PAY_CHANNELS="paypal", INSIGHT_PAY_PUBLIC_BASE="https://x"))
+    check("启用渠道必须设置 INSIGHT_PAY_PUBLIC_BASE", "INSIGHT_PAY_PUBLIC_BASE" in boom(INSIGHT_PAY_CHANNELS="mock"))
+    e = boom(INSIGHT_PAY_CHANNELS="alipay", INSIGHT_PAY_PUBLIC_BASE="https://x")
+    check("支付宝参数不齐拒绝启动（报错只有变量名）", "INSIGHT_ALIPAY_APP_ID" in e, e)
+    tmp = Path(tempfile.mkdtemp())
+    _, priv, pub = _keypair()
+    (tmp / "app.pem").write_bytes(priv); (tmp / "ali.pem").write_bytes(pub)
+    os.chmod(tmp / "app.pem", 0o644); os.chmod(tmp / "ali.pem", 0o640)
+    env = dict(INSIGHT_PAY_CHANNELS="alipay", INSIGHT_PAY_PUBLIC_BASE="https://x", INSIGHT_ALIPAY_APP_ID="2021", INSIGHT_ALIPAY_SELLER_ID="2088",
+               INSIGHT_ALIPAY_PRIVATE_KEY_FILE=str(tmp / "app.pem"), INSIGHT_ALIPAY_PUBLIC_KEY_FILE=str(tmp / "ali.pem"))
+    e = boom(**env)
+    check("密钥文件权限过宽（0644）拒绝启动，报错不含文件内容", "权限过宽" in e and "BEGIN" not in e, e)
+    os.chmod(tmp / "app.pem", 0o600)
+    check("参数齐全、权限 0600/0640：正常启动", boom(**env) == "")
+    check("密钥文件不存在拒绝启动", "不存在" in boom(**{**env, "INSIGHT_ALIPAY_PUBLIC_KEY_FILE": str(tmp / "none.pem")}))
+
+
 def main():
     verify_orders()
     verify_unused_and_refunds()
     verify_wechat()
     verify_alipay()
+    verify_http()
+    verify_config()
     print("| 检查 | 结果 |\n|---|---|")
     for name, ok, detail in RESULTS:
         print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")
