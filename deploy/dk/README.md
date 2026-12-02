@@ -30,7 +30,7 @@
 | 数据 | `/var/lib/dk-insight/insight.sqlite3`（账号、角色、会员、审计） |
 | 备份 | `/var/lib/dk-insight/backups/`，每日 03:30，保留 14 份（0640，组只读）；异地：新服务器 personsever 每日 04:30 拉取到 `/var/lib/dk-backup/incoming/`，保留最新 14 份，并整份装进那里 PostgreSQL 的库 `dreamo_user_backup` 的 schema `dk_insight`（查看用副本，只有最新一天）。Mac mini 那套已退役（ZS-139） |
 | 配置 | `/etc/dk-insight/insight.env`（root:dk-insight 0640），变量见 `insight.env.example` |
-| 日志 | nginx：`/var/log/nginx/dk-insight/`，保留 30 天；网关：`journalctl -u dk-insight-api` |
+| 日志 | nginx：`/var/log/nginx/dk-insight/`，保留 30 天（唯一的访问日志）；网关：`journalctl -u dk-insight-api`，只有应用自己的 warning、error，uvicorn 加了 `--no-access-log` 不记每个请求（ZS-145，用户 12-02 同意；改单元文件后要 `systemctl daemon-reload` 再重启） |
 | 证书 | **单独签** `live/dk.dreamotech.cn`，和现有证书一样用 certbot nginx 插件。不碰 `live/dreamotech.cn`（derper 依赖） |
 
 **为什么选 systemd 而不是 docker**：网关只是一个 Python 进程加一个 SQLite 文件；这台边缘机上已经跑着 frps、derper、nginx 和旅游后端，docker 是否安装没有核实。systemd 不增加新组件，崩溃自动重启（launch-checklist #25），`ProtectSystem=strict` 只放行数据目录。如果 S0 发现机器上已经统一用 docker，再改成容器，配置项不变。

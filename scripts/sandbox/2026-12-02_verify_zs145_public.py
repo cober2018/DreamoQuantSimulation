@@ -233,7 +233,15 @@ def verify_wechat_switch():
         check("开关打开后照旧可用（模拟登录，非生产）", r.status_code == 200, r.text[:120])
 
 
+def verify_unit_file():
+    unit = (ROOT / "deploy/dk/systemd/dk-insight-api.service").read_text(encoding="utf-8")
+    exec_lines = [l for l in unit.splitlines() if l.startswith("ExecStart=") and "uvicorn" in l]
+    check("网关 systemd 单元：uvicorn 带 --no-access-log（访问日志只留 nginx 的 30 天）",
+          len(exec_lines) == 1 and "--no-access-log" in exec_lines[0].split(), exec_lines)
+
+
 def main():
+    verify_unit_file()
     verify_role_rules()
     verify_voucher_and_trial()
     verify_http_legacy()
