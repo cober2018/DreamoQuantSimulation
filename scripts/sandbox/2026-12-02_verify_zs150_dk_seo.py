@@ -2,7 +2,8 @@
 
 - 生产配置 deploy/dk/nginx/dk.dreamotech.cn.conf 的 443 server 块和 map 逐字使用，只替换：监听（443 ssl → 本机 http 端口）、
   去掉证书四行和 http2、root 指向这次构建的 web/dist、日志写到临时目录、网关端口 8090 → 测试网关端口。
-- 对照：同样的方法跑改之前的配置（--old 指定的文件，默认取 main 3064a17 的这份文件；线上那份缺 /mcp 段，见回执），
+- 对照：同样的方法跑改之前的配置（默认是发布前从线上只读拿下来的 fixtures/dk.dreamotech.cn.conf.before-zs150，缺 /mcp 段；
+  --old 可另指定），
   比较登录后页面、/api、/mcp 的状态码和返回内容。
 - 网关是本机起的测试网关（夹具数据，临时 SQLite），不连上游。
 
@@ -175,8 +176,8 @@ def main():
     start_gateway(gw_port)
     new = Nginx(PROD_CONF.read_text(encoding="utf-8"), gw_port, DIST, "new")
     check("生产配置的路由规则 nginx -t 通过（本机）", new.test_ok, new.test_out[-300:])
-    old_text = Path(old_path).read_text(encoding="utf-8") if old_path else subprocess.run(
-        ["git", "show", "3064a17:deploy/dk/nginx/dk.dreamotech.cn.conf"], cwd=ROOT, capture_output=True, text=True).stdout
+    # 改之前：默认用发布前从线上只读拿下来的那份（scripts/sandbox/fixtures/dk.dreamotech.cn.conf.before-zs150，缺 /mcp 段）
+    old_text = Path(old_path or ROOT / "scripts/sandbox/fixtures/dk.dreamotech.cn.conf.before-zs150").read_text(encoding="utf-8")
     # 改之前：root 下只有 vite 原样的 index.html（= spa.html）
     old_dist = Path(tempfile.mkdtemp(prefix="dist-old-"))
     shutil.copytree(DIST, old_dist, dirs_exist_ok=True)
