@@ -19,7 +19,7 @@ export function PlansTab() {
   const act = useAdminAct()
   const plans = useAdminQuery<{ items: any[]; contact_text: string }>(['plans'], '/api/v1/admin/plans')
   const roles = useAdminQuery<{ items: any[] }>(['roles'], '/api/v1/admin/roles')
-  const sellable = (roles.data?.items || []).filter((r) => r.name !== 'admin' && r.name !== 'free')
+  const sellable = (roles.data?.items || []).filter((r) => r.name !== 'admin' && r.name !== 'free' && r.name !== 'public')
   const [edits, setEdits] = useState<Record<number, Edit>>({})
   const [contact, setContact] = useState('')
   const [np, setNp] = useState({ name: '', role: 'vip', duration_days: 30, price: '0', test_only: false })

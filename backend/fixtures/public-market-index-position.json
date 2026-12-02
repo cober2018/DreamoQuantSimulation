@@ -1,0 +1,94 @@
+{
+ "overview|2026-12-01|": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "date": "2026-12-01",
+    "index_code": "000001.SH",
+    "index_name": "上证指数",
+    "close": 3812.35,
+    "return_1d_pct": 0.42,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-01",
+    "index_code": "399001.SZ",
+    "index_name": "深证成指",
+    "close": 11920.6,
+    "return_1d_pct": 0.31,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-01",
+    "index_code": "399006.SZ",
+    "index_name": "创业板指",
+    "close": 2650.77,
+    "return_1d_pct": -0.85,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-01",
+    "index_code": "000688.SH",
+    "index_name": "科创50",
+    "close": 1268.4,
+    "return_1d_pct": 1.21,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-01",
+    "index_code": "000300.SH",
+    "index_name": "沪深300",
+    "close": 4502.18,
+    "return_1d_pct": 0.18,
+    "return_20d_pct": 1.5
+   }
+  ]
+ },
+ "overview|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "date": "2026-12-02",
+    "index_code": "000001.SH",
+    "index_name": "上证指数",
+    "close": 3827.6,
+    "return_1d_pct": 0.42,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-02",
+    "index_code": "399001.SZ",
+    "index_name": "深证成指",
+    "close": 11968.28,
+    "return_1d_pct": 0.31,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-02",
+    "index_code": "399006.SZ",
+    "index_name": "创业板指",
+    "close": 2661.37,
+    "return_1d_pct": -0.85,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-02",
+    "index_code": "000688.SH",
+    "index_name": "科创50",
+    "close": 1273.47,
+    "return_1d_pct": 1.21,
+    "return_20d_pct": 1.5
+   },
+   {
+    "date": "2026-12-02",
+    "index_code": "000300.SH",
+    "index_name": "沪深300",
+    "close": 4520.19,
+    "return_1d_pct": 0.18,
+    "return_20d_pct": 1.5
+   }
+  ]
+ }
+}

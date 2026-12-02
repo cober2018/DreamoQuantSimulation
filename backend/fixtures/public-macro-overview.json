@@ -1,0 +1,258 @@
+{
+ "china|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "indicator_code": "CN_CPI_YOY",
+    "indicator_name": "CPI 同比",
+    "period": "2026-10",
+    "value": 0.4,
+    "previous_value": 0.3,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "CN_PPI_YOY",
+    "indicator_name": "PPI 同比",
+    "period": "2026-10",
+    "value": -2.1,
+    "previous_value": -2.3,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "CN_PMI_MFG",
+    "indicator_name": "制造业 PMI",
+    "period": "2026-11",
+    "value": 50.2,
+    "previous_value": 49.8,
+    "unit": "点"
+   },
+   {
+    "indicator_code": "CN_PMI_NONMFG",
+    "indicator_name": "非制造业 PMI",
+    "period": "2026-11",
+    "value": 50.6,
+    "previous_value": 50.2,
+    "unit": "点"
+   },
+   {
+    "indicator_code": "CN_GDP_YOY",
+    "indicator_name": "GDP 同比",
+    "period": "2026Q3",
+    "value": 4.8,
+    "previous_value": 5.2,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "CN_M2_YOY",
+    "indicator_name": "M2 同比",
+    "period": "2026-10",
+    "value": 7.5,
+    "previous_value": 7.4,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "CN_TSF",
+    "indicator_name": "社会融资规模增量",
+    "period": "2026-10",
+    "value": 14000.0,
+    "previous_value": 37600.0,
+    "unit": "亿元"
+   },
+   {
+    "indicator_code": "CN_CPI_YOY",
+    "indicator_name": "CPI 同比",
+    "period": "2026-09",
+    "value": 0.3,
+    "previous_value": 0.1,
+    "unit": "%"
+   }
+  ]
+ },
+ "us|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "indicator_code": "US_CPI_YOY",
+    "indicator_name": "美国 CPI 同比",
+    "period": "2026-10",
+    "value": 2.6,
+    "previous_value": 2.4,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "US_UNEMPLOYMENT",
+    "indicator_name": "美国失业率",
+    "period": "2026-10",
+    "value": 4.1,
+    "previous_value": 4.1,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "US_NFP",
+    "indicator_name": "美国非农新增就业",
+    "period": "2026-10",
+    "value": 12.0,
+    "previous_value": 25.4,
+    "unit": "万人"
+   }
+  ]
+ },
+ "markets|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "indicator_code": "US_10Y",
+    "indicator_name": "美国10年期国债收益率",
+    "date": "2026-12-01",
+    "value": 4.18,
+    "previous_value": 4.2,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "US_2Y",
+    "indicator_name": "美国2年期国债收益率",
+    "date": "2026-12-01",
+    "value": 4.15,
+    "previous_value": 4.16,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "US_EFFR",
+    "indicator_name": "联邦基金有效利率",
+    "date": "2026-11-28",
+    "value": 4.58,
+    "previous_value": 4.58,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "US_FED_TARGET_HIGH",
+    "indicator_name": "联储目标利率上限",
+    "date": "2026-11-28",
+    "value": 4.75,
+    "previous_value": 4.75,
+    "unit": "%"
+   },
+   {
+    "indicator_code": "USDCNY",
+    "indicator_name": "美元兑人民币（中间价）",
+    "date": "2026-12-02",
+    "value": 7.1032,
+    "previous_value": 7.1011,
+    "unit": "元"
+   },
+   {
+    "indicator_code": "SGE_GOLD",
+    "indicator_name": "上海金基准价（早盘）",
+    "date": "2026-12-02",
+    "value": 612.5,
+    "previous_value": 610.8,
+    "unit": "元/克"
+   },
+   {
+    "indicator_code": "WTI_SPOT",
+    "indicator_name": "WTI原油现货（EIA）",
+    "date": "2026-11-24",
+    "value": 69.1,
+    "previous_value": 68.95,
+    "unit": "美元/桶"
+   }
+  ]
+ },
+ "calendar|2026-12-02|scope=influential|window_days=14": {
+  "trade_date": "2026-12-12",
+  "data_status": "ready",
+  "rows": [
+   {
+    "date": "2026-12-03",
+    "time": "21:15",
+    "country": "美国",
+    "category": "宏观事件",
+    "title": "美国 ADP 就业人数变动(十一月)",
+    "influential": true,
+    "previous_value": "4.2万",
+    "consensus_value": "5.0万",
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-04",
+    "time": "盘后",
+    "country": "美国",
+    "category": "行业事件",
+    "title": "英特尔三季度财报",
+    "influential": true,
+    "previous_value": null,
+    "consensus_value": null,
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-05",
+    "time": "21:30",
+    "country": "美国",
+    "category": "宏观事件",
+    "title": "美国 美国季调后非农就业人口变动(十一月)",
+    "influential": true,
+    "previous_value": "12.0万",
+    "consensus_value": "15.0万",
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-09",
+    "time": "09:30",
+    "country": "中国",
+    "category": "宏观事件",
+    "title": "中国 中国CPI年率(十一月)",
+    "influential": true,
+    "previous_value": "0.4%",
+    "consensus_value": "0.5%",
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-10",
+    "time": null,
+    "country": "中国",
+    "category": "行业事件",
+    "title": "中国国际半导体设备展",
+    "influential": true,
+    "previous_value": null,
+    "consensus_value": null,
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-10",
+    "time": null,
+    "country": "中国",
+    "category": "行业事件",
+    "title": "宁德时代(300750.SZ)新品发布会",
+    "influential": true,
+    "previous_value": null,
+    "consensus_value": null,
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-11",
+    "time": "03:00",
+    "country": "美国",
+    "category": "宏观事件",
+    "title": "美联储利率决议",
+    "influential": true,
+    "previous_value": "4.75%",
+    "consensus_value": "4.50%",
+    "actual_value": null
+   },
+   {
+    "date": "2026-12-12",
+    "time": null,
+    "country": "中国",
+    "category": "其他",
+    "title": "全国碳市场年度履约截止",
+    "influential": true,
+    "previous_value": null,
+    "consensus_value": null,
+    "actual_value": null
+   }
+  ]
+ }
+}

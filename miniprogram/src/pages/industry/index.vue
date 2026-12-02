@@ -1,69 +1,57 @@
 <template>
-  <StateView :state="state" :detail="detail" :env="env" perm="page.industries" @retry="load">
-    <view class="card">
-      <view class="card-title">行业涨幅</view>
-      <view class="card-sub">{{ env?.trade_date }} · 共 {{ items.length }} 个行业，仅展示前后各 {{ N }} 名；点击行业查看近 N 日序列</view>
-      <view class="muted" style="margin:8rpx 0">涨幅居前</view>
-      <view class="row" v-for="i in top" :key="i.sector_code" @click="openSeries(i)">
-        <text>{{ i.sector_name }}</text><text :class="dir(i.sector_return)">{{ pct(i.sector_return) }}</text>
-      </view>
-      <view class="muted" style="margin:16rpx 0 8rpx">涨幅居后</view>
-      <view class="row" v-for="i in bottom" :key="i.sector_code" @click="openSeries(i)">
-        <text>{{ i.sector_name }}</text><text :class="dir(i.sector_return)">{{ pct(i.sector_return) }}</text>
-      </view>
+  <view>
+    <view class="card tabs">
+      <view v-for="t in TYPES" :key="t" :class="['tab', t === idx ? 'on' : '']" @click="pick(t)">{{ LABEL[t] }}</view>
     </view>
-    <view class="card" v-if="picked">
-      <view class="card-title">{{ picked.sector_name }} · 近 {{ seriesDays }} 日</view>
-      <view v-if="series.state === 'loading'" class="muted">加载中…</view>
-      <view v-else-if="series.state === 'forbidden'" class="card-sub">板块序列属于下钻明细，需要 {{ needDetail }}。<text v-if="payOn()">可到“我的”查看会员套餐。</text></view>
-      <view v-else-if="series.state === 'error'" class="card-sub">数据服务暂时不可用，请稍后重试</view>
-      <template v-else>
-        <view v-if="series.env.gaps && series.env.gaps.length" class="card-sub">{{ series.env.gaps[0].reason }}</view>
-        <view class="row muted sub"><text>日期</text><text>涨跌幅 · 资金净流入(亿) · 成交额(亿)</text></view>
-        <view class="row" v-for="p in (series.env.data && series.env.data.points) || []" :key="p.trade_date">
-          <text>{{ p.trade_date }}</text><text><text :class="dir(p.sector_return)">{{ pct(p.sector_return) }}</text> · {{ num(p.net_flow_1d) }} · {{ num(p.amount, 0) }}</text>
-        </view>
-      </template>
-    </view>
-    <view class="card">
-      <view class="card-title">资金净流入（1日，亿元）</view>
-      <view class="row" v-for="i in flow" :key="i.sector_code">
-        <text>{{ i.sector_name }}</text><text :class="dir(i.net_flow_1d)">{{ num(i.net_flow_1d) }}</text>
+    <StateView v-if="idx === US" :state="us.state.value" :env="us.env.value" :saved-at="us.savedAt.value" @retry="us.load">
+      <view class="card">
+        <view class="card-title">美股行业</view>
+        <view class="card-sub">{{ usDays }} · 用 11 只行业 ETF 的当日涨跌代表</view>
+        <view class="row" v-for="i in usRows" :key="i.code"><text>{{ i.name }}<text class="muted sub tag">{{ i.code }}</text></text><text :class="dir(i.change_pct)">{{ spct(i.change_pct) }}</text></view>
       </view>
-    </view>
-    <view class="foot">{{ DISCLAIMER }}</view>
-  </StateView>
+      <Foot />
+    </StateView>
+    <StateView v-else :state="state" :env="env" :saved-at="savedAt" @retry="load">
+      <view class="card">
+        <view class="card-title">涨幅居前</view>
+        <view class="card-sub">数据日期 {{ env?.trade_date }} · 共 {{ items.length }} 个板块</view>
+        <view class="row" v-for="i in top" :key="i.sector_code"><text>{{ i.sector_name }}</text><text :class="dir(i.sector_return)">{{ pct(i.sector_return) }}</text></view>
+      </view>
+      <view class="card">
+        <view class="card-title">跌幅居前</view>
+        <view class="row" v-for="i in bottom" :key="i.sector_code"><text>{{ i.sector_name }}</text><text :class="dir(i.sector_return)">{{ pct(i.sector_return) }}</text></view>
+      </view>
+      <Foot />
+    </StateView>
+  </view>
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
-import { get, payOn, session } from '../../utils/auth'
+import { computed, ref } from 'vue'
 import StateView from '../../utils/StateView.vue'
+import Foot from '../../utils/Foot.vue'
 import { useData } from '../../utils/useData'
-import { num, pct, dir } from '../../utils/fmt'
-import { DISCLAIMER } from '../../utils/config'
+import { pct, dir } from '../../utils/fmt'
 
-const N = 8
-const { env, state, detail, load } = useData('/api/v1/industries', { idx_type: '行业板块' })
-const items = computed(() => env.value?.data?.items || [])
+const US = '美股行业'
+const TYPES = ['行业板块', '概念板块', US]
+const LABEL = { 行业板块: '行业', 概念板块: '概念', [US]: '美股行业' }
+const N = 10
+const idx = ref(TYPES[0])
+const { env, state, savedAt, load } = useData('industries', () => ({ idx_type: idx.value === US ? '行业板块' : idx.value }))
+const us = useData('mp/us_sector_etf')
+const usRows = computed(() => [...(us.env.value?.rows || [])].sort((a, b) => (b.change_pct ?? -1e9) - (a.change_pct ?? -1e9)))
+const usDays = computed(() => { const d = [...new Set(usRows.value.map((r) => r.date))].sort(); return d.length ? `数据日期 ${d.join('、')}` : '' })
+const spct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%`)
+const items = computed(() => (env.value?.data?.items || []).filter((i) => i.sector_return != null)
+  .sort((a, b) => b.sector_return - a.sector_return))
 const top = computed(() => items.value.slice(0, N))
 const bottom = computed(() => items.value.slice(-N).reverse())
-const picked = ref(null)
-const series = reactive({ state: '', env: {} })
-const seriesDays = computed(() => Math.max(2, Math.min(20, session.user?.history_days || 5)))
-const needDetail = computed(() => session.user?.perm_min_role?.['data.detail'] || '更高等级')
-async function openSeries(i) {
-  picked.value = i
-  series.state = 'loading'
-  const r = await get(`/api/v1/industries/${encodeURIComponent(i.sector_code)}/series`, { end_date: env.value?.trade_date, days: seriesDays.value })
-  if (r.status === 403) series.state = 'forbidden'
-  else if (!r.ok) series.state = 'error'
-  else { series.env = r.data; series.state = 'ready' }
-}
-const flow = computed(() => [...items.value].filter((i) => i.net_flow_1d != null)
-  .sort((a, b) => b.net_flow_1d - a.net_flow_1d).slice(0, N))
+function pick(t) { idx.value = t; if (t === US) us.load(); else load() }
 </script>
 
 <style>
-.sub { font-size: 22rpx; }
+.tabs { display: flex; padding: 12rpx; }
+.tab { flex: 1; text-align: center; padding: 14rpx 0; border-radius: 10rpx; color: #6b7484; }
+.tab.on { background: #eaf1fb; color: #2f5d9b; font-weight: 600; }
 </style>

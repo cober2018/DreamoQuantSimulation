@@ -29,12 +29,15 @@ from .upstream import UpstreamError
 
 logger = logging.getLogger("insight_api.mcp")
 
-# 每把令牌的调用上限：(每分钟, 滚动 24 小时)。只计 tools/call；未登记的自定义角色按 free
-RATE_LIMITS = {"free": (10, 200), "vip": (30, 1000), "svip": (60, 3000), "admin": (60, 3000)}
+# 每个账号的调用上限：(每分钟, 滚动 24 小时)，同一账号的多把令牌共用。只计 tools/call；
+# 未登记的自定义角色按 free（ZS-141：改为按账号计；只有带 client.mcp 的等级或名单内账号能用到）
+RATE_LIMITS = {"free": (10, 200), "vip": (30, 1000), "svip": (30, 2000), "admin": (60, 3000)}
+# 全站熔断：所有账号合计每分钟的 tools/call 上限，保护上游数据中台
+GLOBAL_PER_MIN = 300
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 SERVER_INFO = {"name": "zhishu-xingyao-data", "title": "知数星耀数据（只读）", "version": "0.1.0"}
-INSTRUCTIONS = ("知数星耀只读数据服务（内部封闭测试）。先调用 list_datasets 查看当前账号等级可读的数据集，"
+INSTRUCTIONS = ("知数星耀只读数据服务。先调用 list_datasets 查看当前账号等级可读的数据集，"
                 "再用 describe_dataset 查看字段含义与单位。只提供市场数据与历史统计，不提供任何分析结论或投资建议。")
 SOURCE_NOTE = ("数据来自知数星耀数据服务，与网页同页同口径、同等级裁剪。sources 为各部分的来源数据日与覆盖率，"
                "gaps 为缺失说明；status=empty 表示该日暂无数据（见 latest_available_date），不会用其他日期代替；"
@@ -194,7 +197,11 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
     tokens = McpTokens(access.store)
 
     def allowed(user) -> bool:
-        return user["base_role"] == "admin" or user["username"] in settings.mcp_users
+        """真实等级带 client.mcp（默认 svip、admin；免费试用不算），或在 INSIGHT_MCP_USERS 名单里（内测与个别放行）。
+        每次请求都按当前等级判断：会员到期立即不能用，令牌不吊销，续费后恢复。"""
+        if user["username"] in settings.mcp_users:
+            return True
+        return bool(access.user_permissions(user).get("client.mcp"))      # 试用不给 MCP
 
     # ---------------- 账号页：令牌管理（签名网页会话） ----------------
     def web_user(request: Request):
@@ -203,7 +210,7 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
             raise HTTPException(403, "请在网页端管理 MCP 令牌")
         user = access.store.q1("SELECT * FROM users WHERE id=?", (p.user_id,))
         if not allowed(user):
-            raise HTTPException(403, "MCP 内测暂未对该账号开放")
+            raise HTTPException(403, "MCP 需要 SVIP")
         return p, user
 
     @r.get("/api/v1/account/mcp-tokens")
@@ -262,7 +269,7 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
         if user["must_change_password"]:
             return deny(403, FORBIDDEN, "请先在网页修改初始密码")
         if not allowed(user):
-            return deny(403, FORBIDDEN, "MCP 内测暂未对该账号开放")
+            return deny(403, FORBIDDEN, "当前账号等级不能使用 MCP（需要 SVIP）")
         left = gate.blocklist.remaining(f"user:{user['id']}")
         if left:
             return deny(429, RATE_LIMITED, "账号请求异常，已被临时限制", {"Retry-After": str(left)})
@@ -317,13 +324,22 @@ def build_mcp_router(access: AccessService, gate: Gate, settings, pages: McpPage
             logger.info("mcp_call tool=%s user=%s result=%s args=%s", tool.name, p.user_id, result, params_hash(raw))
 
         per_min, per_day = RATE_LIMITS.get(p.role, RATE_LIMITS["free"])
+        passed: list = []
+        # 先按账号，再全站熔断；后面的没过时撤销前面已记的数，被拒的请求不占任何额度
         for key, limit, window, text in (
-                (f"mcp:d:{row['id']}", per_day, 86400, f"已达 24 小时调用上限（当前等级 {per_day} 次）"),
-                (f"mcp:m:{row['id']}", per_min, 60, f"调用过于频繁（当前等级每分钟最多 {per_min} 次）")):
+                (f"mcp:d:u{p.user_id}", per_day, 86400, f"已达 24 小时调用上限（当前等级 {per_day} 次）"),
+                (f"mcp:m:u{p.user_id}", per_min, 60, f"调用过于频繁（当前等级每分钟最多 {per_min} 次）"),
+                ("mcp:all", GLOBAL_PER_MIN, 60, "数据服务繁忙")):
             ok, wait = gate.limiter.hit(key, limit, window)
-            if not ok:
-                log("rate_limited")
-                return rpc_error(msg_id, RATE_LIMITED, f"{text}，请 {wait} 秒后再试", {"retry_after": wait})
+            if ok:
+                passed.append(key)
+                continue
+            for k in passed:
+                gate.limiter.undo(k)
+            if key == "mcp:all":
+                logger.warning("mcp global limit reached (%d/min)", GLOBAL_PER_MIN)
+            log("rate_limited")
+            return rpc_error(msg_id, RATE_LIMITED, f"{text}，请 {wait} 秒后再试", {"retry_after": wait})
 
         if not permitted(tool, p):
             log("denied")

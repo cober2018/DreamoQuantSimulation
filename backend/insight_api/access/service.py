@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Any, Dict, List, Optional
 
 from . import security
-from .store import ALL_PERMS, BUILTIN_ROLES, NUMERIC_PERMS, Store, sha256
+from .store import ALL_PERMS, BUILTIN_ROLES, NUMERIC_PERMS, Store, sha256, UNASSIGNABLE_ROLES
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]{3,32}$")
 LOGIN_FAIL_LIMIT, LOGIN_WINDOW = 5, 15 * 60
@@ -24,10 +24,18 @@ EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 CODE_TTL, CODE_GAP, CODE_MAX_ATTEMPTS = 600, 60, 5
 
 
+# 协议版本（ZS-143）：等于 web/src/legal/types.ts 里两份协议较晚的生效日期。改协议日期时一起改；
+# 已注册账号同意的版本落后时，网页登录后弹窗请他重新确认。检查脚本 2026-12-02_verify_terms_version.py 核对两边一致
+TERMS_VERSION = "2026-12-03"
+
 class AccessError(Exception):
     def __init__(self, status: int, detail: str, headers: Optional[Dict[str, str]] = None):
         super().__init__(detail)
         self.status, self.detail, self.headers = status, detail, headers or {}
+
+
+# 付费权益：MCP、数据导出不随免费试用授予（ZS-141）
+PAID_ONLY_PERMS = ("client.mcp", "data.export")
 
 
 @dataclass
@@ -64,6 +72,11 @@ class AccessService:
         self.pay_test_users = pay_test_users
         self.trial_role = trial_role
         self.trial_until = trial_until
+        # 后台「结束全员试用」（ZS-143 二期）：只能结束、不能恢复；写在 meta，重启后仍有效
+        row = store.q1("SELECT value FROM meta WHERE key='trial_ended_at'")
+        self.trial_ended_at = float(row["value"]) if row else None
+        # 验证了邮箱之后的回调（OrderService 装上「注册后自动发券」）
+        self.on_email_verified: Optional[Callable[[int], Any]] = None
         self._secrets = jwt_secrets
         self.registration = registration  # open | invite_only
         self._perm_cache: Dict[str, tuple] = {}
@@ -77,13 +90,25 @@ class AccessService:
         if hit and hit[0] == ver:
             return hit[1]
         roles = self.policy_roles()
-        if roles is not None:
+        if role == "public" and not self._has_own_config(role, roles):
+            perms = self.role_permissions("free")          # 小程序公开等级没单独配置：照免费档
+        elif roles is not None:
             from .policy import perms_for
             perms = perms_for(roles[role]) if role in roles else {}
         else:
             perms = self.legacy_role_permissions(role)
         self._perm_cache[role] = (ver, perms)
         return perms
+
+    def _has_own_config(self, role: str, roles) -> bool:
+        if roles is not None:
+            return role in roles
+        return bool(self.store.q1("SELECT 1 FROM role_permissions WHERE role=? LIMIT 1", (role,)))
+
+    @staticmethod
+    def _assignable(role: Optional[str]) -> None:
+        if role in UNASSIGNABLE_ROLES:
+            raise AccessError(422, f"{role} 等级不能分配给账号")
 
     def legacy_role_permissions(self, role: str) -> Dict[str, int]:
         rows = self.store.q("SELECT perm,value FROM role_permissions WHERE role=?", (role,))
@@ -95,10 +120,40 @@ class AccessService:
         if roles is None:
             return None
         from .policy import allowed_indicators
+        if role == "public" and role not in roles:
+            role = "free"                                    # 小程序公开等级没加入策略：照免费档
         return allowed_indicators(roles[role]) if role in roles else set()
 
     def trial_active(self) -> bool:
-        return bool(self.trial_role) and time.time() < self.trial_until
+        return bool(self.trial_role) and time.time() < self.trial_until and self.trial_ended_at is None
+
+    def end_trial(self, actor: str) -> Dict[str, Any]:
+        """结束全员试用（收费开通当天，后台按一次）。立即生效、不能恢复；不改配置、不重启。"""
+        if self.trial_ended_at is not None:
+            raise AccessError(409, "试用已经结束")
+        if not self.trial_active():
+            raise AccessError(409, "现在没有进行中的试用")
+        now = time.time()
+        # 两个管理员同时点：后到的插入不进去，按「已经结束」处理（409），并以库里的时间为准
+        with self.store.tx() as c:
+            hit = c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('trial_ended_at',?)", (str(now),)).rowcount
+            row = c.execute("SELECT value FROM meta WHERE key='trial_ended_at'").fetchone()
+        self.trial_ended_at = float(row["value"])
+        if hit != 1:
+            raise AccessError(409, "试用已经结束")
+        self.store.audit(actor, "trial_end", self.trial_role, {"configured_until": self.trial_until})
+        return self.trial_status()
+
+    def trial_status(self) -> Dict[str, Any]:
+        return {"role": self.trial_role or None, "configured_until": self.trial_until or None,
+                "ended_at": self.trial_ended_at, "active": self.trial_active()}
+
+    def _email_verified(self, user_id: int) -> None:
+        if self.on_email_verified:
+            try:
+                self.on_email_verified(user_id)
+            except Exception:
+                logger.exception("on_email_verified failed for %s", user_id)
 
     def effective_role(self, user) -> str:
         role = self.actual_role(user)
@@ -115,10 +170,21 @@ class AccessService:
             return user["member_role"]
         return user["base_role"]
 
+    def user_permissions(self, user) -> Dict[str, int]:
+        """账号此刻的权限：按生效等级（含试用）。但付费权益（PAID_ONLY_PERMS）不随试用授予，
+        只在真实等级（付费、后台开通的会员、管理员）本身有时才保留（ZS-141）。"""
+        role = self.effective_role(user)
+        perms = self.role_permissions(role)
+        actual = self.actual_role(user)
+        if role != actual:
+            real = self.role_permissions(actual)
+            perms = {k: v for k, v in perms.items() if k not in PAID_ONLY_PERMS or k in real}
+        return perms
+
     def principal_for(self, user, client: str, session: str, sign_key: str) -> Principal:
         role = self.effective_role(user)
         return Principal(
-            user_id=user["id"], username=user["username"], role=role, perms=self.role_permissions(role),
+            user_id=user["id"], username=user["username"], role=role, perms=self.user_permissions(user),
             client=client, session=session, sign_key=sign_key,
             must_change_password=bool(user["must_change_password"]),
             member_expires_at=user["member_expires_at"] if role == user["member_role"] else None,
@@ -129,10 +195,10 @@ class AccessService:
     def _create_user(self, username: str, password: str, base_role: str = "free", must_change: bool = False,
                      terms: bool = True, email: Optional[str] = None) -> int:
         return self.store.x(
-            "INSERT INTO users(username,password_hash,base_role,must_change_password,terms_accepted_at,created_at,email)"
-            " VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO users(username,password_hash,base_role,must_change_password,terms_accepted_at,created_at,email,terms_version)"
+            " VALUES(?,?,?,?,?,?,?,?)",
             (username.lower(), security.hash_password(password), base_role, int(must_change),
-             time.time() if terms else None, time.time(), email))
+             time.time() if terms else None, time.time(), email, TERMS_VERSION if terms else None))
 
     @staticmethod
     def _code_hash(purpose: str, email: str, code: str) -> str:
@@ -236,6 +302,8 @@ class AccessService:
             self._check_code(email, "register", email_code)
         uid = self._create_user(username, password, email=email)
         self.store.audit(username, "register", ip=ip)
+        if self.email_verify and email:
+            self._email_verified(uid)                 # 注册时已验证邮箱：发「注册后自动发放」的券
         out: Dict[str, Any] = {"user_id": uid}
         if invite_code:
             out["redeemed"] = self.redeem(uid, invite_code, ip)
@@ -371,6 +439,7 @@ class AccessService:
         except sqlite3.IntegrityError:
             raise AccessError(409, "该邮箱已被其他账号使用")
         self.store.audit(user["username"], "email_bind", detail={"changed": bool(old)}, ip=ip)
+        self._email_verified(user_id)                 # 绑定（验证）了邮箱：同样只发给开关打开之后注册的账号、每人一张
         if old and old != email:
             try:  # 通知旧邮箱；发不出去不影响绑定结果
                 self.mailer.send(old, "知数星耀 账号邮箱已更换",
@@ -499,9 +568,23 @@ class AccessService:
             "client": p.client, "perm_min_role": self.perm_min_role(),
             "payment_enabled": self.payment_enabled,
             **self._email_fields(p.user_id),
+            **(self.terms_state(p.user_id) if p.user_id else {}),
             "trial": {"role": self.trial_role, "role_label": self.role_label(self.trial_role), "until": self.trial_until}
             if self.trial_active() else None,
         }
+
+    def terms_state(self, user_id: int) -> Dict[str, Any]:
+        """terms_ok 为假时网页弹窗请用户确认 terms_version 这一版协议。"""
+        row = self.store.q1("SELECT terms_version FROM users WHERE id=?", (user_id,))
+        return {"terms_ok": bool(row) and row["terms_version"] == TERMS_VERSION, "terms_version": TERMS_VERSION}
+
+    def accept_terms(self, user_id: int, version: str, ip: str) -> Dict[str, Any]:
+        if version != TERMS_VERSION:
+            raise AccessError(409, "协议已更新，请刷新页面后再确认")
+        self.store.x("UPDATE users SET terms_version=?, terms_accepted_at=? WHERE id=?", (version, time.time(), user_id))
+        row = self.store.q1("SELECT username FROM users WHERE id=?", (user_id,))
+        self.store.audit(row["username"] if row else str(user_id), "terms_accept", version, ip=ip)
+        return self.terms_state(user_id)
 
     @staticmethod
     def mask_email(email: str) -> str:
@@ -526,6 +609,7 @@ class AccessService:
             raise AccessError(422, "目标角色不存在")
         if role == "admin":
             raise AccessError(422, "邀请码不能授予管理员角色")
+        self._assignable(role)
         if not (1 <= duration_days <= 3650 and 1 <= count <= 200 and 1 <= max_uses <= 10000):
             raise AccessError(422, "天数/数量/次数超出范围")
         codes = []
@@ -578,7 +662,11 @@ class AccessService:
                 pass
             else:
                 user = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-                # 低于当前有效会员等级的邀请码只延长不降级 (沿用第四期行为)
+                # 当前真实等级（不含试用）更高时拒绝兑换低等级邀请码，不消耗邀请码（ZS-143 第二轮）：
+                # 否则会延长高等级、并把付费的升级订单挤出会员链
+                cur = self.actual_role(user)
+                if cur != "free" and self._rank(cur) > self._rank(inv["role"]):
+                    raise AccessError(409, "当前等级更高，到期后再兑换")
                 new_role, expires = self._grant_in_tx(c, user, inv["role"], inv["duration_days"], now, source="invite",
                                                       lower="keep", note=f"invite#{inv['id']}", actor=str(user_id))
                 c.execute("UPDATE invite_codes SET used_count=used_count+1 WHERE id=?", (inv["id"],))
@@ -626,6 +714,7 @@ class AccessService:
             role, days = plan["role"], plan["duration_days"]
         if not role or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)) or role == "admin":
             raise AccessError(422, "目标角色无效")
+        self._assignable(role)
         if not isinstance(days, int) or not (1 <= days <= 3650):
             raise AccessError(422, "天数范围 1–3650")
         if amount_cents < 0:
@@ -690,6 +779,7 @@ class AccessService:
             raise AccessError(422, "套餐名称 1–40 字")
         if not role or role == "admin" or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)):
             raise AccessError(422, "套餐对应角色无效（不能是管理员）")
+        self._assignable(role)
         if not isinstance(days, int) or not (1 <= days <= 3650):
             raise AccessError(422, "天数范围 1–3650")
         if not isinstance(price, int) or not (0 <= price <= 100_000_000):
@@ -719,6 +809,40 @@ class AccessService:
             raise AccessError(404, "套餐不存在")
         self.store.audit(actor, "plan_delete", str(plan_id))
 
+    def public_pricing(self) -> Dict[str, Any]:
+        """公开价格页（ZS-141，免登录）：已上架的正式套餐，加各等级按当前生效权限算出的权益。
+        只给展示用字段，不含 id、排序、上架和测试标记。"""
+        from ..indicator_catalog import PAGES
+        rows = self.store.q("SELECT name, role, duration_days, price_cents, note FROM plans "
+                            "WHERE listed=1 AND test_only=0 ORDER BY sort, id")
+        plans = [{"name": r["name"], "role": r["role"], "role_label": self.role_label(r["role"]),
+                  "duration_days": r["duration_days"], "price_cents": r["price_cents"], "note": r["note"] or ""}
+                 for r in rows]
+        # 折算：同等级有 30 天套餐时，按它算「相当于每月」和「比月卡省多少」；全部用整数分，四舍五入
+        month = {}
+        for p in plans:
+            if p["duration_days"] == 30:
+                month.setdefault(p["role"], p["price_cents"])
+        for p in plans:
+            base, days, price = month.get(p["role"]), p["duration_days"], p["price_cents"]
+            p["per_month_cents"] = p["save_cents"] = p["save_pct"] = None
+            if base and days != 30:
+                p["per_month_cents"] = (price * 60 + days) // (2 * days)
+                diff = base * days - price * 30                    # 单位：1/30 分
+                if diff > 0:
+                    p["save_cents"] = (diff * 2 + 30) // 60
+                    p["save_pct"] = (diff * 200 + base * days) // (2 * base * days)
+        tiers = []
+        for role in dict.fromkeys(["free", "vip", "svip", *(p["role"] for p in plans)]):
+            perms = self.role_permissions(role)
+            tiers.append({"role": role, "label": self.role_label(role),
+                          "pages": [title for key, title in PAGES.items() if perms.get(f"page.{key}")],
+                          "history_days": int(perms.get("data.history_days", 0)),
+                          "max_sessions": int(perms.get("max_sessions", 0)),
+                          "detail": bool(perms.get("data.detail")), "members": bool(perms.get("data.members")),
+                          "export": bool(perms.get("data.export")), "mcp": bool(perms.get("client.mcp"))})
+        return {"plans": plans, "tiers": tiers}
+
     def plan_contact_text(self) -> str:
         row = self.store.q1("SELECT value FROM meta WHERE key='plan_contact_text'")
         return row["value"] if row else ""
@@ -731,7 +855,7 @@ class AccessService:
 
     def perm_min_role(self) -> Dict[str, Optional[str]]:
         """各权限点的最低可开通等级 (不含管理员), 供前端锁定预告显示, 不涉及数据。"""
-        roles = [r["name"] for r in self.store.q("SELECT name FROM roles WHERE name NOT IN ('admin','free')")]
+        roles = [r["name"] for r in self.store.q("SELECT name FROM roles WHERE name NOT IN ('admin','free','public')")]
         roles.sort(key=self._rank)
         out: Dict[str, Optional[str]] = {}
         for perm in [p for p in ALL_PERMS if p.startswith("page.")] + ["data.detail", "data.members"]:
@@ -761,6 +885,7 @@ class AccessService:
         for role in (base_role, member_role):
             if role and not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)):
                 raise AccessError(422, f"角色不存在: {role}")
+            self._assignable(role)
         if user["base_role"] == "admin" and (base_role not in (None, "admin") or disabled):
             if self.store.q1("SELECT COUNT(*) c FROM users WHERE base_role='admin' AND disabled=0")["c"] <= 1:
                 raise AccessError(409, "不能移除或禁用最后一个管理员")

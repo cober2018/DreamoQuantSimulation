@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { api, logout, payOn, reloadMe, trialText, useSession } from '@/lib/auth'
 import { confirmDialog } from '@/lib/dialogs'
 import { cn } from '@/lib/utils'
-import { daysLeft, dateOf } from '@/lib/format'
+import { daysLeft, dateOf, yuan } from '@/lib/format'
 
 const STATUS: Record<string, string> = { active: '有效', revoked: '已吊销', expired: '已过期', invalidated: '改密后失效' }
 const selectCls = 'h-9 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
@@ -68,6 +68,45 @@ function RedeemPanel() {
         <Button type="submit" variant="outline" disabled={!code}>兑换</Button>
       </form>
       {res && <Notice tone={res.ok ? 'info' : 'error'} className="mt-3">{res.text}</Notice>}
+    </Panel>
+  )
+}
+
+// 我的代金券（ZS-143 二期）：列出券和状态；兑换码领券。付费开关关着时面板照常显示，但兑换框换成提示（ZS-149：开关关时不发券）
+const VSTATUS: Record<string, string> = { unused: '未使用', locked: '待支付订单占用', used: '已使用', expired: '已过期' }
+function VoucherPanel() {
+  const open = useSession((s) => !!s.user?.payment_enabled && !s.user?.payment_test)
+  const q = useQuery({ queryKey: ['my-vouchers'], queryFn: () => api('GET', '/api/v1/vouchers') })
+  const qc = useQueryClient()
+  const [code, setCode] = useState('')
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null)
+  const items: any[] = q.data?.ok ? q.data.data.items : []
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const r = await api('POST', '/api/v1/vouchers/redeem', { code })
+    setRes({ ok: r.ok, text: r.ok ? `领到：${r.data.name} ¥${yuan(r.data.face_cents)}` : r.data.detail || '兑换失败' })
+    if (r.ok) { setCode(''); await qc.invalidateQueries({ queryKey: ['my-vouchers'] }) }
+  }
+  return (
+    <Panel title="我的代金券">
+      {items.length ? (
+        <ul className="mb-3 grid gap-1.5 text-sm">
+          {items.map((v) => (
+            <li key={v.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-md border px-3 py-2">
+              <span>{v.name} <b className="tnum">¥{yuan(v.face_cents)}</b>{v.min_cents > 0 && <span className="ml-1 text-xs text-ink-3">满 ¥{yuan(v.min_cents)} 可用</span>}</span>
+              <span className="text-xs text-ink-3">{VSTATUS[v.status] || v.status}{v.expires_at && v.status === 'unused' && `，${dateOf(v.expires_at)} 前有效`}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mb-3 text-sm text-ink-3">还没有代金券。</p>}
+      {open ? (
+        <form onSubmit={submit} className="flex max-w-[420px] gap-2">
+          <Input value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="代金券兑换码" aria-label="代金券兑换码" />
+          <Button type="submit" variant="outline" disabled={!code}>领取</Button>
+        </form>
+      ) : <p className="text-sm text-ink-3">会员购买开放后才能兑换代金券。</p>}
+      {res && <Notice tone={res.ok ? 'info' : 'error'} className="mt-3">{res.text}</Notice>}
+      <p className="mt-2 text-xs text-ink-3">代金券不能买、不能转让、不能换现金；一单只能用一张，退款时不退券（付款后还没开通就全额退款的，券退回）。</p>
     </Panel>
   )
 }
@@ -237,6 +276,8 @@ export function Component() {
   const left = daysLeft(user.member_expires_at)
   const mcp = useQuery({ queryKey: ['mcp-tokens'], queryFn: () => api('GET', '/api/v1/account/mcp-tokens') })
   const mcpData = mcp.data?.ok ? mcp.data.data : null
+  // MCP 打开但当前等级没有权限（403）：提示需要 SVIP；总开关关着时接口 404，不提示
+  const mcpNeedsSvip = mcp.data?.status === 403
   async function out() { await logout(); nav('/login', { replace: true }) }
   const [outAllMsg, setOutAllMsg] = useState('')
   async function outAll() {
@@ -277,6 +318,7 @@ export function Component() {
           <BlurFade delay={0.06}><PasswordPanel /></BlurFade>
           <BlurFade delay={0.09}><EmailPanel /></BlurFade>
           <BlurFade delay={0.12}><RedeemPanel /></BlurFade>
+          <BlurFade delay={0.14}><VoucherPanel /></BlurFade>
           <BlurFade delay={0.18}>
             <Panel>
               <div className="flex flex-wrap gap-2">
@@ -287,6 +329,11 @@ export function Component() {
               {outAllMsg && <Notice tone="error" className="mt-3">{outAllMsg}</Notice>}
             </Panel>
           </BlurFade>
+          {mcpNeedsSvip && (
+            <p className="rounded-md border bg-card px-4 py-3 text-sm text-ink-2">
+              MCP 数据服务需要 SVIP。<Link to="/pricing" className="text-primary underline-offset-4 hover:underline">查看会员与价格</Link>
+            </p>
+          )}
           <BlurFade delay={0.2}><DeletePanel /></BlurFade>
         </div>
         {mcpData && <div className="xl:col-span-7"><BlurFade delay={0.1}><McpPanel data={mcpData} /></BlurFade></div>}

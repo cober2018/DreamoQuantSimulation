@@ -40,10 +40,15 @@ class Settings:
     wechat_appid: str = ""
     wechat_secret: str = ""
     mp_mock_login: bool = False
+    # 小程序微信登录总开关（ZS-145）：默认关闭，关闭时 /auth/wechat 和 /auth/wechat/bind 一律 503，不看 APPID
+    mp_login_enabled: bool = False
     # 过渡期旧 Key：只用于 review-*；未设置时 review-* 沿用 INSIGHT_UPSTREAM_API_KEY（切换前的兼容）
     legacy_api_key: str = ""
     # 等级账号名 → Key（D2）：insight-svip 用 INSIGHT_UPSTREAM_API_KEY，其余用 INSIGHT_UPSTREAM_API_KEY_<后缀>
     account_keys: tuple = ()
+    # 小程序公开接口单独的取数 Key（ZS-147，中台账号 miniprogram）。故意不用 INSIGHT_UPSTREAM_API_KEY_* 前缀：
+    # 那个前缀会变成可给等级路由的账号。没配置时公开接口一律 503，不回退到任何等级账号
+    mp_upstream_api_key: str = ""
     policy_require_second_approver: bool = False
     # 已切到 public-* 事实视图的页面 (D4)：overview,participation,industries,themes,history,calendar
     public_pages: frozenset = frozenset()
@@ -68,6 +73,10 @@ class Settings:
     service_wechat: str = ""
     # 上线门槛测试名单：名单里的账号在付费开关关闭时也能购买「测试套餐」；名单外行为不变。测试完必须清空并重启
     pay_test_users: frozenset = frozenset()
+    # 上游缓存的内存上限（ZS-144）：按估算的实际内存算，超过就淘汰最久没用的
+    cache_max_mb: int = 200
+    # 注册自动发券记下的邮箱摘要保留天数（ZS-143 二期审查 1），防止注销后用同一邮箱重复领
+    voucher_email_keep_days: int = 365
     # 在线支付（ZS-140 第二部分）。渠道参数只有名字进仓库，值和密钥文件由用户在服务器上填
     pay_channels: tuple = ()
     pay_public_base: str = ""
@@ -150,6 +159,7 @@ def load_settings() -> Settings:
         upstream_timeout=float(os.getenv("INSIGHT_UPSTREAM_TIMEOUT", "15")),
         access_token=os.getenv("INSIGHT_ACCESS_TOKEN", ""),
         cache_ttl=int(os.getenv("INSIGHT_CACHE_TTL", "60")),
+        cache_max_mb=int(os.getenv("INSIGHT_CACHE_MAX_MB", "200") or 200),
         fixture_dir=Path(os.getenv("INSIGHT_FIXTURE_DIR", str(FIXTURE_DIR))),
         auth_mode=os.getenv("INSIGHT_AUTH_MODE", "required").strip().lower(),
         jwt_secrets=tuple(x for x in (os.getenv("INSIGHT_JWT_SECRET", ""), os.getenv("INSIGHT_JWT_SECRET_PREVIOUS", "")) if x),
@@ -161,6 +171,8 @@ def load_settings() -> Settings:
         wechat_appid=os.getenv("INSIGHT_WECHAT_APPID", "").strip(),
         wechat_secret=os.getenv("INSIGHT_WECHAT_SECRET", "").strip(),
         mp_mock_login=os.getenv("INSIGHT_MP_MOCK_LOGIN", "") == "1",
+        mp_login_enabled=os.getenv("INSIGHT_MP_LOGIN_ENABLED", "") == "1",
+        mp_upstream_api_key=os.getenv("INSIGHT_MP_UPSTREAM_API_KEY", ""),
         legacy_api_key=os.getenv("INSIGHT_UPSTREAM_LEGACY_API_KEY", ""),
         account_keys=tuple(sorted(account_keys(os.getenv("INSIGHT_UPSTREAM_API_KEY", ""), dict(os.environ)).items())),
         policy_require_second_approver=os.getenv("INSIGHT_POLICY_REQUIRE_SECOND_APPROVER", "") == "1",
@@ -179,6 +191,7 @@ def load_settings() -> Settings:
         psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
         service_wechat=os.getenv("INSIGHT_SERVICE_WECHAT", "").strip(),
         pay_test_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_PAY_TEST_USERS", "").split(",") if x.strip()),
+        voucher_email_keep_days=int(os.getenv("INSIGHT_VOUCHER_EMAIL_KEEP_DAYS", "365") or 365),
         pay_channels=tuple(x.strip().lower() for x in os.getenv("INSIGHT_PAY_CHANNELS", "").split(",") if x.strip()),
         pay_public_base=os.getenv("INSIGHT_PAY_PUBLIC_BASE", "").strip().rstrip("/"),
         alipay_app_id=os.getenv("INSIGHT_ALIPAY_APP_ID", "").strip(),
@@ -197,6 +210,10 @@ def load_settings() -> Settings:
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise ConfigError("INSIGHT_EMAIL_VERIFY=1 时必须设置 INSIGHT_SMTP_HOST / USER / PASSWORD 和 INSIGHT_MAIL_FROM")
+    if not 1 <= settings.cache_max_mb <= 4096:
+        raise ConfigError("INSIGHT_CACHE_MAX_MB 须在 1 到 4096 之间")
+    if not 30 <= settings.voucher_email_keep_days <= 3650:
+        raise ConfigError("INSIGHT_VOUCHER_EMAIL_KEEP_DAYS 须在 30 到 3650 之间")
     if bool(settings.trial_role) != bool(settings.trial_until):
         raise ConfigError("INSIGHT_TRIAL_ROLE 与 INSIGHT_TRIAL_UNTIL 必须同时设置或同时不设")
     if settings.trial_role in {"admin", "free"}:

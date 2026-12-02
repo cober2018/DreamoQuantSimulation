@@ -30,7 +30,7 @@ export function InvitesTab() {
     <Panel title="邀请码">
       <form onSubmit={(e) => { e.preventDefault(); void create() }} className="mb-5 flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5"><Label htmlFor="iv-role">角色</Label>
-          <NativeSelect id="iv-role" value={inv.role} onChange={(e) => set({ role: e.target.value })}>{(roles.data?.items || []).filter((x) => x.name !== 'admin').map((r) => <option key={r.name} value={r.name}>{r.label}</option>)}</NativeSelect></div>
+          <NativeSelect id="iv-role" value={inv.role} onChange={(e) => set({ role: e.target.value })}>{(roles.data?.items || []).filter((x) => x.name !== 'admin' && x.name !== 'public').map((r) => <option key={r.name} value={r.name}>{r.label}</option>)}</NativeSelect></div>
         <div className="grid gap-1.5"><Label htmlFor="iv-days">有效天数</Label><Input id="iv-days" type="number" min={1} value={inv.duration_days} onChange={(e) => set({ duration_days: Number(e.target.value) })} className="w-24" /></div>
         <div className="grid gap-1.5"><Label htmlFor="iv-n">数量</Label><Input id="iv-n" type="number" min={1} max={200} value={inv.count} onChange={(e) => set({ count: Number(e.target.value) })} className="w-24" /></div>
         <div className="grid gap-1.5"><Label htmlFor="iv-u">每码可用次数</Label><Input id="iv-u" type="number" min={1} value={inv.max_uses} onChange={(e) => set({ max_uses: Number(e.target.value) })} className="w-28" /></div>

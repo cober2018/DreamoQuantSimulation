@@ -15,7 +15,7 @@ import { BreadthCard, type BreadthRow } from '@/components/charts/BreadthCard'
 import BorderBeam from '@/components/fx/border-beam'
 import { BlurFade } from '@/components/fx/blur-fade'
 import GlowHover from '@/components/fx/glow-hover'
-import { fmt } from '@/lib/api'
+import { fmt, exportQuery } from '@/lib/api'
 import { useCan, useSession } from '@/lib/auth'
 import { PAGES } from '@/lib/pageCatalog'
 import { useModule, useParticipationObservation, useSupplementQuery } from '@/lib/queries'
@@ -108,7 +108,7 @@ export function Component() {
   const more = PAGES.filter((p) => p.key !== 'overview')
 
   return (
-    <PageFrame title="市场总览" question="今天市场发生了什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
+    <PageFrame exportQuery={exportQuery('overview', { trade_date: tradeDate })} title="市场总览" question="今天市场发生了什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
       <GlowHover className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" maskSize={520} glowIntensity={0.08}
         items={hero.map((h, i) => ({ id: h.id, element: <div><BlurFade delay={i * 0.07} className="h-full">{h.el}</BlurFade></div>, overlayElement: <div className="rounded-lg border" /> }))} />

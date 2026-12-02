@@ -27,7 +27,7 @@ export function Component() {
               {items.map((o) => (
                 <TableRow key={o.order_no}>
                   <TableCell className="tnum text-xs">{o.order_no}</TableCell><TableCell>{o.plan_name}</TableCell>
-                  <TableCell className="tnum">¥{yuan(o.amount_cents)}{o.refunded_cents > 0 && <div className="text-xs text-ink-3">已退 ¥{yuan(o.refunded_cents)}</div>}</TableCell>
+                  <TableCell className="tnum">¥{yuan(o.amount_cents)}{(o.credit_cents > 0 || o.voucher_cents > 0) && <div className="text-xs text-ink-3">原价 ¥{yuan(o.list_cents)}{o.credit_cents > 0 && `，抵扣 ¥${yuan(o.credit_cents)}`}{o.voucher_cents > 0 && `，代金券 ¥${yuan(o.voucher_cents)}`}</div>}{o.refunded_cents > 0 && <div className="text-xs text-ink-3">已退 ¥{yuan(o.refunded_cents)}</div>}</TableCell>
                   <TableCell>{CHANNEL_LABEL[o.channel] || o.channel}</TableCell><TableCell>{statusText(o)}</TableCell>
                   <TableCell className="tnum text-xs">{dateTimeOf(o.created_at)}</TableCell>
                   <TableCell>{o.status === 'pending' && <div className="flex gap-1.5"><Button asChild size="xs" variant="outline"><Link to={`/pay/result?order=${o.order_no}`}>查看</Link></Button><Button size="xs" variant="outline" onClick={() => void cancel(o.order_no)}>取消</Button></div>}</TableCell>

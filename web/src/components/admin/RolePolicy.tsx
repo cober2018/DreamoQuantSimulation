@@ -21,7 +21,7 @@ const STATUS: Record<string, string> = { draft: '草稿', pending: '待审批', 
 const ROLE_ORDER = ['free', 'vip', 'svip', 'admin']
 const roleRank = (n: string) => (ROLE_ORDER.indexOf(n) + 1 || 99)
 
-interface RoleCfg { pages: Record<string, string[]>; history_days: number; max_sessions: number; entries: string[]; admin_console: boolean }
+interface RoleCfg { pages: Record<string, string[]>; history_days: number; max_sessions: number; entries: string[]; data_export?: boolean; admin_console: boolean }
 interface Policy { routes: Record<string, string>; roles: Record<string, RoleCfg> | null }
 const EMPTY: Policy = { routes: {}, roles: null }
 
@@ -59,7 +59,10 @@ export function RolePolicy() {
 
   const cfg = work.roles?.[sel] || null
   const accounts: Record<string, any> = cat?.accounts || {}
-  const selAccount = work.routes?.[sel] || Object.keys(accounts)[0]
+  // 等级可选的账号（不含只给 public 用的 miniprogram）；public 固定用 miniprogram（ZS-147）
+  const tierAccounts = Object.keys(accounts).filter((a) => !accounts[a]?.public_only)
+  const MP = Object.keys(accounts).find((a) => accounts[a]?.public_only) || 'miniprogram'
+  const selAccount = work.routes?.[sel] || (sel === 'public' ? MP : tierAccounts[0])
   const accountOk = (a: string) => !!accounts[a]?.available
   const blocked = (id: string): string => accounts[selAccount]?.blocked?.[id] || (accountOk(selAccount) ? '' : '上游上限暂不可查')
   const selectable = (p: any) => p.modules.flatMap((m: any) => m.indicators).filter((i: any) => !blocked(i.id))
@@ -72,7 +75,8 @@ export function RolePolicy() {
   }, [cat])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] })
-  function addRole() { upd((w) => { w.routes[sel] = Object.keys(accounts)[0]; w.roles![sel] = { pages: {}, history_days: 5, max_sessions: 1, entries: ['web'], admin_console: false } }) }
+  // public（小程序公开）：固定用小程序自己的账号，不需要入口；公开接口只给最新一天
+  function addRole() { upd((w) => { w.routes[sel] = sel === 'public' ? MP : tierAccounts[0]; w.roles![sel] = { pages: {}, history_days: sel === 'public' ? 1 : 5, max_sessions: 1, entries: sel === 'public' ? [] : ['web'], admin_console: false } }) }
   function removeRole() { upd((w) => { delete w.roles![sel]; delete w.routes[sel] }) }
   function toggleEntry(e: string, on: boolean) { upd((w) => { const c = w.roles![sel]; c.entries = on ? [...new Set([...c.entries, e])] : c.entries.filter((x) => x !== e) }) }
   function togglePage(p: any, on: boolean) { upd((w) => { const c = w.roles![sel]; if (on) c.pages[p.page] = selectable(p).map((i: any) => i.id); else delete c.pages[p.page] }) }
@@ -87,8 +91,8 @@ export function RolePolicy() {
 
   async function initRoutes() {
     setErr('')
-    const account = Object.keys(accounts)[0]
-    const routes = Object.fromEntries(cat.roles.filter((r: any) => r.builtin).map((r: any) => [r.name, account]))
+    const account = tierAccounts[0]
+    const routes = Object.fromEntries(cat.roles.filter((r: any) => r.builtin).map((r: any) => [r.name, r.name === 'public' ? MP : account]))
     const r = await api('POST', '/api/v1/admin/policy/drafts', { policy: { routes }, reason: legacyReason })
     if (!r.ok) { setErr(r.data.detail || '创建失败'); return }
     const why = legacyReason; setLegacyReason(''); await refresh()
@@ -158,7 +162,7 @@ export function RolePolicy() {
               {!accountOk(selAccount) && <Notice tone="warn">暂时无法查询账号 {selAccount} 的上游上限：配置页只读，不能提交。</Notice>}
               {!active && !pending.length && (
                 <Notice>
-                  尚无生效的路由规则：所有数据请求将按"没有生效规则"拒绝（切到事实视图的页面）。先创建版本 1：内置角色全部路由到 {Object.keys(accounts)[0]}。
+                  尚无生效的路由规则：所有数据请求将按"没有生效规则"拒绝（切到事实视图的页面）。先创建版本 1：内置角色全部路由到 {tierAccounts[0]}（小程序公开 public 用 {MP}）。
                   <div className="mt-2 flex gap-2"><Input value={legacyReason} onChange={(e) => setLegacyReason(e.target.value)} placeholder="原因（必填）" aria-label="原因" className="flex-1 bg-background" /><Button disabled={!legacyReason.trim()} onClick={initRoutes}>创建路由规则版本 1</Button></div>
                 </Notice>
               )}
@@ -180,7 +184,7 @@ export function RolePolicy() {
                     className={cn('relative block w-full cursor-pointer rounded-md px-3 py-2.5 text-left', sel === r.name ? 'bg-accent' : 'hover:bg-surface-hover')}>
                     {sel === r.name && <span className="absolute inset-y-2.5 left-0 w-0.5 rounded bg-primary" />}
                     <div className="text-sm"><strong className="font-medium">{r.label}</strong> <small className="text-ink-3">{r.name}</small></div>
-                    <div className="mt-0.5 text-xs text-ink-3">{work.roles![r.name] ? `${work.routes[r.name]} · ${Object.keys(work.roles![r.name].pages).length} 个看板 · ${countSel(r.name)} 项指标` : '未加入策略（该角色的请求会被拒绝）'}</div>
+                    <div className="mt-0.5 text-xs text-ink-3">{work.roles![r.name] ? `${work.routes[r.name]} · ${Object.keys(work.roles![r.name].pages).length} 个看板 · ${countSel(r.name)} 项指标` : r.name === 'public' ? '未加入策略：小程序公开接口照免费档' : '未加入策略（该角色的请求会被拒绝）'}</div>
                   </button>
                 ))}
               </aside>
@@ -194,10 +198,11 @@ export function RolePolicy() {
                       {sel !== 'admin' && !builtin(sel) && <Button size="xs" variant="outline" onClick={removeRole}>移出策略</Button>}</div>
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
                       <label className="flex items-center gap-2">路由账号
-                        <NativeSelect value={work.routes[sel]} onChange={(e) => upd((w) => { w.routes[sel] = e.target.value })}>{Object.keys(accounts).map((a) => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
+                        <NativeSelect value={work.routes[sel]} disabled={sel === 'public'} onChange={(e) => upd((w) => { w.routes[sel] = e.target.value })}>{(sel === 'public' ? [MP] : tierAccounts).map((a) => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
                       <label className="flex items-center gap-2">可查历史（交易日）<Input type="number" min={1} max={250} value={cfg.history_days} onChange={(e) => upd((w) => { w.roles![sel].history_days = Number(e.target.value) })} className="h-9 w-20" /></label>
                       <label className="flex items-center gap-2">同时在线会话数<Input type="number" min={1} max={20} value={cfg.max_sessions} onChange={(e) => upd((w) => { w.roles![sel].max_sessions = Number(e.target.value) })} className="h-9 w-20" /></label>
-                      {(['web', 'mp'] as const).map((e) => <label key={e} className="flex cursor-pointer items-center gap-2"><Checkbox checked={cfg.entries.includes(e)} onCheckedChange={(c) => toggleEntry(e, !!c)} />{e === 'web' ? '网页' : '小程序'}可登录</label>)}
+                      {(['web', 'mp', 'mcp'] as const).map((e) => <label key={e} className="flex cursor-pointer items-center gap-2"><Checkbox checked={cfg.entries.includes(e)} onCheckedChange={(c) => toggleEntry(e, !!c)} />{e === 'web' ? '网页可登录' : e === 'mp' ? '小程序可登录' : 'MCP 数据服务'}</label>)}
+                      <label className="flex cursor-pointer items-center gap-2"><Checkbox checked={!!cfg.data_export} onCheckedChange={(c) => upd((w) => { w.roles![sel].data_export = !!c })} />数据导出</label>
                       <label className={cn('flex items-center gap-2', sel === 'admin' ? 'cursor-pointer' : 'opacity-60')}><Checkbox checked={cfg.admin_console} disabled={sel !== 'admin'} onCheckedChange={(c) => upd((w) => { w.roles![sel].admin_console = !!c })} />管理后台{sel !== 'admin' && '（仅 admin）'}</label>
                     </div>
 

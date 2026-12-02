@@ -30,7 +30,7 @@
 | 数据 | `/var/lib/dk-insight/insight.sqlite3`（账号、角色、会员、审计） |
 | 备份 | `/var/lib/dk-insight/backups/`，每日 03:30，保留 14 份（0640，组只读）；异地：新服务器 personsever 每日 04:30 拉取到 `/var/lib/dk-backup/incoming/`，保留最新 14 份，并整份装进那里 PostgreSQL 的库 `dreamo_user_backup` 的 schema `dk_insight`（查看用副本，只有最新一天）。Mac mini 那套已退役（ZS-139） |
 | 配置 | `/etc/dk-insight/insight.env`（root:dk-insight 0640），变量见 `insight.env.example` |
-| 日志 | nginx：`/var/log/nginx/dk-insight/`，保留 30 天；网关：`journalctl -u dk-insight-api` |
+| 日志 | nginx：`/var/log/nginx/dk-insight/`，保留 30 天（唯一的访问日志）；网关：`journalctl -u dk-insight-api`，只有应用自己的 warning、error，uvicorn 加了 `--no-access-log` 不记每个请求（ZS-145，用户 12-02 同意；改单元文件后要 `systemctl daemon-reload` 再重启） |
 | 证书 | **单独签** `live/dk.dreamotech.cn`，和现有证书一样用 certbot nginx 插件。不碰 `live/dreamotech.cn`（derper 依赖） |
 
 **为什么选 systemd 而不是 docker**：网关只是一个 Python 进程加一个 SQLite 文件；这台边缘机上已经跑着 frps、derper、nginx 和旅游后端，docker 是否安装没有核实。systemd 不增加新组件，崩溃自动重启（launch-checklist #25），`ProtectSystem=strict` 只放行数据目录。如果 S0 发现机器上已经统一用 docker，再改成容器，配置项不变。
@@ -107,6 +107,7 @@ sudo /opt/dk-insight/venv/bin/pip install -r /opt/dk-insight/app/current/backend
 | `INSIGHT_UPSTREAM_BASE_URL` | `http://127.0.0.1:18000`（S0-b 通过后） |
 | `INSIGHT_UPSTREAM_API_KEY` | §3 签发的 `insight-svip-prod` |
 | `INSIGHT_PUBLIC_PAGES` | 6 个页面全部走 public-*，因此不需要 `INSIGHT_UPSTREAM_LEGACY_API_KEY` |
+| `INSIGHT_MP_UPSTREAM_API_KEY` | 小程序公开接口单独的取数 Key：中台账号 `miniprogram` 的 `miniprogram-prod`，用户在「数据服务管理」页创建后自己填（ZS-147）。不填时小程序公开接口返回 503，不回退到等级账号 |
 | `INSIGHT_JWT_SECRET` | 服务器上 `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` 生成 |
 | `INSIGHT_ALLOWED_ORIGINS` | `https://dk.dreamotech.cn` |
 | `INSIGHT_REGISTRATION` | `open` 或 `invite_only`（用户拍板，§11） |
@@ -223,5 +224,8 @@ sudo certbot renew --dry-run
 ## 13. 试用期运营
 
 - 延长试用：改 `INSIGHT_TRIAL_UNTIL`，`systemctl restart dk-insight-api`。不写库，所有用户同时生效。
-- 结束试用：删除 `INSIGHT_TRIAL_ROLE/UNTIL` 两行并重启，用户回到真实等级（默认 free）；或者等截止日自然结束。
+- 结束试用：后台「代金券与试用」→「结束全员试用」（输入「结束试用」确认），立即生效、不改配置、不重启，后台不能恢复；
+  误点时用服务器上的 `deploy/dk/scripts/trial_reopen.py --yes` 删掉标记后重启。也可以删除 `INSIGHT_TRIAL_ROLE/UNTIL` 两行并重启，或等截止日自然结束。
+  前提：「试用已结束」的标记在进程启动时读入内存，只在当前这种单个 uvicorn 进程的部署下立即对所有请求生效；
+  以后如果起多个进程，点完按钮要重启服务，其他进程才会结束试用。
 - 打开付费：资质与支付打通后设置 `INSIGHT_PAYMENT_ENABLED=1` 并重启；套餐页、开通入口、兑换入口随之出现，代码无需改动。

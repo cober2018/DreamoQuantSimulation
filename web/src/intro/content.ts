@@ -57,13 +57,17 @@ export const FOLLOW = {
 
 // 占位页：地址 → 标题和说明（文字照旧）
 export const STUBS: Record<string, { title: string; desc: string }> = {
-  '/pricing': { title: '价格与权益', desc: '价格待公布。免费试用期内所有内容开放，正式档位和价格将另行公布。' },
   '/mp': { title: '小程序', desc: '小程序版本单独排期，暂未开放。' },
   '/docs': { title: '文档', desc: '文档即将推出。开始使用和 MCP 说明会陆续发布。' },
   '/blog': { title: '博客', desc: '博客即将推出。首批文章会围绕指标口径和统计方法。' },
 }
 // box 是框内标题，和页面大标题错开，不重复「没有这个页面」
 export const NOT_FOUND = { title: '没有这个页面', box: '地址可能输错了', desc: '或者页面已经移走。' }
+
+// 公开价格页（ZS-141）。按钮文案待用户定
+export const PRICING_BUTTONS = { login: '登录 / 注册', soon: '即将开放', buy: '去购买' }
+// 权益表里权限推不出来的服务项，按等级写一句（只列上线时已经能提供的）。响应时间待用户定，定之前不写数字
+export const PRICING_EXTRAS: Record<string, string> = { svip: '优先答复（工作日 9:00–24:00）' }
 
 export const FOOTER_DISCLAIMER = '本平台提供市场数据与历史统计，仅供研究和学习参考，不构成任何投资建议、证券推荐或交易指令。数据可能存在延迟、缺失或误差，请以交易所及上市公司的官方披露为准。'
 // ICP 主体备案号，公开页与数据页的页脚同用；管局若要求带网站序号（-2），只改这里

@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, redirect, useLocation, useMatche
 import { can, restore, useSession } from '@/lib/auth'
 import { PAGES, type PageDef } from '@/lib/pageCatalog'
 import { AppShell } from '@/components/shell/AppShell'
+import { TermsGate } from '@/components/shell/TermsGate'
 
 // 路由元信息：对应旧版 main.js 里的 meta
 interface Handle { title?: string; public?: boolean; bare?: boolean; perm?: string; page?: PageDef }
@@ -38,6 +39,7 @@ function Root() {
   if (!ready) return null
   const to = guard(pathname, search, h)
   if (to) return <Navigate to={to} replace />
+  if (user && user.terms_ok === false && !h.public) return <TermsGate />
   void user // 会话变化（登录、退出）时重新跑守卫
   return h.bare ? <Outlet /> : <AppShell />
 }
@@ -47,7 +49,8 @@ export const router = createBrowserRouter([{
   children: [
     { path: '/', ...lazyPage(() => import('./pages/Landing')), handle: { title: '知数星耀', public: true, bare: true } satisfies Handle },
     { path: '/follow', ...lazyPage(() => import('./pages/Follow')), handle: { title: '关注知数Talk 主理人', public: true, bare: true } satisfies Handle },
-    stub('/pricing', '价格与权益'), stub('/mp', '小程序'), stub('/docs', '文档'), stub('/blog', '博客'),
+    { path: '/pricing', ...lazyPage(() => import('./pages/Pricing')), handle: { title: '会员与价格', public: true, bare: true } satisfies Handle },
+    stub('/mp', '小程序'), stub('/docs', '文档'), stub('/blog', '博客'),
     { path: '/app', loader: () => redirect('/overview') },
     { path: '/app/states', loader: () => redirect('/overview') },
     { ...dataPage('/overview'), ...lazyPage(() => import('./pages/Overview')) },

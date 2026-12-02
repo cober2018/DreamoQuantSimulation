@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
 
-const SETTING_LABEL: Record<string, string> = { history_days: '可查历史（交易日）', max_sessions: '同时在线会话数', entries: '可登录入口', admin_console: '管理后台' }
+const SETTING_LABEL: Record<string, string> = { history_days: '可查历史（交易日）', max_sessions: '同时在线会话数', entries: '可登录入口', data_export: '数据导出', admin_console: '管理后台' }
 
 // 一条变化：新增用「＋」（--c-up），移除用「－」（--c-down），其余用「·」
 function Line({ sign, children }: { sign?: '+' | '-'; children: React.ReactNode }) {

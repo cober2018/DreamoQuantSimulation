@@ -18,6 +18,12 @@ export interface Envelope {
   [k: string]: any
 }
 
+/** 导出地址（ZS-141）：和 getModule 同样拼参数，交给 ExportButton 请求 /api/v1/export/<path> */
+export function exportQuery(path: string, params: Record<string, string | undefined | null> = {}): string {
+  const qs = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== null && e[1] !== ''))
+  return `${path}${qs.toString() ? `?${qs}` : ''}`
+}
+
 export async function getModule(path: string, params: Record<string, string | undefined | null> = {}): Promise<Envelope> {
   const qs = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== null && e[1] !== ''))
   const url = `/api/v1/${path}${qs.toString() ? `?${qs}` : ''}`

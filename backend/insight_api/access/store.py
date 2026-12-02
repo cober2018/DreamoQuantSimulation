@@ -19,22 +19,28 @@ BUILTIN_ROLES = {
     "vip": "VIP",
     "svip": "SVIP",
     "admin": "管理员",
+    # ZS-145：小程序免登录公开接口用的等级。不能分配给任何账号；没单独配置时权限照免费档
+    "public": "小程序公开（不分配给账号）",
 }
+# 不能分配给账号的等级（改账号、邀请码、后台开通、套餐、代金券、试用都拒绝）
+UNASSIGNABLE_ROLES = frozenset({"public"})
 
 PAGE_PERMS = ["page.overview", "page.participation", "page.industries", "page.themes", "page.history", "page.calendar"]
 # 数值型权限点: 值是数字; 其余为布尔 (存在即授予)
 NUMERIC_PERMS = {"data.history_days": (1, 250), "max_sessions": (1, 20)}
-ALL_PERMS = PAGE_PERMS + ["data.detail", "data.members", "client.web", "client.mp", "admin.console"] + list(NUMERIC_PERMS)
+# client.mcp：个人 MCP 令牌（ZS-141）；data.export：看板数据导出 CSV（ZS-141）
+ALL_PERMS = PAGE_PERMS + ["data.detail", "data.members", "data.export", "client.web", "client.mp", "client.mcp",
+                          "admin.console"] + list(NUMERIC_PERMS)
 
 DEFAULT_ROLE_PERMS: Dict[str, Dict[str, int]] = {
     "free": {"page.overview": 1, "page.calendar": 1, "client.web": 1, "client.mp": 1,
              "data.history_days": 5, "max_sessions": 2},
     "vip": {"page.overview": 1, "page.calendar": 1, "page.participation": 1, "page.industries": 1,
             "page.themes": 1, "client.web": 1, "client.mp": 1, "data.history_days": 30, "max_sessions": 2},
-    "svip": {**{p: 1 for p in PAGE_PERMS}, "data.detail": 1, "data.members": 1, "client.web": 1, "client.mp": 1,
-             "data.history_days": 250, "max_sessions": 3},
-    "admin": {**{p: 1 for p in PAGE_PERMS}, "data.detail": 1, "data.members": 1, "client.web": 1, "client.mp": 1,
-              "admin.console": 1, "data.history_days": 250, "max_sessions": 5},
+    "svip": {**{p: 1 for p in PAGE_PERMS}, "data.detail": 1, "data.members": 1, "data.export": 1, "client.web": 1,
+             "client.mp": 1, "client.mcp": 1, "data.history_days": 250, "max_sessions": 3},
+    "admin": {**{p: 1 for p in PAGE_PERMS}, "data.detail": 1, "data.members": 1, "data.export": 1, "client.web": 1,
+              "client.mp": 1, "client.mcp": 1, "admin.console": 1, "data.history_days": 250, "max_sessions": 5},
 }
 
 SCHEMA = """
@@ -124,6 +130,9 @@ class Store:
             pcols = [r["name"] for r in self._conn.execute("PRAGMA table_info(plans)")]
             if "test_only" not in pcols:  # ZS-140：上线门槛测试专用套餐（只对 INSIGHT_PAY_TEST_USERS 名单可见，永不上架）
                 self._conn.execute("ALTER TABLE plans ADD COLUMN test_only INTEGER NOT NULL DEFAULT 0")
+            if "terms_version" not in cols:  # ZS-143：同意的协议版本。老账号按线上现行版本记，之后改版本时会被请求重新确认
+                self._conn.execute("ALTER TABLE users ADD COLUMN terms_version TEXT")
+                self._conn.execute("UPDATE users SET terms_version='2026-12-01' WHERE terms_accepted_at IS NOT NULL")
             if "deleted_at" not in cols:  # ZS-140：注销后账号行保留为「墓碑」，用于记账关联
                 self._conn.execute("ALTER TABLE users ADD COLUMN deleted_at REAL")
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(email) WHERE email IS NOT NULL")
@@ -162,7 +171,8 @@ class Store:
         with self.tx() as c:
             for role, label in BUILTIN_ROLES.items():
                 c.execute("INSERT OR IGNORE INTO roles(name,label,builtin) VALUES(?,?,1)", (role, label))
-                if c.execute("SELECT COUNT(*) FROM role_permissions WHERE role=?", (role,)).fetchone()[0] == 0:
+                if role in DEFAULT_ROLE_PERMS and \
+                        c.execute("SELECT COUNT(*) FROM role_permissions WHERE role=?", (role,)).fetchone()[0] == 0:
                     for perm, val in DEFAULT_ROLE_PERMS[role].items():
                         c.execute("INSERT INTO role_permissions(role,perm,value) VALUES(?,?,?)", (role, perm, val))
             c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('role_version','1')")
@@ -172,6 +182,14 @@ class Store:
                 c.execute("INSERT OR IGNORE INTO role_permissions(role,perm,value) "
                           "SELECT role,'data.members',1 FROM role_permissions WHERE perm='data.detail'")
                 c.execute("INSERT INTO meta(key,value) VALUES('perm_seed_data_members','1')")
+                c.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='role_version'")
+            # 一次性迁移（ZS-141）：新增 client.mcp、data.export，已有库里只给内置的 svip、admin 补上；
+            # 只做一次，之后管理员在后台的增减不会被改回去
+            if not c.execute("SELECT 1 FROM meta WHERE key='perm_seed_mcp_export'").fetchone():
+                for role in ("svip", "admin"):
+                    for perm in ("client.mcp", "data.export"):
+                        c.execute("INSERT OR IGNORE INTO role_permissions(role,perm,value) VALUES(?,?,1)", (role, perm))
+                c.execute("INSERT INTO meta(key,value) VALUES('perm_seed_mcp_export','1')")
                 c.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='role_version'")
 
     # ---- 权限版本 (角色/权限变更即递增, 缓存据此失效) ----

@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import security
+from . import service as access_service
 from .gate import Gate, client_ip
 from .service import AccessError, AccessService
 from ..tier_routing import PolicyError
@@ -74,6 +75,10 @@ class AdminDeleteIn(BaseModel):
 
 class RedeemIn(BaseModel):
     code: str
+
+
+class AcceptTermsIn(BaseModel):
+    version: str
 
 
 class RefreshIn(BaseModel):
@@ -256,6 +261,14 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         p = gate.principal(request, require_signature=False)
         return access.me_payload(p) if access else {"role": "dev"}
 
+    @r.post("/auth/accept-terms")
+    def accept_terms(body: AcceptTermsIn, request: Request):
+        p = gate.principal(request, require_signature=True)
+        try:
+            return access.accept_terms(p.user_id, body.version, client_ip(request))
+        except AccessError as e:
+            raise _err(e)
+
     @r.post("/auth/change-password")
     def change_password(body: ChangePasswordIn, request: Request, response: Response):
         header = request.headers.get("authorization", "")
@@ -356,8 +369,13 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
             return f"mock-{code[5:]}", True
         raise HTTPException(503, "微信登录尚未开通")
 
+    def mp_login_on():
+        if not settings.mp_login_enabled:
+            raise HTTPException(503, "微信登录尚未开通")
+
     @r.post("/auth/wechat")
     async def wechat_login(body: WechatIn, request: Request):
+        mp_login_on()
         ip = client_ip(request)
         openid, mock = await wechat_openid(body.code)
         user = access.store.q1("SELECT * FROM users WHERE wechat_openid=?", (openid,))
@@ -366,9 +384,10 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
                 raise HTTPException(422, "请先阅读并同意用户协议与隐私政策")
             uname = "wx_" + hashlib.sha256(openid.encode()).hexdigest()[:12]
             uid = access.store.x(
-                "INSERT INTO users(username,password_hash,base_role,terms_accepted_at,wechat_openid,created_at)"
-                " VALUES(?,?,?,?,?,?)",
-                (uname, security.hash_password(security.opaque_token()), "free", time.time(), openid, time.time()))
+                "INSERT INTO users(username,password_hash,base_role,terms_accepted_at,wechat_openid,created_at,terms_version)"
+                " VALUES(?,?,?,?,?,?,?)",
+                (uname, security.hash_password(security.opaque_token()), "free", time.time(), openid, time.time(),
+                 access_service.TERMS_VERSION))
             user = access.store.q1("SELECT * FROM users WHERE id=?", (uid,))
             access.store.audit(uname, "wechat_register", ip=ip)
         if user["disabled"]:
@@ -382,6 +401,7 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
 
     @r.post("/auth/wechat/bind")
     def wechat_bind(body: WechatBindIn, request: Request):
+        mp_login_on()
         p = gate.principal(request, require_signature=True)
         if p.client != "mp":
             raise HTTPException(403, "仅小程序会话可绑定")
@@ -625,14 +645,19 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         """配置页数据：看板 → 模块 → 指标；每个账号的上游上限与不可选指标（置灰原因）；当前生效策略与角色列表。"""
         admin(request)
         from ..indicator_catalog import INDICATORS, catalog_payload
+        from ..mp_pages import MP_UPSTREAM
+        from ..tier_routing import MP_ACCOUNT
         accounts = {}
-        for account in policies.router.known_accounts:
+        # miniprogram 排最后、只给 public 用（ZS-147）；它的不可选指标按小程序实际要的字段算
+        for account in [*policies.router.known_accounts, MP_ACCOUNT]:
             sc = scope(account) if scope else None
+            ups = {i.id: (MP_UPSTREAM.get(i.id, i.upstream) if account == MP_ACCOUNT else i.upstream) for i in INDICATORS.values()}
             accounts[account] = {
                 "available": sc is not None,
+                "public_only": account == MP_ACCOUNT,
                 "blocked": None if sc is None else {
-                    i.id: f"{account} 未授权 {'/'.join(next(u for u in i.upstream if u not in sc))}"
-                    for i in INDICATORS.values() if any(u not in sc for u in i.upstream)},
+                    i: f"{account} 未授权 {'/'.join(next(u for u in us if u not in sc))}"
+                    for i, us in ups.items() if any(u not in sc for u in us)},
             }
         act = policies.active()
         return {"pages": catalog_payload(), "accounts": accounts,

@@ -7,9 +7,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import json
+import sys
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -22,6 +25,10 @@ from .tier_routing import RouteRejected, TierRouter, RouteLog, audit_headers, cu
 PAGE_LIMIT = 500
 MAX_PAGES = 10
 HISTORICAL_TTL = 24 * 3600
+# ZS-144 缓存防护：内存上限（按估算的实际占用，超过淘汰最久没用的）、定期清过期、空结果短缓存、_resolved 条数上限
+EMPTY_TTL = 120          # 某天确实为空的结果缓存 2 分钟（最新日不超过 INSIGHT_CACHE_TTL）
+PURGE_EVERY = 60         # 每隔多少秒顺带清一次过期条目
+RESOLVED_MAX = 20000
 
 # ZS-135：上海时间 21:30 前不对外显示当天数据（全站只在这里定义这个时刻；网页从 /api/v1/meta/visible-date 读取）。
 # 规则是一个日期上限：21:30 前为昨天，21:30 起为今天（按日历日）。每个上游视图取「不晚于上限、自己最近一个有数据的日子」，
@@ -54,6 +61,26 @@ def _row_day(row: Any) -> str:
     if not isinstance(row, dict):
         return ""
     return str(row.get("trade_date") or row.get("date") or "")[:10]
+
+
+def cache_size(res: "FetchResult") -> int:
+    """估算一条缓存结果占的内存（字节）：容器和值逐个算，行里重复的列名只算一次。
+    按夹具用 tracemalloc 对比，估算比实际高 0–12%。"""
+    keys: set = set()
+
+    def deep(o: Any) -> int:
+        n = sys.getsizeof(o)
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k not in keys:
+                    keys.add(k)
+                    n += sys.getsizeof(k)
+                n += deep(v)
+        elif isinstance(o, (list, tuple)):
+            for v in o:
+                n += deep(v)
+        return n
+    return deep(res.rows) + deep(res.meta) + deep(res.issues) + 200
 
 
 class UpstreamError(RuntimeError):
@@ -183,10 +210,17 @@ class Upstream:
                  clock=None):
         self.data_mode = settings.data_mode
         self.clock = clock or (lambda: datetime.now(timezone.utc))
-        self._resolved: Dict[str, tuple[float, str]] = {}  # 上限日无数据时回落到的日子，短缓存，避免每次先空查一次
+        # 上限日无数据时回落到的日子，短缓存，避免每次先空查一次。值：(记下的时刻, 日子)；最多 RESOLVED_MAX 条
+        self._resolved: "OrderedDict[str, tuple[float, str]]" = OrderedDict()
         self._source = FixtureSource(settings) if settings.data_mode == "fixture" else HttpSource(settings)
         self._ttl = settings.cache_ttl
-        self._cache: Dict[str, tuple[float, FetchResult]] = {}
+        # 键 → (到期时刻, 估算字节数, 结果)；按最近使用排序，总字节数不超过 _cache_max_bytes
+        self._cache: "OrderedDict[str, tuple[float, int, FetchResult]]" = OrderedDict()
+        self._cache_bytes = 0
+        self._cache_max_bytes = settings.cache_max_mb * 1024 * 1024
+        self._inflight: Dict[str, "asyncio.Future[FetchResult]"] = {}   # 正在向上游取的键：同时没命中的请求等同一次结果
+        self._now = time.monotonic
+        self._last_purge = 0.0
         self._router = router
         self._route_log = route_log or RouteLog(None)
 
@@ -202,10 +236,16 @@ class Upstream:
         service_key: str,
         params: Optional[Dict[str, str]] = None,
         max_rows: Optional[int] = None,
+        *,
+        visible_cap: bool = True,
     ) -> FetchResult:
         """按 21:30 上限取数：不带日期、或日期晚于上限时取上限；跟随最新日时，上限日没有数据就往前找该视图最近有数据的日子。
         带 from/to、start_date/end_date 的区间请求不改参数，只去掉晚于上限的行。"""
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+        if not visible_cap:
+            # 小程序二期的境外、商品、宏观数据（ZS-146）：21:30 规则只管 A 股，这里取上游最新、不套用可见日上限。
+            # 只由 mp_datasets 表里没标 A 股的数据集调用，不对应任何路由参数
+            return await self._fetch(service_key, params, max_rows)
         cap = self.date_cap()
         day = params.get("trade_date")
         if day is None and any(k in params for k in _RANGE_KEYS):
@@ -215,7 +255,7 @@ class Upstream:
             day = cap if day in (None, "latest") or day > cap else day
             memo_key = f"{service_key}|{max_rows}|{json.dumps({**params, 'trade_date': day}, sort_keys=True)}"
             memo = self._resolved.get(memo_key)
-            if fallback and memo and time.monotonic() - memo[0] < self._ttl:
+            if fallback and memo and self._now() - memo[0] < self._ttl:
                 day = memo[1]
             res = await self._fetch(service_key, {**params, "trade_date": day}, max_rows)
             if fallback and not _has_data(res):
@@ -240,16 +280,43 @@ class Upstream:
                 latest = await self._fetch(service_key, probe, max_rows)
                 got = str(latest.meta.get("trade_date") or _row_day(first_row(latest.rows)))[:10]
                 if _has_data(latest) and got and got < day:
-                    self._resolved[memo_key] = (time.monotonic(), got)
+                    self._remember(memo_key, got)
                     return latest
                 day = (date.fromisoformat(day[:10]) - timedelta(days=1)).isoformat()
             else:
                 day = (date.fromisoformat(day[:10]) - timedelta(days=1)).isoformat()
             res = await self._fetch(service_key, {**params, "trade_date": day}, max_rows)
             if _has_data(res):
-                self._resolved[memo_key] = (time.monotonic(), day)
+                self._remember(memo_key, day)
                 return res
         return res
+
+    def _remember(self, memo_key: str, day: str) -> None:
+        self._resolved[memo_key] = (self._now(), day)
+        self._resolved.move_to_end(memo_key)
+        while len(self._resolved) > RESOLVED_MAX:
+            self._resolved.popitem(last=False)
+
+    def _purge(self) -> None:
+        """清掉过期的缓存条目和 _resolved 记录（不等同一个键再被请求）。"""
+        now = self._now()
+        self._last_purge = now
+        for k in [k for k, e in self._cache.items() if e[0] <= now]:
+            self._cache_bytes -= self._cache.pop(k)[1]
+        for k in [k for k, e in self._resolved.items() if now - e[0] >= self._ttl]:
+            del self._resolved[k]
+
+    def _store(self, cache_key: str, result: FetchResult, ttl: float) -> None:
+        size = cache_size(result)
+        if size > self._cache_max_bytes:
+            return                       # 单条就超过上限：不缓存
+        old = self._cache.pop(cache_key, None)
+        if old:
+            self._cache_bytes -= old[1]
+        self._cache[cache_key] = (self._now() + ttl, size, result)
+        self._cache_bytes += size
+        while self._cache_bytes > self._cache_max_bytes:      # 淘汰最久没用的
+            self._cache_bytes -= self._cache.popitem(last=False)[1][1]
 
     async def _fetch(self, service_key: str, params: Dict[str, str], max_rows: Optional[int]) -> FetchResult:
         ctx = current_context()
@@ -262,13 +329,38 @@ class Upstream:
             raise
         # 缓存键含账号名：不同等级账号可读字段不同，不能共用缓存 (D2)
         cache_key = f"{account}|{service_key}|{max_rows}|{json.dumps(params, sort_keys=True)}"
-        ttl = self._ttl_for(params)
+        now = self._now()
+        if now - self._last_purge >= PURGE_EVERY:
+            self._purge()
         hit = self._cache.get(cache_key)
-        if hit and time.monotonic() - hit[0] < ttl:
+        if hit and now < hit[0]:
+            self._cache.move_to_end(cache_key)
             self._route_log.write(ctx, service_key, view, account, rule_version, True,
-                                  "ok" if hit[1].rows else "empty", None, 0)
-            return hit[1]
+                                  "ok" if hit[2].rows else "empty", None, 0)
+            return hit[2]
+        # 同一个键同时没命中：只向上游取一次，其余的等这一次的结果；失败时一起收到同样的错误（不重试）。
+        # 取数放在独立的任务里，发起它的请求被取消（用户关页面）也不影响其他等待的请求
+        task = self._inflight.get(cache_key)
+        joined = task is not None
+        if task is None:
+            task = asyncio.ensure_future(self._load(service_key, params, max_rows, ctx, view, key, account,
+                                                    rule_version, cache_key))
+            self._inflight[cache_key] = task
 
+            def done(t, k=cache_key):
+                if self._inflight.get(k) is t:
+                    del self._inflight[k]
+                if not t.cancelled():
+                    t.exception()            # 已取出：没有人等时也不报「异常未处理」
+            task.add_done_callback(done)
+        result = await asyncio.shield(task)
+        if joined:
+            self._route_log.write(ctx, service_key, view, account, rule_version, True,
+                                  "ok" if result.rows else "empty", None, 0)
+        return result
+
+    async def _load(self, service_key: str, params: Dict[str, str], max_rows: Optional[int], ctx, view, key: str,
+                    account: str, rule_version, cache_key: str) -> FetchResult:
         headers = {"X-API-Key": key, **audit_headers(ctx, rule_version)}
         limit = min(max_rows or PAGE_LIMIT, PAGE_LIMIT)
         rows: List[Dict[str, Any]] = []
@@ -295,8 +387,9 @@ class Upstream:
                               int((time.monotonic() - started) * 1000))
 
         result = FetchResult(rows=[_scrub(r) for r in rows], issues=issues, meta=_scrub(meta))
-        if rows:  # 空结果不缓存: 当日数据可能稍后就绪
-            self._cache[cache_key] = (time.monotonic(), result)
+        ttl = self._ttl_for(params)
+        # 空结果也缓存，但只缓存一小会儿（当日数据可能稍后就绪），最新日不超过它本来的缓存时间
+        self._store(cache_key, result, ttl if rows else min(EMPTY_TTL, ttl))
         return result
 
     def _ttl_for(self, params: Dict[str, str]) -> float:

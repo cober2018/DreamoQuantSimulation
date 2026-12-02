@@ -17,6 +17,8 @@ export interface SessionUser {
   email?: string | null
   email_bound?: boolean
   mail_available?: boolean
+  terms_ok?: boolean
+  terms_version?: string
   [k: string]: unknown
 }
 
