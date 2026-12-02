@@ -46,6 +46,9 @@ class Settings:
     legacy_api_key: str = ""
     # 等级账号名 → Key（D2）：insight-svip 用 INSIGHT_UPSTREAM_API_KEY，其余用 INSIGHT_UPSTREAM_API_KEY_<后缀>
     account_keys: tuple = ()
+    # 小程序公开接口单独的取数 Key（ZS-147，中台账号 miniprogram）。故意不用 INSIGHT_UPSTREAM_API_KEY_* 前缀：
+    # 那个前缀会变成可给等级路由的账号。没配置时公开接口一律 503，不回退到任何等级账号
+    mp_upstream_api_key: str = ""
     policy_require_second_approver: bool = False
     # 已切到 public-* 事实视图的页面 (D4)：overview,participation,industries,themes,history,calendar
     public_pages: frozenset = frozenset()
@@ -169,6 +172,7 @@ def load_settings() -> Settings:
         wechat_secret=os.getenv("INSIGHT_WECHAT_SECRET", "").strip(),
         mp_mock_login=os.getenv("INSIGHT_MP_MOCK_LOGIN", "") == "1",
         mp_login_enabled=os.getenv("INSIGHT_MP_LOGIN_ENABLED", "") == "1",
+        mp_upstream_api_key=os.getenv("INSIGHT_MP_UPSTREAM_API_KEY", ""),
         legacy_api_key=os.getenv("INSIGHT_UPSTREAM_LEGACY_API_KEY", ""),
         account_keys=tuple(sorted(account_keys(os.getenv("INSIGHT_UPSTREAM_API_KEY", ""), dict(os.environ)).items())),
         policy_require_second_approver=os.getenv("INSIGHT_POLICY_REQUIRE_SECOND_APPROVER", "") == "1",

@@ -27,13 +27,13 @@ from .access.service import AccessService, Principal
 from .access.store import Store
 from .mcp import McpPages, build_mcp_router
 
-from . import modules, public_modules
+from . import modules, mp_pages, public_modules
 from .config import ConfigError, load_settings
 from .content_scope import CONTENT_SCOPE, DISCLAIMER, ContentGuardViolation, validate_registry
 from .indicator_catalog import PAGES
 from .upstream import VISIBLE_CUTOFF, Upstream, UpstreamError
 from .access.policy import UpstreamScope, trim
-from .tier_routing import (PolicyService, RequestContext, RouteLog, RouteRejected, TierRouter, end_user_ref,
+from .tier_routing import (MP_ACCOUNT, PolicyService, RequestContext, RouteLog, RouteRejected, TierRouter, end_user_ref,
                            new_request_id, set_context)
 
 logger = logging.getLogger("insight_api")
@@ -43,14 +43,14 @@ DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 PRICING_PER_MIN = 60
 PRICING_CACHE_SECONDS = 30
 EXPORT_LIMITS = (10, 200)
-# 小程序免登录公开接口（ZS-145）：按 public 等级取数、裁剪；每 IP、全站各有每分钟上限；整份响应缓存 5 分钟
+# 小程序免登录公开接口（ZS-145）：按 public 等级裁剪、用小程序自己的账号取数（ZS-147）；每 IP、全站各有每分钟上限；整份响应缓存 5 分钟
 PUBLIC_PER_IP_MIN = 60
 PUBLIC_GLOBAL_PER_MIN = 1200
 PUBLIC_CACHE_SECONDS = 300
 PUBLIC_CACHE_MAX = 1000
-PUBLIC_PAGES = ("overview", "participation", "industries", "themes", "calendar")   # 开盘五分钟（history）不公开
-# 只给最新可见日（用户 12-02）：不接受 trade_date，补充数据只开不带走势序列的两项
-PUBLIC_SUPPLEMENTS = frozenset({"index_overview", "pool_counts"})
+# 开盘五分钟（history）不公开；参与度和补充数据小程序不用，ZS-147 起也不公开
+PUBLIC_PAGES = ("overview", "industries", "themes", "calendar")
+# 只给最新可见日（用户 12-02）：不接受 trade_date
 # 不做个股（用户 12-02）：宏观日历里混有公司事件（如某公司财报、上市前投资者日），公开接口去掉标题含这些词的事件。
 # 关键词是权宜之计，待数据中台给公司事件单独打类型后改为按类型过滤
 PUBLIC_CALENDAR_DROP = ("财报", "IPO", "投资者日", "股东大会", "发布会")
@@ -117,8 +117,10 @@ def create_app() -> FastAPI:
         logger.warning("未配置 INSIGHT_UPSTREAM_LEGACY_API_KEY，review-* 暂用 INSIGHT_UPSTREAM_API_KEY（切换前兼容）")
     router = TierRouter(store, dict(settings.account_keys), settings.legacy_api_key or settings.upstream_api_key,
                         require_keys=settings.data_mode == "live",
-                        dev_fallback=store is None and settings.env != "production")
-    scope = UpstreamScope(settings, dict(settings.account_keys))
+                        dev_fallback=store is None and settings.env != "production",
+                        mp_key=settings.mp_upstream_api_key)
+    # 后台给 public 勾指标时要查 miniprogram 账号的上游授权，所以这里带上它的 Key（只用于查授权范围）
+    scope = UpstreamScope(settings, {**dict(settings.account_keys), MP_ACCOUNT: settings.mp_upstream_api_key})
 
     def _policy_activated():
         # 角色策略生效：权限缓存按 role_version 失效
@@ -182,8 +184,10 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=500, content={"status": "content_guard_violation", "data": {},
                                                       "disclaimer": DISCLAIMER})
 
-    def src(page: str):
-        """按页切换 (D4)：同一页全部模块走同一条链路。"""
+    def src(page: str, p=None):
+        """按页切换 (D4)：同一页全部模块走同一条链路。小程序公开接口（ZS-147）单独走 mp_pages：只要小程序显示的字段。"""
+        if p is not None and p.client == "public":
+            return mp_pages
         return public_modules if page in settings.public_pages else modules
 
     def up(request: Request) -> Upstream:
@@ -265,13 +269,13 @@ def create_app() -> FastAPI:
 
     # ---- 各页取数 + 裁剪：网页路由与 MCP 工具都只调这里，口径不分叉 ----
     async def load_overview(u: Upstream, p, trade_date=None):
-        return out_for("overview", await src("overview").overview(u, trade_date), p)
+        return out_for("overview", await src("overview", p).overview(u, trade_date), p)
 
     async def load_participation(u: Upstream, p, trade_date=None):
         return out_for("participation", await src("participation").participation(u, trade_date), p)
 
     async def load_industries(u: Upstream, p, trade_date=None, idx_type="行业板块"):
-        return out_for("industries", await src("industries").industries(u, trade_date, idx_type), p)
+        return out_for("industries", await src("industries", p).industries(u, trade_date, idx_type), p)
 
     async def load_industry_series(u: Upstream, p, sector_code, end_date=None, days=5):
         if not series_ok(p):
@@ -289,7 +293,7 @@ def create_app() -> FastAPI:
         return gate.stamp(out, p)
 
     async def load_themes(u: Upstream, p, trade_date=None):
-        out = await src("themes").themes(u, trade_date)
+        out = await src("themes", p).themes(u, trade_date)
         data = out.get("data") or {}
         if p.client != "web":
             # 涨跌停个股名单（CNT-038）只在网页端提供：小程序、MCP 的返回里去掉名单，家数照常
@@ -311,7 +315,7 @@ def create_app() -> FastAPI:
         return out_for("history", await src("history").history(u, trade_date, idx_type, period), p)
 
     async def load_calendar(u: Upstream, p, trade_date=None, days=14):
-        out = await src("calendar").calendar(u, trade_date, days)
+        out = await src("calendar", p).calendar(u, trade_date, days)
         if p.client == "public" and isinstance((out.get("data") or {}).get("events"), list):
             out["data"]["events"] = [e for e in out["data"]["events"]
                                      if not any(w in str(e.get("title") or "") for w in PUBLIC_CALENDAR_DROP)]
@@ -394,7 +398,8 @@ def create_app() -> FastAPI:
         return await load_calendar(up(request), p, trade_date, days)
 
     # ---- 小程序免登录公开接口（ZS-145）：public 等级 = 后台给它勾的指标；没单独配置时照免费档。
-    # 取数和裁剪走上面同一组 load_*（同一个 trim），下钻、导出、MCP 都没有公开入口；21:30 规则照旧（同一个 date_cap）
+    # 裁剪走上面同一组 load_*（同一个 trim）；取数走 mp_pages，用 miniprogram 账号、只要小程序显示的字段（ZS-147）。
+    # 下钻、导出、MCP 都没有公开入口；21:30 规则照旧（同一个 date_cap）
     if access:
         def public_principal() -> Principal:
             # 历史天数固定为 1：策略里配多少都只给最新可见日
@@ -404,6 +409,9 @@ def create_app() -> FastAPI:
                              extra={"indicators": access.role_indicators("public")})
 
         def public_gate(request: Request, perm: Optional[str]):
+            # ZS-147：小程序账号没配置就整体不可用，不借用任何等级账号
+            if not router.mp_key:
+                raise HTTPException(503, "小程序数据暂未开通")
             if "trade_date" in request.query_params:
                 raise HTTPException(400, "公开接口只提供最新数据，不接受日期参数")
             ip = client_ip(request)
@@ -421,7 +429,7 @@ def create_app() -> FastAPI:
 
         async def public_cached(request: Request, parts, produce):
             # 键里有可见日、权限版本、路由规则版本：跨过 21:30 或后台改了勾选，都是新键
-            key = json.dumps([parts, request.app.state.upstream.date_cap(), access.store.role_version(),
+            key = json.dumps([MP_ACCOUNT, parts, request.app.state.upstream.date_cap(), access.store.role_version(),
                               router.active_version()], ensure_ascii=False, sort_keys=True)
             now = time.monotonic()
             hit = _public_cache.get(key)
@@ -457,20 +465,6 @@ def create_app() -> FastAPI:
                                    "rows": normalize(ds, res.rows)}, p)
             return await public_cached(request, ["mp", dataset], produce)
 
-        @app.get("/api/v1/public/supplement/{name}")
-        async def public_supplement(request: Request, name: str = Path(..., pattern=r"^[a-z0-9_]{1,40}$")):
-            from . import supplement as sup
-            if name not in sup.SUPPLEMENT or name not in PUBLIC_SUPPLEMENTS:
-                raise HTTPException(404, "没有这个补充数据")
-            p = public_gate(request, sup.SUPPLEMENT[name]["perm"])
-
-            async def produce():
-                got = await sup.load(up(request), name, None)
-                out = {"status": "ok" if got["rows"] is not None else "upstream_error", "name": name,
-                       "trade_date": None, "reason": got["reason"], "rows": got["rows"] or []}
-                return gate.stamp(out, p)
-            return await public_cached(request, ["supplement", name], produce)
-
         @app.get("/api/v1/public/{page}")
         async def public_page(request: Request, page: str = Path(..., pattern=r"^[a-z]{1,20}$"),
                               idx_type: IdxType = "行业板块", days: int = Query(14, ge=1, le=60)):
@@ -483,8 +477,6 @@ def create_app() -> FastAPI:
             async def produce():
                 if page == "overview":
                     return await load_overview(u, p, trade_date)
-                if page == "participation":
-                    return await load_participation(u, p, trade_date)
                 if page == "industries":
                     return await load_industries(u, p, trade_date, idx_type)
                 if page == "themes":

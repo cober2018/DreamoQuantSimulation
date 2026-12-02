@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 ROUTE_LOG_RETENTION_DAYS = 180
 _ACCOUNT_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 LEGACY_ACCOUNT = "legacy"
+MP_ACCOUNT = "miniprogram"          # 小程序公开接口的取数账号（ZS-147），Key 来自 INSIGHT_MP_UPSTREAM_API_KEY
 
 
 class RouteRejected(RuntimeError):
@@ -70,9 +71,10 @@ class TierRouter:
     """持有当前生效的路由规则（进程内缓存，生效时刷新）。无库时（开发态关闭鉴权）只认 dev。"""
 
     def __init__(self, store, keys: Dict[str, str], legacy_key: str, require_keys: bool,
-                 dev_fallback: bool = False):
+                 dev_fallback: bool = False, mp_key: str = ""):
         self.store = store
         self._keys = keys
+        self.mp_key = mp_key
         self._legacy_key = legacy_key
         self._require_keys = require_keys
         self._dev_fallback = dev_fallback
@@ -102,11 +104,15 @@ class TierRouter:
             return self._legacy_key, LEGACY_ACCOUNT, None
         if ctx is None:
             raise RouteRejected("缺少请求上下文")
+        # 小程序公开等级（ZS-147）：只用小程序自己的账号，不看路由表、不回退到任何等级账号
+        if ctx.role == "public":
+            if not self.mp_key:
+                raise RouteRejected(f"账号 {MP_ACCOUNT} 未配置 Key")
+            return self.mp_key, MP_ACCOUNT, None
         if self._active is None:
             raise RouteRejected("没有生效的路由规则")
         version, routes = self._active
-        # 小程序公开等级（ZS-145）只能用免费档的账号取数：数据中台那一层也只给免费字段
-        account = routes.get("free" if ctx.role == "public" else ctx.role)
+        account = routes.get(ctx.role)
         if not account:
             raise RouteRejected(f"等级 {ctx.role} 未登记路由")
         key = self._keys.get(account, "")
@@ -218,12 +224,15 @@ class PolicyService:
             raise PolicyError(422, f"未知角色: {', '.join(unknown)}")
         known = set(self.router.known_accounts)
         for role, account in routes.items():
+            # 小程序账号（ZS-147）：public 只能是它，其他等级都不能用它
+            if role == "public" or account == MP_ACCOUNT:
+                if role != "public" or account != MP_ACCOUNT:
+                    raise PolicyError(422, f"{MP_ACCOUNT} 账号只给小程序公开等级 public 用，public 也只能用它")
+                continue
             if not isinstance(account, str) or not _ACCOUNT_RE.match(account) or account not in known:
                 raise PolicyError(422, f"角色 {role} 的账号无效: {account}")
         if "admin" not in routes:
             raise PolicyError(422, "不能生成让 admin 失去路由账号的版本")
-        if "public" in routes and routes["public"] != routes.get("free"):
-            raise PolicyError(422, "public（小程序公开）只能用和 free 相同的路由账号")
         out: Dict[str, Any] = {"routes": dict(sorted(routes.items()))}
         if "roles" in policy:
             from .access.policy import PolicyInvalid, validate_roles

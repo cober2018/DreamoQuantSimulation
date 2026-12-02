@@ -201,9 +201,14 @@ def beyond_scope(roles: Dict[str, Any], routes: Dict[str, str],
         sc = scope(account)
         if sc is None:
             raise PolicyInvalid(503, f"暂时无法查询账号 {account} 的上游上限，不能提交")
+        # 小程序公开等级（ZS-147）：有几项取法和网页不同（如涨停家数用连板梯队相加），按小程序实际要的字段检查
+        if role == "public":
+            from ..mp_pages import MP_UPSTREAM
+        else:
+            MP_UPSTREAM = {}
         for ids in cfg["pages"].values():
             for i in ids:
-                missing = [u for u in INDICATORS[i].upstream if u not in sc]
+                missing = [u for u in MP_UPSTREAM.get(i, INDICATORS[i].upstream) if u not in sc]
                 if missing:
                     out.append(f"{role}/{i}（{account} 未授权 {'/'.join(missing[0])}）")
     return out

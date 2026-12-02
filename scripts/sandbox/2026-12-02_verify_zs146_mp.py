@@ -91,7 +91,27 @@ def setup():
     for f in (ROOT / "backend/fixtures").glob("*.json"):
         shutil.copy(f, fx / f.name)
     FX.build(fx)
-    return make_app(INSIGHT_FIXTURE_DIR=str(fx))
+    public_calendar_from_legacy(fx)
+    # ZS-147：公开接口用小程序自己的账号；没配置时一律 503（见 verify_zs147_mp_account）
+    return make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_MP_UPSTREAM_API_KEY="k-mp-test")
+
+
+def public_calendar_from_legacy(fx):
+    """ZS-147 起公开日历走 public-forward-risk-events；把旧日历夹具里的事件（含公司事件）转成它的形状，公司事件过滤照样有东西可测。"""
+    old = json.loads((fx / "review-forward-risk.json").read_text(encoding="utf-8"))[0]
+    ev = old["calendar_events_json"]
+    ev = json.loads(ev) if isinstance(ev, str) else ev
+    win = old["calendar_window_json"]
+    win = json.loads(win) if isinstance(win, str) else win
+    rename = {"previous_value": "macro_previous_value", "actual_value": "macro_actual_value"}
+    rows = [{k: e.get(rename.get(k, k)) for k in ("event_date", "event_time", "country", "title", "previous_value", "actual_value")}
+            for e in ev if str(e.get("event_id", "")).startswith("macro:")]     # 中台按 event_family=macro 只给宏观族
+    day = old["trade_date"]
+    path = fx / "public-forward-risk-events.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data[f"calendar-facts|{day}|event_family=macro|window_days=14"] = {
+        "trade_date": day, "context": {"window_start": win.get("start_date"), "window_end": win.get("end_date")}, "rows": rows}
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def enable_routes(tc):
@@ -154,8 +174,7 @@ def verify_http():
         # 所有公开接口（一期和二期）返回里都没有个股
         app.state.gate.limiter._hits.clear()
         urls = [f"/api/v1/public/mp/{k}" for k in DATASET_KEYS] + [
-            "/api/v1/public/overview", "/api/v1/public/calendar", "/api/v1/public/supplement/index_overview",
-            "/api/v1/public/supplement/pool_counts"]
+            "/api/v1/public/overview", "/api/v1/public/calendar", "/api/v1/public/industries", "/api/v1/public/themes"]
         hits = {u: stock_hits(tc.get(u).text) for u in urls}
         hits = {u: h for u, h in hits.items() if h}
         check("所有公开接口返回：没有个股代码、个股名称、个股财务字段", not hits, hits)

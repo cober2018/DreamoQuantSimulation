@@ -6,9 +6,7 @@
 """
 import copy
 import importlib.util
-import json
 import os
-import shutil
 import sqlite3
 import sys
 import tempfile
@@ -20,6 +18,12 @@ _spec = importlib.util.spec_from_file_location("access_suite", ROOT / "scripts/s
 suite = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(suite)
 make_app, Client, PW = suite.make_app, suite.Client, suite.PW
+# ZS-147：公开接口改用小程序自己的账号、只要小程序显示的字段；夹具和 Key 用 zs147 检查里的同一套
+_spec147 = importlib.util.spec_from_file_location("zs147", ROOT / "scripts/sandbox/2026-12-02_verify_zs147_mp_account.py")
+zs147 = importlib.util.module_from_spec(_spec147)
+_spec147.loader.exec_module(zs147)
+ALL_PAGES = "overview,participation,industries,themes,history,calendar"
+SHOWN_OVERVIEW = ("up_count", "down_count", "up_ratio", "turnover_yi")
 RESULTS = []
 META = {"restricted", "module_access", "restricted_modules", "module_counts", "entitlement", "trace"}
 
@@ -93,27 +97,30 @@ def pub(tc, url, **kw):
 
 def verify_http_legacy():
     from fastapi.testclient import TestClient
-    app = make_app()
+    app = make_app(INSIGHT_FIXTURE_DIR=str(zs147.mp_fixture_dir()), INSIGHT_PUBLIC_PAGES=ALL_PAGES,
+                   INSIGHT_MP_UPSTREAM_API_KEY=zs147.MP_KEY)
     main = sys.modules["insight_api.main"]
     with TestClient(app, base_url="http://testserver") as tc:
         adm, free = setup_client(tc)
+        a = "insight-svip"
+        enable_policy(adm, {"routes": {"free": a, "vip": a, "svip": a, "admin": a}}, "路由")
         r = pub(tc, "/api/v1/public/overview")
         check("公开总览：不登录 200，标记为 public，没有用户溯源", r.status_code == 200
               and r.json().get("entitlement", {}).get("role") == "public" and "trace" not in r.json(), r.text[:200])
         check("public 只看最新一天（历史天数 1）", r.json().get("entitlement", {}).get("history_days") == 1, r.json().get("entitlement"))
         w = free.get("/api/v1/overview")
-        check("公开总览 = 网页免费档总览的最新日（除标记外逐字段相同）", strip(r.json()) == strip(w.json()))
+        rd, wd = r.json().get("data") or {}, w.json().get("data") or {}
+        check("公开总览显示的数值 = 网页免费档总览的最新日（ZS-147 起取数分开，只比小程序显示的几项）",
+              all(rd.get(k) == wd.get(k) for k in SHOWN_OVERVIEW) and rd.get("up_count") is not None
+              and r.json().get("trade_date") == w.json().get("trade_date"), (rd, wd))
         check("响应带 Cache-Control", "max-age" in r.headers.get("cache-control", ""), r.headers.get("cache-control"))
         check("公开日历 200", pub(tc, "/api/v1/public/calendar").status_code == 200)
-        for u in ("/api/v1/public/overview?trade_date=2026-09-08", "/api/v1/public/calendar?trade_date=2026-12-01",
-                  "/api/v1/public/supplement/index_overview?trade_date=2026-09-08"):
+        for u in ("/api/v1/public/overview?trade_date=2026-09-08", "/api/v1/public/calendar?trade_date=2026-12-01"):
             check(f"不接受日期参数：{u.split('/public/')[1]} → 400", pub(tc, u).status_code == 400)
-        check("没开的页（参与度）：公开接口 403", pub(tc, "/api/v1/public/participation").status_code == 403)
+        check("参与度小程序不用：公开接口 404（ZS-147）", pub(tc, "/api/v1/public/participation").status_code == 404)
         check("开盘五分钟页永远不公开（404）", pub(tc, "/api/v1/public/history").status_code == 404)
-        r = pub(tc, "/api/v1/public/supplement/index_overview")
-        w = free.get("/api/v1/supplement/index_overview")
-        check("补充数据：指数一览，公开接口和网页免费档结果相同", r.status_code == w.status_code and strip(r.json()) == strip(w.json()),
-              (r.status_code, w.status_code))
+        for name in ("index_overview", "pool_counts"):
+            check(f"补充数据小程序不用，不再公开（ZS-147）：{name} → 404", pub(tc, f"/api/v1/public/supplement/{name}").status_code == 404)
         for name in ("index_history", "limit_history", "breadth_history", "participation_history", "open5_history"):
             check(f"走势序列不公开：{name} → 404", pub(tc, f"/api/v1/public/supplement/{name}").status_code == 404)
         for u in ("/api/v1/public/industries/BK1000/members", "/api/v1/public/industries/BK1000/series",
@@ -147,16 +154,11 @@ def enable_policy(adm, policy, reason):
 
 def verify_http_policy():
     from fastapi.testclient import TestClient
-    from insight_api.access.policy import trim
     from insight_api.indicator_catalog import by_page
     from insight_api.tier_routing import RequestContext
-    fx = Path(tempfile.mkdtemp())
-    for f in (ROOT / "backend/fixtures").glob("*.json"):
-        shutil.copy(f, fx / f.name)
-    sc = json.loads((fx / "upstream-scope.json").read_text())
-    sc["insight-free"] = sc["insight-svip"]          # 测试用：免费档账号的上游上限照 svip
-    (fx / "upstream-scope.json").write_text(json.dumps(sc, ensure_ascii=False))
-    app = make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_UPSTREAM_API_KEY_FREE="k-free")
+    fx = zs147.mp_fixture_dir()          # 夹具拷贝；免费档账号的上游上限照 svip
+    app = make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_UPSTREAM_API_KEY_FREE="k-free", INSIGHT_PUBLIC_PAGES=ALL_PAGES,
+                   INSIGHT_MP_UPSTREAM_API_KEY=zs147.MP_KEY)
     with TestClient(app, base_url="http://testserver") as tc:
         adm, free = setup_client(tc)
         acct, facct = "insight-svip", "insight-free"
@@ -168,18 +170,19 @@ def verify_http_policy():
         check("（前提）完整策略已生效，且里面没有 public", "roles" in current and "public" not in current["roles"])
         r = pub(tc, "/api/v1/public/overview")
         w = free.get("/api/v1/overview")
-        check("策略里没有 public：公开接口照免费档裁剪", r.status_code == 200 and strip(r.json()) == strip(w.json())
-              and r.json().get("restricted") == w.json().get("restricted"))
+        check("策略里没有 public：公开接口照免费档裁剪（裁掉的指标相同，显示值相同）", r.status_code == 200
+              and r.json().get("restricted") == w.json().get("restricted")
+              and all((r.json().get("data") or {}).get(k) == (w.json().get("data") or {}).get(k) for k in SHOWN_OVERVIEW))
 
         res = app.state.upstream._router.resolve(
             "public-x", RequestContext(request_id="t", user_id=0, end_user_ref="a", role="public", client="public"))
-        check("策略里没有 public 的路由：取数也走免费档的账号", res[1] == facct, res)
+        check("策略里没有 public 的路由：取数走小程序自己的账号 miniprogram，不走免费档（ZS-147）", res[1] == "miniprogram", res)
 
         # public 单独配置：总览只勾一部分；开行业（只勾当日涨跌幅）；即使配了历史 30 天，公开接口仍只给最新一天
         ov = [i.id for i in by_page("overview")]
         keep = ov[: max(1, len(ov) // 2)]
         pol = copy.deepcopy(current)
-        pol["routes"]["public"] = facct
+        pol["routes"]["public"] = "miniprogram"
         pol["roles"]["public"] = {**pol["roles"]["free"], "history_days": 30, "entries": [],
                                   "pages": {"overview": keep, "calendar": pol["roles"]["free"]["pages"].get("calendar", []),
                                             "industries": ["industries.list.sector_return"]}}
@@ -194,9 +197,9 @@ def verify_http_policy():
         check("VIP/SVIP 才有的总览指标，公开接口里一个都没有", not leaked, leaked)
         w = free.get("/api/v1/overview").json()
         common = set(keep) & set(current["roles"]["free"]["pages"].get("overview", []))
-        a = trim("overview", copy.deepcopy(strip(body)), common)
-        b = trim("overview", copy.deepcopy(strip(w)), common)
-        check("同一可见日：公开接口和网页免费档共有的指标，数值逐个相等", strip(a) == strip(b) and len(common) > 0, len(common))
+        shown = [i.split(".")[-1] for i in common if i.split(".")[-1] in (body.get("data") or {})]
+        check("同一可见日：公开接口和网页免费档共有的指标，数值逐个相等",
+              shown and all(body["data"][k] == (w.get("data") or {}).get(k) for k in shown), (len(common), shown))
         r = pub(tc, "/api/v1/public/industries")
         ind = [i.id for i in by_page("industries") if i.module != "series" and not i.perm]
         check("给 public 勾了行业：公开接口能取到（网页免费档仍然没有）", r.status_code == 200
@@ -206,16 +209,16 @@ def verify_http_policy():
               r.json().get("restricted"))
         check("策略里配了 30 天，公开接口仍只给最新一天", r.json().get("entitlement", {}).get("history_days") == 1,
               r.json().get("entitlement"))
-        check("策略生效后：指数一览补充数据公开 200", pub(tc, "/api/v1/public/supplement/index_overview").status_code == 200)
+        check("策略生效后：补充数据仍不公开（ZS-147）", pub(tc, "/api/v1/public/supplement/index_overview").status_code == 404)
         check("public 勾了行业也取不到成分股和序列", pub(tc, "/api/v1/public/industries/BK1000/members").status_code == 404)
 
         bad = copy.deepcopy(pol)
         bad["routes"]["public"] = acct
         r = adm.post("/api/v1/admin/policy/drafts", json={"policy": bad, "reason": "x"})
-        check("策略里 public 的路由账号必须和 free 相同（否则 422）", r.status_code == 422, r.text[:200])
+        check("策略里 public 的路由账号只能是 miniprogram（填等级账号 422，ZS-147）", r.status_code == 422, r.text[:200])
         res = app.state.upstream._router.resolve(
             "public-x", RequestContext(request_id="t", user_id=0, end_user_ref="a", role="public", client="public"))
-        check("取数路由：public 走免费档的账号", res[1] == facct, res)
+        check("取数路由：public 走 miniprogram，不走免费档的账号（ZS-147）", res[1] == "miniprogram" and res[1] != facct, res)
 
 
 def verify_wechat_switch():

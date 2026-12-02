@@ -24,7 +24,7 @@
         <view v-if="!events.length" class="muted">这段时间没有登记的发布。</view>
         <view v-for="g in grouped" :key="g.day" style="margin-bottom:16rpx">
           <view class="day">{{ g.day }}</view>
-          <view class="event" v-for="e in g.list" :key="e.event_id">
+          <view class="event" v-for="(e, n) in g.list" :key="n">
             <view class="event-head"><text class="muted">{{ e.event_time || '时间待定' }} · {{ e.country || '—' }}</text></view>
             <view class="event-title">{{ e.title || '—' }}</view>
             <view class="grid">

@@ -355,5 +355,123 @@
     "top_day_gain_share_5d"
    ]
   }
+ },
+ "miniprogram": {
+  "public-forward-risk-events": {
+   "calendar-facts": [
+    "actual_value",
+    "consensus_source",
+    "consensus_value",
+    "country",
+    "event_date",
+    "event_time",
+    "event_type_label",
+    "indicator_code",
+    "period",
+    "previous_value",
+    "publication_status",
+    "source_importance",
+    "title",
+    "unit"
+   ]
+  },
+  "public-industry-review": {
+   "facts": [
+    "amount",
+    "down_num",
+    "idx_type",
+    "industry_code",
+    "industry_name",
+    "level",
+    "member_count",
+    "sector_return",
+    "sector_return_20d",
+    "sector_return_5d",
+    "up_num",
+    "up_stock_ratio"
+   ],
+   "series": [
+    "amount",
+    "sector_return",
+    "trade_date"
+   ]
+  },
+  "public-limit-pool-structure": {
+   "current": [
+    "broken_board_count",
+    "limit_down_count",
+    "trade_date"
+   ],
+   "history": [
+    "broken_board_count",
+    "limit_down_count",
+    "trade_date"
+   ]
+  },
+  "public-market-index-position": {
+   "history": [
+    "close",
+    "date",
+    "index_code"
+   ],
+   "overview": [
+    "close",
+    "date",
+    "index_code",
+    "index_name",
+    "return_1d_pct",
+    "return_20d_pct"
+   ]
+  },
+  "public-market-participation": {
+   "breadth": [
+    "down_count",
+    "index_change_pct",
+    "index_code",
+    "turnover_yi",
+    "up_count",
+    "up_turnover_share"
+   ],
+   "breadth-history": [
+    "data_status",
+    "down_count",
+    "index_change_pct",
+    "index_code",
+    "trade_date",
+    "turnover_yi",
+    "up_count",
+    "up_turnover_share"
+   ],
+   "current": [
+    "date",
+    "relative_turnover",
+    "turnover",
+    "turnover_display_unit",
+    "turnover_display_value"
+   ],
+   "history": [
+    "date",
+    "relative_turnover",
+    "turnover"
+   ]
+  },
+  "public-theme-limit-stats": {
+   "concept-limits": [
+    "broken_count",
+    "concept",
+    "down_count",
+    "member_snapshot_date",
+    "up_count"
+   ],
+   "ladder": [
+    "count",
+    "tier"
+   ],
+   "themes": [
+    "broken_count",
+    "theme",
+    "up_count"
+   ]
+  }
  }
 }

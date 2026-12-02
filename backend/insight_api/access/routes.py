@@ -645,14 +645,19 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         """配置页数据：看板 → 模块 → 指标；每个账号的上游上限与不可选指标（置灰原因）；当前生效策略与角色列表。"""
         admin(request)
         from ..indicator_catalog import INDICATORS, catalog_payload
+        from ..mp_pages import MP_UPSTREAM
+        from ..tier_routing import MP_ACCOUNT
         accounts = {}
-        for account in policies.router.known_accounts:
+        # miniprogram 排最后、只给 public 用（ZS-147）；它的不可选指标按小程序实际要的字段算
+        for account in [*policies.router.known_accounts, MP_ACCOUNT]:
             sc = scope(account) if scope else None
+            ups = {i.id: (MP_UPSTREAM.get(i.id, i.upstream) if account == MP_ACCOUNT else i.upstream) for i in INDICATORS.values()}
             accounts[account] = {
                 "available": sc is not None,
+                "public_only": account == MP_ACCOUNT,
                 "blocked": None if sc is None else {
-                    i.id: f"{account} 未授权 {'/'.join(next(u for u in i.upstream if u not in sc))}"
-                    for i in INDICATORS.values() if any(u not in sc for u in i.upstream)},
+                    i: f"{account} 未授权 {'/'.join(next(u for u in us if u not in sc))}"
+                    for i, us in ups.items() if any(u not in sc for u in us)},
             }
         act = policies.active()
         return {"pages": catalog_payload(), "accounts": accounts,
