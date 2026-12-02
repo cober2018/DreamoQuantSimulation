@@ -1,0 +1,61 @@
+{
+ "latest|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "rows": [
+   {
+    "trade_date": "2026-12-01",
+    "code": "XAUUSD",
+    "name": "国际黄金",
+    "category": "商品",
+    "close": 2655.2,
+    "pct_chg": 0.35,
+    "unit": "美元/盎司"
+   },
+   {
+    "trade_date": "2026-12-01",
+    "code": "XAGUSD",
+    "name": "国际白银",
+    "category": "商品",
+    "close": 31.2,
+    "pct_chg": -0.6,
+    "unit": "美元/盎司"
+   },
+   {
+    "trade_date": "2026-12-02",
+    "code": "CU",
+    "name": "铜",
+    "category": "商品",
+    "close": 74210.0,
+    "pct_chg": 0.9,
+    "unit": "元/吨"
+   },
+   {
+    "trade_date": "2026-12-01",
+    "code": "WTI",
+    "name": "WTI 原油",
+    "category": "商品",
+    "close": 68.4,
+    "pct_chg": -1.1,
+    "unit": "美元/桶"
+   },
+   {
+    "trade_date": "2026-12-02",
+    "code": "AU9999",
+    "name": "上海金",
+    "category": "商品",
+    "close": 612.5,
+    "pct_chg": 0.28,
+    "unit": "元/克"
+   },
+   {
+    "trade_date": "2026-12-02",
+    "code": "USDCNY",
+    "name": "美元兑人民币",
+    "category": "汇率",
+    "close": 7.2431,
+    "pct_chg": 0.05,
+    "unit": "人民币"
+   }
+  ]
+ }
+}

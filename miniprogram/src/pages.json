@@ -1,22 +1,67 @@
 {
   "pages": [
-    { "path": "pages/global/index", "style": { "navigationBarTitleText": "全球市场" } },
-    { "path": "pages/index/index", "style": { "navigationBarTitleText": "A 股情绪" } },
-    { "path": "pages/industry/index", "style": { "navigationBarTitleText": "板块涨跌" } },
-    { "path": "pages/macro/index", "style": { "navigationBarTitleText": "宏观与商品" } },
-    { "path": "pages/about/index", "style": { "navigationBarTitleText": "关于" } },
-    { "path": "pages/doc/index", "style": { "navigationBarTitleText": "说明" } }
+    {
+      "path": "pages/global/index",
+      "style": {
+        "navigationBarTitleText": "全球市场"
+      }
+    },
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "A 股情绪"
+      }
+    },
+    {
+      "path": "pages/industry/index",
+      "style": {
+        "navigationBarTitleText": "板块涨跌"
+      }
+    },
+    {
+      "path": "pages/macro/index",
+      "style": {
+        "navigationBarTitleText": "宏观与商品"
+      }
+    },
+    {
+      "path": "pages/about/index",
+      "style": {
+        "navigationBarTitleText": "关于"
+      }
+    },
+    {
+      "path": "pages/doc/index",
+      "style": {
+        "navigationBarTitleText": "说明"
+      }
+    }
   ],
   "tabBar": {
     "color": "#6b7484",
     "selectedColor": "#2f5d9b",
     "backgroundColor": "#ffffff",
     "list": [
-      { "pagePath": "pages/global/index", "text": "全球市场" },
-      { "pagePath": "pages/index/index", "text": "A股情绪" },
-      { "pagePath": "pages/industry/index", "text": "板块" },
-      { "pagePath": "pages/macro/index", "text": "宏观" },
-      { "pagePath": "pages/about/index", "text": "关于" }
+      {
+        "pagePath": "pages/global/index",
+        "text": "全球市场"
+      },
+      {
+        "pagePath": "pages/index/index",
+        "text": "A股情绪"
+      },
+      {
+        "pagePath": "pages/industry/index",
+        "text": "板块"
+      },
+      {
+        "pagePath": "pages/macro/index",
+        "text": "宏观"
+      },
+      {
+        "pagePath": "pages/about/index",
+        "text": "关于"
+      }
     ]
   },
   "globalStyle": {

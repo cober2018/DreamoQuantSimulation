@@ -236,10 +236,16 @@ class Upstream:
         service_key: str,
         params: Optional[Dict[str, str]] = None,
         max_rows: Optional[int] = None,
+        *,
+        visible_cap: bool = True,
     ) -> FetchResult:
         """按 21:30 上限取数：不带日期、或日期晚于上限时取上限；跟随最新日时，上限日没有数据就往前找该视图最近有数据的日子。
         带 from/to、start_date/end_date 的区间请求不改参数，只去掉晚于上限的行。"""
         params = {k: v for k, v in (params or {}).items() if v not in (None, "")}
+        if not visible_cap:
+            # 小程序二期的境外、商品、宏观数据（ZS-146）：21:30 规则只管 A 股，这里取上游最新、不套用可见日上限。
+            # 只由 mp_datasets 表里没标 A 股的数据集调用，不对应任何路由参数
+            return await self._fetch(service_key, params, max_rows)
         cap = self.date_cap()
         day = params.get("trade_date")
         if day is None and any(k in params for k in _RANGE_KEYS):

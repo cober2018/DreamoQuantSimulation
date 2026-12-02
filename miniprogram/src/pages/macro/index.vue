@@ -1,8 +1,21 @@
 <template>
   <view>
+    <view class="card" v-for="g in MACRO" :key="g.key">
+      <view class="card-title">{{ g.title }}</view>
+      <view class="card-sub">最新一期 · 按官方发布时间更新</view>
+      <view v-if="!rowsOf(g).length" class="muted">数据准备中</view>
+      <view class="row" v-for="x in rowsOf(g)" :key="x.code">
+        <text>{{ x.name }}<text class="muted sub tag">{{ x.period }}</text></text>
+        <text>{{ num(x.value) }} {{ x.unit }}</text>
+      </view>
+    </view>
     <view class="card">
-      <view class="card-title">商品和利率</view>
-      <view class="card-sub">原油、黄金、美元兑人民币、国债收益率等：数据准备中</view>
+      <view class="card-title">商品和汇率</view>
+      <view v-if="!cf.length" class="muted">数据准备中</view>
+      <view class="row" v-for="x in cf" :key="x.code">
+        <text>{{ x.name }}<text class="muted sub tag">{{ x.date }}</text></text>
+        <text>{{ num(x.close, 4) }} {{ x.unit }} · <text :class="dir(x.change_pct)">{{ spct(x.change_pct) }}</text></text>
+      </view>
     </view>
     <StateView :state="state" :env="env" :saved-at="savedAt" @retry="load">
       <view class="card">
@@ -31,6 +44,16 @@ import { computed } from 'vue'
 import StateView from '../../utils/StateView.vue'
 import Foot from '../../utils/Foot.vue'
 import { useData } from '../../utils/useData'
+import { num, dir } from '../../utils/fmt'
+
+// 中国、美国宏观各取每个指标的最新一期；商品和汇率逐行写日期（各市场收盘日不同）
+const cnM = useData('mp/cn_macro')
+const usM = useData('mp/us_macro')
+const cfD = useData('mp/commodity_fx')
+const MACRO = [{ key: 'cn', title: '中国宏观', d: cnM }, { key: 'us', title: '美国宏观', d: usM }]
+const rowsOf = (g) => g.d.env.value?.rows || []
+const cf = computed(() => cfD.env.value?.rows || [])
+const spct = (v) => (v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}%`)
 
 const { env, state, savedAt, load } = useData('calendar', { days: 14 })
 const d = computed(() => env.value?.data || {})

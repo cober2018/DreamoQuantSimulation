@@ -1,0 +1,116 @@
+{
+ "cn|2026-11-30|": {
+  "trade_date": "2026-11-30",
+  "rows": [
+   {
+    "release_date": "2026-11-10",
+    "indicator": "CPI",
+    "name": "CPI 同比",
+    "period": "2026-10",
+    "value": 0.4,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-10",
+    "indicator": "PPI",
+    "name": "PPI 同比",
+    "period": "2026-10",
+    "value": -2.1,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-30",
+    "indicator": "PMI",
+    "name": "制造业 PMI",
+    "period": "2026-11",
+    "value": 50.2,
+    "unit": "点"
+   },
+   {
+    "release_date": "2026-10-20",
+    "indicator": "GDP",
+    "name": "GDP 同比",
+    "period": "2026Q3",
+    "value": 4.8,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-14",
+    "indicator": "M2",
+    "name": "M2 同比",
+    "period": "2026-10",
+    "value": 7.5,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-14",
+    "indicator": "TSF",
+    "name": "社融增量",
+    "period": "2026-10",
+    "value": 14000,
+    "unit": "亿元"
+   },
+   {
+    "release_date": "2026-10-15",
+    "indicator": "CPI",
+    "name": "CPI 同比",
+    "period": "2026-09",
+    "value": 0.3,
+    "unit": "%"
+   }
+  ]
+ },
+ "us|2026-12-01|": {
+  "trade_date": "2026-12-01",
+  "rows": [
+   {
+    "release_date": "2026-11-13",
+    "indicator": "US_CPI",
+    "name": "CPI 同比",
+    "period": "2026-10",
+    "value": 2.6,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-07",
+    "indicator": "US_UNEMP",
+    "name": "失业率",
+    "period": "2026-10",
+    "value": 4.1,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-11-07",
+    "indicator": "US_NFP",
+    "name": "非农新增就业",
+    "period": "2026-10",
+    "value": 12.0,
+    "unit": "万人"
+   },
+   {
+    "release_date": "2026-11-07",
+    "indicator": "FFR",
+    "name": "联邦基金利率上限",
+    "period": "2026-11",
+    "value": 4.75,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-12-01",
+    "indicator": "UST2Y",
+    "name": "2 年期国债收益率",
+    "period": "2026-12-01",
+    "value": 4.15,
+    "unit": "%"
+   },
+   {
+    "release_date": "2026-12-01",
+    "indicator": "UST10Y",
+    "name": "10 年期国债收益率",
+    "period": "2026-12-01",
+    "value": 4.18,
+    "unit": "%"
+   }
+  ]
+ }
+}

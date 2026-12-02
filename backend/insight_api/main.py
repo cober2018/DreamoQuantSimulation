@@ -51,6 +51,9 @@ PUBLIC_CACHE_MAX = 1000
 PUBLIC_PAGES = ("overview", "participation", "industries", "themes", "calendar")   # 开盘五分钟（history）不公开
 # 只给最新可见日（用户 12-02）：不接受 trade_date，补充数据只开不带走势序列的两项
 PUBLIC_SUPPLEMENTS = frozenset({"index_overview", "pool_counts"})
+# 不做个股（用户 12-02）：宏观日历里混有公司事件（如某公司财报、上市前投资者日），公开接口去掉标题含这些词的事件。
+# 关键词是权宜之计，待数据中台给公司事件单独打类型后改为按类型过滤
+PUBLIC_CALENDAR_DROP = ("财报", "IPO", "投资者日", "股东大会", "发布会")
 _public_cache: "OrderedDict[str, tuple]" = OrderedDict()
 IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
@@ -308,7 +311,11 @@ def create_app() -> FastAPI:
         return out_for("history", await src("history").history(u, trade_date, idx_type, period), p)
 
     async def load_calendar(u: Upstream, p, trade_date=None, days=14):
-        return out_for("calendar", await src("calendar").calendar(u, trade_date, days), p)
+        out = await src("calendar").calendar(u, trade_date, days)
+        if p.client == "public" and isinstance((out.get("data") or {}).get("events"), list):
+            out["data"]["events"] = [e for e in out["data"]["events"]
+                                     if not any(w in str(e.get("title") or "") for w in PUBLIC_CALENDAR_DROP)]
+        return out_for("calendar", out, p)
 
     @app.get("/api/v1/overview")
     async def overview(request: Request, trade_date: Optional[str] = TradeDate):
@@ -396,7 +403,7 @@ def create_app() -> FastAPI:
                              client="public", session="", sign_key="",
                              extra={"indicators": access.role_indicators("public")})
 
-        def public_gate(request: Request, perm: str):
+        def public_gate(request: Request, perm: Optional[str]):
             if "trade_date" in request.query_params:
                 raise HTTPException(400, "公开接口只提供最新数据，不接受日期参数")
             ip = client_ip(request)
@@ -408,7 +415,7 @@ def create_app() -> FastAPI:
             if not ok:
                 raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
             p = public_principal()
-            if not p.can(perm):
+            if perm and not p.can(perm):
                 raise HTTPException(403, "这部分数据暂未开放")
             return bind(p, None)
 
@@ -428,6 +435,27 @@ def create_app() -> FastAPI:
                 while len(_public_cache) > PUBLIC_CACHE_MAX:
                     _public_cache.popitem(last=False)
             return JSONResponse(out, headers=headers)
+
+        @app.get("/api/v1/public/mp/{dataset}")
+        async def public_mp(request: Request, dataset: str = Path(..., pattern=r"^[a-z_]{1,30}$")):
+            """小程序二期数据集（ZS-146）：服务名、字段、单位、是否按 21:30 都只看 mp_datasets 表。不接受任何参数。"""
+            from .mp_datasets import DATASETS, normalize
+            ds = DATASETS.get(dataset)
+            if ds is None:
+                raise HTTPException(404, "没有这个公开数据")
+            if request.query_params:
+                raise HTTPException(400, "公开接口只提供最新数据，不接受参数")
+            p = public_gate(request, None)          # 限流和一期共用；二期数据集不按看板勾选，白名单在表里
+
+            async def produce():
+                try:
+                    res = await up(request).fetch(ds.service, {**ds.params, "fields": ",".join(ds.fields)},
+                                                  visible_cap=ds.a_share)
+                except (UpstreamError, RouteRejected):
+                    return {"status": "upstream_error", "dataset": dataset, "rows": []}     # 不进缓存
+                return gate.stamp({"status": "ok" if res.rows else "empty", "dataset": dataset,
+                                   "rows": normalize(ds, res.rows)}, p)
+            return await public_cached(request, ["mp", dataset], produce)
 
         @app.get("/api/v1/public/supplement/{name}")
         async def public_supplement(request: Request, name: str = Path(..., pattern=r"^[a-z0-9_]{1,40}$")):

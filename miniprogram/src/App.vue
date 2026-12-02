@@ -20,5 +20,6 @@ page { background: #f6f7f9; color: #1c2330; font-size: 28rpx; }
 .state { text-align: center; padding: 80rpx 20rpx; color: #6b7484; }
 .btn { background: #2f5d9b; color: #fff; border-radius: 12rpx; padding: 18rpx; text-align: center; margin-top: 16rpx; }
 .btn.ghost { background: #eaf1fb; color: #2f5d9b; }
+.tag { margin-left: 10rpx; }
 .foot { color: #9aa3b2; font-size: 22rpx; text-align: center; padding: 30rpx 20rpx 60rpx; }
 </style>
