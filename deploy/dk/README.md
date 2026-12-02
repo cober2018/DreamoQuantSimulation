@@ -153,6 +153,8 @@ sudo nginx -t && sudo systemctl reload nginx
 
 nginx 草案要点：`/api/` 覆盖写 `X-Forwarded-For $remote_addr`（配合 uvicorn `--proxy-headers --forwarded-allow-ips=127.0.0.1`，限流和封禁按真实 IP，客户端伪造的头无效）；API 响应 `no-store`、不走 `proxy_cache`；CSP 只允许同源；HSTS 不带 `includeSubDomains`。
 
+**首页预渲染与 404（ZS-150，2026-12-02）**：`build:prod` 会多生成 `spa.html`（其他路由回退用的壳页）、`404.html`、`sitemap.xml`、`robots.txt`、`llms.txt`，`index.html` 只给首页（带静态正文、canonical、OG）。nginx 配置同时改为「前端已有的路由回退 spa.html，其余 404」。**前端和 nginx 配置要连着一次发完**：只发前端不改 nginx，所有路由都会回退到带首页 canonical 的 index.html。新加前端路由时，nginx 里那条路由正则要一起加（`verify_zs150` 会逐个核对）。
+
 **前端换成 React 版后的发布注意（2026-11-23）**：发布命令不变（`cd web && npm ci && npm run build:prod`，看到 `SCAN OK`），本地 Node 要 20.19+ 或 22.12+。
 - 先发网关，再发前端：新总览页要用网关新增的补充视图 `limit_history`、`breadth_history`；旧前端不受新网关影响。
 - 发布后标题字体会从系统字体变成设计稿的宋体（`/fonts/zx-serif.woff2` 这次随前端发出；旧版取不到，线上一直在用系统字体）。
