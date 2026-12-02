@@ -5,7 +5,7 @@
 - 港股、日韩和美股的日期不同；同一个指数、同一个宏观指标各有一条更早的旧行（要被丢掉）；
 - 合同多给、页面不显示的字段（change_20d_pct、exchange、previous_value、consensus_value、influential），返回里不能出现；
 - 白名单以外的品种（LME 铝、COMEX 铜、COMEX 白银、EIA 现货、联邦基金有效利率），返回里不能出现；
-- 日历里有「其他」类别的事件，小程序不显示。
+- 日历里有「其他」类别的事件，小程序不显示；有一条标题带股票代码的行业事件，网关整条丢掉。
 不做个股（用户 12-02）：没有个股行情和财务数据；日历里有一条头部公司财报的「行业事件」（用户 12-02 定可以显示，只给日期和事件名）。
 
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-02_build_mp_fixtures.py [输出目录，默认 backend/fixtures]
@@ -81,6 +81,7 @@ def build(out: Path) -> None:
           ("2026-12-05", "21:30", "美国", "宏观事件", "美国 美国季调后非农就业人口变动(十一月)", True, "12.0万", "15.0万", None),
           ("2026-12-09", "09:30", "中国", "宏观事件", "中国 中国CPI年率(十一月)", True, "0.4%", "0.5%", None),
           ("2026-12-10", None, "中国", "行业事件", "中国国际半导体设备展", True, None, None, None),
+          ("2026-12-10", None, "中国", "行业事件", "宁德时代(300750.SZ)新品发布会", True, None, None, None),  # 带股票代码：网关整条丢掉
           ("2026-12-11", "03:00", "美国", "宏观事件", "美联储利率决议", True, "4.75%", "4.50%", None),
           ("2026-12-12", None, "中国", "其他", "全国碳市场年度履约截止", True, None, None, None)]
     calendar = [{"date": d, "time": t, "country": c, "category": k, "title": ti, "influential": inf, "previous_value": pv,

@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import logging
 from datetime import timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -16,8 +17,10 @@ from .public_modules import (
     BREADTH, FACTS, LADDER, POOL_CURRENT, IDX_TYPES, INDUSTRY_RENAME, _date, _latest, _source,
 )
 from .content_scope import gap
-from .mp_datasets import CALENDAR, CALENDAR_CATEGORIES, CALENDAR_SCOPE
+from .mp_datasets import CALENDAR, CALENDAR_CATEGORIES, CALENDAR_SCOPE, stock_code_hits
 from .upstream import Upstream, UpstreamError
+
+log = logging.getLogger(__name__)
 
 # 服务/视图 → 向 miniprogram 账号请求的字段（只列小程序页面显示或算显示值要用的）
 MP_FIELDS: Dict[tuple, List[str]] = {
@@ -106,6 +109,13 @@ async def calendar(up: Upstream, trade_date: Optional[str] = None, days: int = 1
     start = up.clock().astimezone(timezone(timedelta(hours=8))).date()
     events = [{ours: e.get(theirs) for theirs, ours in CALENDAR.fields.items()} for e in res.rows if isinstance(e, dict)]
     events = [e for e in events if e.get("category") in CALENDAR_CATEGORIES]
+    kept = []
+    for e in events:            # 标题带股票代码（上游内容我们控制不了）：整条不显示，日志只记日期和类别，不记标题
+        if stock_code_hits(e.get("title")):
+            log.warning("小程序日历：标题含股票代码，已丢掉一条事件 date=%s category=%s", e.get("event_date"), e.get("category"))
+        else:
+            kept.append(e)
+    events = kept
     events.sort(key=lambda e: (str(e.get("event_date") or ""), str(e.get("event_time") or "")))
     data = {"window": {"start_date": start.isoformat(), "end_date": (start + timedelta(days=days - 1)).isoformat(),
                        "complete": None},

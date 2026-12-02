@@ -10,8 +10,11 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
+
+from .supplement import INDEX_CODES
 
 # 任何数据集返回里都不能出现的字段（不放股价和估值，也不出现买卖推荐）：按下划线拆开的词逐个比对
 BANNED_FIELD_TOKENS = frozenset({"price", "cap", "pe", "pb", "ps", "valuation", "target", "rating", "recommend"})
@@ -92,6 +95,16 @@ CALENDAR = Part(MO, "calendar", {"date": "event_date", "time": "event_time", "co
 # 显示范围：influential 只给有影响力的事件，all 给全部。用户还没确认分类规则和范围（DA-224 回执第 3 节），先按 influential
 CALENDAR_SCOPE = "influential"
 CALENDAR_CATEGORIES = ("宏观事件", "行业事件")      # 「其他」不显示
+
+# 日历标题里的股票代码（不做个股）：六位代码（中文紧挨着也算，可带 .SH/.SZ/.BJ）、单独的 .SH/.SZ/.BJ 后缀、港股 4–5 位 .HK。
+# 指数代码不算。网关输出（mp_pages.calendar 整条丢掉）和检查（verify_zs146 的扫描）共用这一份。
+STOCK_CODE = re.compile(r"(?<!\d)\d{6}(?:\.(?:SH|SZ|BJ)(?![A-Za-z]))?(?!\d)|\.(?:SH|SZ|BJ)(?![A-Za-z])"
+                        r"|(?<!\d)\d{4,5}\.HK(?![A-Za-z])", re.I)
+NOT_STOCK = frozenset(INDEX_CODES) | {"399001.SZ"}
+
+
+def stock_code_hits(text) -> List[str]:
+    return [m.group(0) for m in STOCK_CODE.finditer(str(text or "")) if m.group(0).upper() not in NOT_STOCK]
 
 
 def _change(now, before) -> Optional[float]:

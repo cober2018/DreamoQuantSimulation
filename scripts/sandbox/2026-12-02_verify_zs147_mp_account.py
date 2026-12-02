@@ -306,8 +306,10 @@ def verify_configured():
                       if k.startswith("calendar|"))["rows"]
         cols = (("event_date", "date"), ("event_time", "time"), ("country", "country"), ("category", "category"),
                 ("title", "title"), ("previous_value", "previous_value"), ("actual_value", "actual_value"))
-        want = [tuple(e.get(t) for _, t in cols) for e in src_ev if e["category"] in ("宏观事件", "行业事件")]
-        check("日历：日期、时间、国家、类别、标题、前值、公布值和中台一致，「其他」不显示",
+        from insight_api.mp_datasets import stock_code_hits
+        want = [tuple(e.get(t) for _, t in cols) for e in src_ev
+                if e["category"] in ("宏观事件", "行业事件") and not stock_code_hits(e["title"])]
+        check("日历：日期、时间、国家、类别、标题、前值、公布值和中台一致，「其他」和标题带股票代码的不显示",
               [tuple(e.get(o) for o, _ in cols) for e in pe] == want and len(pe) == 6, (pe[:2], want[:2]))
         check("日历窗口照常给出", (D(bodies["calendar"]).get("window") or {}).get("start_date") is not None,
               D(bodies["calendar"]).get("window"))

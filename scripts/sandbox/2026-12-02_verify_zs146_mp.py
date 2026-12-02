@@ -41,8 +41,7 @@ STOCK_FIELDS = {"stock_code", "stock_name", "ts_code", "symbol_name", "revenue",
 STOCK_WORDS = ("AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "BABA", "苹果", "英伟达", "特斯拉", "阿里巴巴", "贵州茅台", "宁德时代",
                "财报", "营收", "净利润", "每股收益")
 CN_CODE = re.compile(r"\b\d{6}\.(?:SH|SZ|BJ)\b")
-# 行业事件标题里仍要拦的股票代码：六位数字（前后不是数字，中文紧挨着也算）、.SH/.SZ/.BJ 后缀、港股 4–5 位代码 .HK
-TITLE_CODE = re.compile(r"(?<!\d)\d{6}(?:\.(?:SH|SZ|BJ)(?![A-Za-z]))?(?!\d)|\.(?:SH|SZ|BJ)(?![A-Za-z])|(?<!\d)\d{4,5}\.HK(?![A-Za-z])", re.I)
+# 行业事件标题里仍要拦的股票代码：规则和网关共用 mp_datasets.stock_code_hits（ZS-148），不另写一份
 INDUSTRY_EVENT = "行业事件"
 
 
@@ -90,7 +89,8 @@ def response_hits(text):
     hits = []
     for e in events:
         if isinstance(e, dict) and e.get("category") == INDUSTRY_EVENT and isinstance(e.get("title"), str):
-            hits += [m.group(0) for m in TITLE_CODE.finditer(e["title"]) if m.group(0) not in index_codes()]
+            from insight_api.mp_datasets import stock_code_hits
+            hits += stock_code_hits(e["title"])
             e["title"] = ""
     return hits + stock_hits(json.dumps(body, ensure_ascii=False))
 

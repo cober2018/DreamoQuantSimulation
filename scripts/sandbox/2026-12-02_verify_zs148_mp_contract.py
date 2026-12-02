@@ -13,6 +13,7 @@
 """
 import importlib.util
 import json
+import logging
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -174,7 +175,16 @@ def verify_http():
         main._public_cache.clear()
         app.state.gate.limiter._hits.clear()
         n1 = len(calls)
+        records = []
+
+        class Grab(logging.Handler):
+            def emit(self, rec):
+                records.append(rec)
+        lg = logging.getLogger("insight_api.mp_pages")
+        grab = Grab(level=logging.WARNING)
+        lg.addHandler(grab)
         cal = tc.get("/api/v1/public/calendar").json()
+        lg.removeHandler(grab)
         cc = [c for c in calls[n1:] if c["service"] == "public-macro-overview"]
         check("日历：只向 macro-overview/calendar 要页面显示的字段，带小程序 Key",
               len(cc) == 1 and cc[0]["view"] == "calendar" and set(cc[0]["fields"]) == CAL_FIELDS and cc[0]["key"] == MP_KEY, cc)
@@ -186,6 +196,20 @@ def verify_http():
         check("日历：每条有日期、时间、国家、类别、标题、前值、公布值，没有预期值和有影响力标记",
               all(set(e) == {"event_date", "event_time", "country", "category", "title", "previous_value", "actual_value"} for e in ev),
               ev[:1])
+        src_titles = [r["title"] for k, v in json.loads((fx / "public-macro-overview.json").read_text()).items()
+                      if k.startswith("calendar|") for r in v["rows"]]
+        coded = [t for t in src_titles if "300750.SZ" in t]
+        check("日历：夹具里标题带股票代码的行业事件不出现在公开接口输出里（网关整条丢掉）",
+              coded and not any("300750" in str(e) for e in ev) and "300750" not in json.dumps(cal, ensure_ascii=False), coded)
+        msgs = [r.getMessage() for r in records]
+        check("日历：丢掉时日志记一条，只有事件日期和类别，不记标题",
+              len(msgs) == 1 and "2026-12-10" in msgs[0] and "行业事件" in msgs[0]
+              and "宁德" not in msgs[0] and "300750" not in msgs[0], msgs)
+        from insight_api import mp_datasets as M
+        check("日历：网关和检查共用同一份股票代码规则（mp_datasets.stock_code_hits）",
+              sys.modules["insight_api.mp_pages"].stock_code_hits is M.stock_code_hits
+              and "stock_code_hits" in (ROOT / "scripts/sandbox/2026-12-02_verify_zs146_mp.py").read_text(encoding="utf-8")
+              and "TITLE_CODE" not in (ROOT / "scripts/sandbox/2026-12-02_verify_zs146_mp.py").read_text(encoding="utf-8"))
         w = (cal.get("data") or {}).get("window") or {}
         check("日历窗口：从今天起 14 天", w.get("start_date") == "2026-12-02" and w.get("end_date") == "2026-12-15", w)
 
