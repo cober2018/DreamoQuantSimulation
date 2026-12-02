@@ -68,6 +68,8 @@ class Settings:
     service_wechat: str = ""
     # 上线门槛测试名单：名单里的账号在付费开关关闭时也能购买「测试套餐」；名单外行为不变。测试完必须清空并重启
     pay_test_users: frozenset = frozenset()
+    # 上游缓存的内存上限（ZS-144）：按估算的实际内存算，超过就淘汰最久没用的
+    cache_max_mb: int = 200
     # 注册自动发券记下的邮箱摘要保留天数（ZS-143 二期审查 1），防止注销后用同一邮箱重复领
     voucher_email_keep_days: int = 365
     # 在线支付（ZS-140 第二部分）。渠道参数只有名字进仓库，值和密钥文件由用户在服务器上填
@@ -152,6 +154,7 @@ def load_settings() -> Settings:
         upstream_timeout=float(os.getenv("INSIGHT_UPSTREAM_TIMEOUT", "15")),
         access_token=os.getenv("INSIGHT_ACCESS_TOKEN", ""),
         cache_ttl=int(os.getenv("INSIGHT_CACHE_TTL", "60")),
+        cache_max_mb=int(os.getenv("INSIGHT_CACHE_MAX_MB", "200") or 200),
         fixture_dir=Path(os.getenv("INSIGHT_FIXTURE_DIR", str(FIXTURE_DIR))),
         auth_mode=os.getenv("INSIGHT_AUTH_MODE", "required").strip().lower(),
         jwt_secrets=tuple(x for x in (os.getenv("INSIGHT_JWT_SECRET", ""), os.getenv("INSIGHT_JWT_SECRET_PREVIOUS", "")) if x),
@@ -200,6 +203,8 @@ def load_settings() -> Settings:
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise ConfigError("INSIGHT_EMAIL_VERIFY=1 时必须设置 INSIGHT_SMTP_HOST / USER / PASSWORD 和 INSIGHT_MAIL_FROM")
+    if not 1 <= settings.cache_max_mb <= 4096:
+        raise ConfigError("INSIGHT_CACHE_MAX_MB 须在 1 到 4096 之间")
     if not 30 <= settings.voucher_email_keep_days <= 3650:
         raise ConfigError("INSIGHT_VOUCHER_EMAIL_KEEP_DAYS 须在 30 到 3650 之间")
     if bool(settings.trial_role) != bool(settings.trial_until):
