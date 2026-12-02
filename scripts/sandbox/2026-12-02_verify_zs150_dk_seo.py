@@ -160,6 +160,10 @@ def main():
     if shutil.which("nginx") is None:
         check("本机有 nginx（Homebrew）", False, "找不到 nginx")
         return finish()
+    if not (DIST / "spa.html").exists():
+        check("web/dist 是这次 build:prod 的产物", False,
+              "web/dist/spa.html 不存在：先在 web 里 npm ci（有了 node_modules 脚本会自己构建），或者手动 npm run build:prod")
+        return finish()
     S = site()
     spa = (DIST / "spa.html").read_text(encoding="utf-8")
     home_file = (DIST / "index.html").read_text(encoding="utf-8")
