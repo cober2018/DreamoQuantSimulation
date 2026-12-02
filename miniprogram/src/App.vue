@@ -1,9 +1,6 @@
 <script>
-import { restore } from './utils/auth'
-
-export default {
-  onLaunch() { restore() },
-}
+// 小程序不登录（ZS-145）：只读网关的公开接口
+export default {}
 </script>
 
 <style>
@@ -23,6 +20,5 @@ page { background: #f6f7f9; color: #1c2330; font-size: 28rpx; }
 .state { text-align: center; padding: 80rpx 20rpx; color: #6b7484; }
 .btn { background: #2f5d9b; color: #fff; border-radius: 12rpx; padding: 18rpx; text-align: center; margin-top: 16rpx; }
 .btn.ghost { background: #eaf1fb; color: #2f5d9b; }
-.input { border: 1rpx solid #e3e6eb; border-radius: 10rpx; padding: 16rpx; margin-top: 12rpx; background: #fff; }
 .foot { color: #9aa3b2; font-size: 22rpx; text-align: center; padding: 30rpx 20rpx 60rpx; }
 </style>

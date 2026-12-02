@@ -1,7 +1,7 @@
 {
-  "name": "知数星耀量化平台",
+  "name": "知数星耀",
   "appid": "",
-  "description": "信息汇总与历史数据统计",
+  "description": "免费的市场数据工具",
   "versionName": "0.1.0",
   "versionCode": "1",
   "mp-weixin": {
@@ -9,6 +9,6 @@
     "setting": { "urlCheck": false, "es6": true, "minified": true },
     "usingComponents": true
   },
-  "h5": { "title": "知数星耀量化平台" },
+  "h5": { "title": "知数星耀" },
   "vueVersion": "3"
 }
