@@ -297,8 +297,13 @@ def verify_sources():
     login = (ROOT / "web/src/pages/Login.tsx").read_text(encoding="utf-8")
     check("登录页：忘记密码入口", "/forgot-password" in login)
     check("找回页存在", (ROOT / "web/src/pages/ForgotPassword.tsx").exists())
-    mine = (ROOT / "miniprogram/src/pages/mine/index.vue").read_text(encoding="utf-8")
-    check("小程序：注销入口、不提供邮箱绑定", "/api/v1/account/delete" in mine and "/api/v1/account/email" not in mine)
+    # ZS-145：小程序改为免登录的公开数据工具，「我的」页已删除。原来查「我的」页的注销、兑换、退出所有设备，
+    # 改为断言小程序代码里没有任何登录、账号、注销、兑换、购买入口
+    mp = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "miniprogram/src").rglob("*") if p.suffix in (".vue", ".js", ".json"))
+    bad = [w for w in ("/api/v1/auth/", "/api/v1/account/", "/api/v1/invite", "/api/v1/orders", "购买", "会员", "注销", "兑换")
+           if w in mp]
+    check("小程序：没有「我的」页，没有登录、账号、注销、兑换、购买入口",
+          not (ROOT / "miniprogram/src/pages/mine/index.vue").exists() and not bad, bad)
     users = (ROOT / "web/src/components/admin/UsersTab.tsx").read_text(encoding="utf-8")
     check("后台：删除用户", "confirm_username" in users and "'DELETE'" in users)
 

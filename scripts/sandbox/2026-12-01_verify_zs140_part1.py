@@ -119,10 +119,13 @@ def verify_sources():
     acc = (ROOT / "web/src/pages/Account.tsx").read_text(encoding="utf-8")
     check("网页账号页：兑换面板不再受付费开关控制", "<BlurFade delay={0.12}><RedeemPanel /></BlurFade>" in acc and "payOn() && <BlurFade delay={0.12}>" not in acc)
     check("网页账号页：有退出所有设备", "/api/v1/auth/logout-all" in acc)
-    mine = (ROOT / "miniprogram/src/pages/mine/index.vue").read_text(encoding="utf-8")
-    block = re.search(r'<view([^>]*)>\s*<view class="card-title">邀请码兑换', mine)
-    check("小程序：兑换卡片不再受付费开关控制", block and "payOn" not in block.group(1), block and block.group(0))
-    check("小程序：有退出所有设备", "/api/v1/auth/logout-all" in mine)
+    # ZS-145：小程序改为免登录的公开数据工具，「我的」页已删除。原来查「我的」页的注销、兑换、退出所有设备，
+    # 改为断言小程序代码里没有任何登录、账号、注销、兑换、购买入口
+    mp = "\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "miniprogram/src").rglob("*") if p.suffix in (".vue", ".js", ".json"))
+    bad = [w for w in ("/api/v1/auth/", "/api/v1/account/", "/api/v1/invite", "/api/v1/orders", "购买", "会员", "注销", "兑换")
+           if w in mp]
+    check("小程序：没有「我的」页，没有登录、账号、注销、兑换、购买入口",
+          not (ROOT / "miniprogram/src/pages/mine/index.vue").exists() and not bad, bad)
     users = (ROOT / "web/src/components/admin/UsersTab.tsx").read_text(encoding="utf-8")
     check("后台：开关关时用免费开通对话框（只提交 role/days/note）", "FreeGrantDialog" in users and "{ role, days: n, note }" in users)
     for f in ("web/src/components/site/SiteFooter.tsx", "site/src/components/SiteFooter.astro"):
