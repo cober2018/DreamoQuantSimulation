@@ -369,8 +369,13 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
             return f"mock-{code[5:]}", True
         raise HTTPException(503, "微信登录尚未开通")
 
+    def mp_login_on():
+        if not settings.mp_login_enabled:
+            raise HTTPException(503, "微信登录尚未开通")
+
     @r.post("/auth/wechat")
     async def wechat_login(body: WechatIn, request: Request):
+        mp_login_on()
         ip = client_ip(request)
         openid, mock = await wechat_openid(body.code)
         user = access.store.q1("SELECT * FROM users WHERE wechat_openid=?", (openid,))
@@ -396,6 +401,7 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
 
     @r.post("/auth/wechat/bind")
     def wechat_bind(body: WechatBindIn, request: Request):
+        mp_login_on()
         p = gate.principal(request, require_signature=True)
         if p.client != "mp":
             raise HTTPException(403, "仅小程序会话可绑定")

@@ -72,7 +72,8 @@ export function RolePolicy() {
   }, [cat])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] })
-  function addRole() { upd((w) => { w.routes[sel] = Object.keys(accounts)[0]; w.roles![sel] = { pages: {}, history_days: 5, max_sessions: 1, entries: ['web'], admin_console: false } }) }
+  // public（小程序公开）：路由账号只能和 free 相同，不需要入口；公开接口只给最新一天
+  function addRole() { upd((w) => { w.routes[sel] = sel === 'public' ? (w.routes.free || Object.keys(accounts)[0]) : Object.keys(accounts)[0]; w.roles![sel] = { pages: {}, history_days: sel === 'public' ? 1 : 5, max_sessions: 1, entries: sel === 'public' ? [] : ['web'], admin_console: false } }) }
   function removeRole() { upd((w) => { delete w.roles![sel]; delete w.routes[sel] }) }
   function toggleEntry(e: string, on: boolean) { upd((w) => { const c = w.roles![sel]; c.entries = on ? [...new Set([...c.entries, e])] : c.entries.filter((x) => x !== e) }) }
   function togglePage(p: any, on: boolean) { upd((w) => { const c = w.roles![sel]; if (on) c.pages[p.page] = selectable(p).map((i: any) => i.id); else delete c.pages[p.page] }) }
@@ -180,7 +181,7 @@ export function RolePolicy() {
                     className={cn('relative block w-full cursor-pointer rounded-md px-3 py-2.5 text-left', sel === r.name ? 'bg-accent' : 'hover:bg-surface-hover')}>
                     {sel === r.name && <span className="absolute inset-y-2.5 left-0 w-0.5 rounded bg-primary" />}
                     <div className="text-sm"><strong className="font-medium">{r.label}</strong> <small className="text-ink-3">{r.name}</small></div>
-                    <div className="mt-0.5 text-xs text-ink-3">{work.roles![r.name] ? `${work.routes[r.name]} · ${Object.keys(work.roles![r.name].pages).length} 个看板 · ${countSel(r.name)} 项指标` : '未加入策略（该角色的请求会被拒绝）'}</div>
+                    <div className="mt-0.5 text-xs text-ink-3">{work.roles![r.name] ? `${work.routes[r.name]} · ${Object.keys(work.roles![r.name].pages).length} 个看板 · ${countSel(r.name)} 项指标` : r.name === 'public' ? '未加入策略：小程序公开接口照免费档' : '未加入策略（该角色的请求会被拒绝）'}</div>
                   </button>
                 ))}
               </aside>
@@ -194,7 +195,7 @@ export function RolePolicy() {
                       {sel !== 'admin' && !builtin(sel) && <Button size="xs" variant="outline" onClick={removeRole}>移出策略</Button>}</div>
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
                       <label className="flex items-center gap-2">路由账号
-                        <NativeSelect value={work.routes[sel]} onChange={(e) => upd((w) => { w.routes[sel] = e.target.value })}>{Object.keys(accounts).map((a) => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
+                        <NativeSelect value={work.routes[sel]} disabled={sel === 'public'} onChange={(e) => upd((w) => { w.routes[sel] = e.target.value; if (sel === 'free' && w.routes.public) w.routes.public = e.target.value })}>{Object.keys(accounts).map((a) => <option key={a} value={a}>{a}</option>)}</NativeSelect></label>
                       <label className="flex items-center gap-2">可查历史（交易日）<Input type="number" min={1} max={250} value={cfg.history_days} onChange={(e) => upd((w) => { w.roles![sel].history_days = Number(e.target.value) })} className="h-9 w-20" /></label>
                       <label className="flex items-center gap-2">同时在线会话数<Input type="number" min={1} max={20} value={cfg.max_sessions} onChange={(e) => upd((w) => { w.roles![sel].max_sessions = Number(e.target.value) })} className="h-9 w-20" /></label>
                       {(['web', 'mp', 'mcp'] as const).map((e) => <label key={e} className="flex cursor-pointer items-center gap-2"><Checkbox checked={cfg.entries.includes(e)} onCheckedChange={(c) => toggleEntry(e, !!c)} />{e === 'web' ? '网页可登录' : e === 'mp' ? '小程序可登录' : 'MCP 数据服务'}</label>)}

@@ -54,7 +54,7 @@ function GrantDialog({ user, plans, onClose }: { user: any; plans: any[]; onClos
 // 付费开关关闭时（DK2）后端只接受「角色 + 天数」的免费开通：不选套餐、不记金额
 function FreeGrantDialog({ user, roles, onClose }: { user: any; roles: any[]; onClose: () => void }) {
   const act = useAdminAct()
-  const choices = roles.filter((r) => r.name !== 'admin' && r.name !== 'free')
+  const choices = roles.filter((r) => r.name !== 'admin' && r.name !== 'free' && r.name !== 'public')
   const [role, setRole] = useState('')
   const [days, setDays] = useState('30')
   const [note, setNote] = useState('')

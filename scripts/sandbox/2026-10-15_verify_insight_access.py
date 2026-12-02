@@ -319,7 +319,7 @@ def main():
         check("用户限流: 超出每分钟上限返回 429", 429 in spam, set(spam))
 
     # 微信登录
-    app = make_app(INSIGHT_MP_MOCK_LOGIN="1")
+    app = make_app(INSIGHT_MP_MOCK_LOGIN="1", INSIGHT_MP_LOGIN_ENABLED="1")
     with TestClient(app) as tc:
         r = tc.post("/api/v1/auth/wechat", json={"code": "mock:tester", "accept_terms": True})
         body = r.json()

@@ -105,7 +105,8 @@ class TierRouter:
         if self._active is None:
             raise RouteRejected("没有生效的路由规则")
         version, routes = self._active
-        account = routes.get(ctx.role)
+        # 小程序公开等级（ZS-145）只能用免费档的账号取数：数据中台那一层也只给免费字段
+        account = routes.get("free" if ctx.role == "public" else ctx.role)
         if not account:
             raise RouteRejected(f"等级 {ctx.role} 未登记路由")
         key = self._keys.get(account, "")
@@ -221,6 +222,8 @@ class PolicyService:
                 raise PolicyError(422, f"角色 {role} 的账号无效: {account}")
         if "admin" not in routes:
             raise PolicyError(422, "不能生成让 admin 失去路由账号的版本")
+        if "public" in routes and routes["public"] != routes.get("free"):
+            raise PolicyError(422, "public（小程序公开）只能用和 free 相同的路由账号")
         out: Dict[str, Any] = {"routes": dict(sorted(routes.items()))}
         if "roles" in policy:
             from .access.policy import PolicyInvalid, validate_roles

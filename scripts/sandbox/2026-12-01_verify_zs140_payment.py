@@ -660,7 +660,7 @@ def verify_http():
 
     # ---- 开关打开 + 模拟渠道：整条用户路径 ----
     with TestClient(make_app(INSIGHT_PAYMENT_ENABLED="1", INSIGHT_PAY_CHANNELS="mock", INSIGHT_PAY_PUBLIC_BASE="http://testserver",
-                             INSIGHT_SERVICE_WECHAT="知数星耀服务号", INSIGHT_MP_MOCK_LOGIN="1"), base_url="http://testserver") as tc:
+                             INSIGHT_SERVICE_WECHAT="知数星耀服务号", INSIGHT_MP_MOCK_LOGIN="1", INSIGHT_MP_LOGIN_ENABLED="1"), base_url="http://testserver") as tc:
         adm = admin(tc)
         plan = adm.post("/api/v1/admin/plans", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000}).json()["id"]
         adm.put(f"/api/v1/admin/plans/{plan}", json={"name": "VIP 月卡", "role": "vip", "duration_days": 30, "price_cents": 3000, "listed": True})

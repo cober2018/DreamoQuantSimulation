@@ -40,6 +40,8 @@ class Settings:
     wechat_appid: str = ""
     wechat_secret: str = ""
     mp_mock_login: bool = False
+    # 小程序微信登录总开关（ZS-145）：默认关闭，关闭时 /auth/wechat 和 /auth/wechat/bind 一律 503，不看 APPID
+    mp_login_enabled: bool = False
     # 过渡期旧 Key：只用于 review-*；未设置时 review-* 沿用 INSIGHT_UPSTREAM_API_KEY（切换前的兼容）
     legacy_api_key: str = ""
     # 等级账号名 → Key（D2）：insight-svip 用 INSIGHT_UPSTREAM_API_KEY，其余用 INSIGHT_UPSTREAM_API_KEY_<后缀>
@@ -166,6 +168,7 @@ def load_settings() -> Settings:
         wechat_appid=os.getenv("INSIGHT_WECHAT_APPID", "").strip(),
         wechat_secret=os.getenv("INSIGHT_WECHAT_SECRET", "").strip(),
         mp_mock_login=os.getenv("INSIGHT_MP_MOCK_LOGIN", "") == "1",
+        mp_login_enabled=os.getenv("INSIGHT_MP_LOGIN_ENABLED", "") == "1",
         legacy_api_key=os.getenv("INSIGHT_UPSTREAM_LEGACY_API_KEY", ""),
         account_keys=tuple(sorted(account_keys(os.getenv("INSIGHT_UPSTREAM_API_KEY", ""), dict(os.environ)).items())),
         policy_require_second_approver=os.getenv("INSIGHT_POLICY_REQUIRE_SECOND_APPROVER", "") == "1",

@@ -44,7 +44,7 @@ def make_app(smtp=True, **env):
     DB["path"] = f"{tmp}/t.sqlite3"
     os.environ.update({"INSIGHT_DATA_MODE": "fixture", "INSIGHT_ENV": "development", "INSIGHT_DB_PATH": DB["path"],
                        "INSIGHT_JWT_SECRET": secrets.token_urlsafe(48), "INSIGHT_BOOTSTRAP_ADMIN_USER": "root",
-                       "INSIGHT_BOOTSTRAP_ADMIN_PASSWORD": "Init-Passw0rd-1", "INSIGHT_MP_MOCK_LOGIN": "1", **env})
+                       "INSIGHT_BOOTSTRAP_ADMIN_PASSWORD": "Init-Passw0rd-1", "INSIGHT_MP_MOCK_LOGIN": "1", "INSIGHT_MP_LOGIN_ENABLED": "1", **env})
     if smtp:
         os.environ.update({"INSIGHT_SMTP_HOST": "smtp.invalid", "INSIGHT_SMTP_USER": "u", "INSIGHT_SMTP_PASSWORD": "p",
                            "INSIGHT_MAIL_FROM": "noreply@invalid"})

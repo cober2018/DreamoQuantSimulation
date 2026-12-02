@@ -104,7 +104,7 @@ class Vouchers:
             raise AccessError(422, "请设置有效期：领取后有效天数，或固定到期日")
         roles = [r.strip() for r in (data.get("roles") or "").split(",") if r.strip()]
         for r in roles:
-            if r == "admin" or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (r,)):
+            if r in ("admin", "public") or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (r,)):
                 raise AccessError(422, f"适用等级无效：{r}")
         out["roles"] = ",".join(roles)
         status = data.get("status", "active")

@@ -144,7 +144,7 @@ def unit_checks():
 def app_checks(TestClient):
     import os
     fx = fixture_dir()
-    app = make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_PUBLIC_PAGES="themes,industries", INSIGHT_MP_MOCK_LOGIN="1",
+    app = make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_PUBLIC_PAGES="themes,industries", INSIGHT_MP_MOCK_LOGIN="1", INSIGHT_MP_LOGIN_ENABLED="1",
                    INSIGHT_MCP_ENABLED="1", INSIGHT_MCP_USERS="svipuser")
     dbp = os.environ["INSIGHT_DB_PATH"]
     with TestClient(app, base_url="http://testserver") as tc:

@@ -19,7 +19,11 @@ BUILTIN_ROLES = {
     "vip": "VIP",
     "svip": "SVIP",
     "admin": "管理员",
+    # ZS-145：小程序免登录公开接口用的等级。不能分配给任何账号；没单独配置时权限照免费档
+    "public": "小程序公开（不分配给账号）",
 }
+# 不能分配给账号的等级（改账号、邀请码、后台开通、套餐、代金券、试用都拒绝）
+UNASSIGNABLE_ROLES = frozenset({"public"})
 
 PAGE_PERMS = ["page.overview", "page.participation", "page.industries", "page.themes", "page.history", "page.calendar"]
 # 数值型权限点: 值是数字; 其余为布尔 (存在即授予)
@@ -167,7 +171,8 @@ class Store:
         with self.tx() as c:
             for role, label in BUILTIN_ROLES.items():
                 c.execute("INSERT OR IGNORE INTO roles(name,label,builtin) VALUES(?,?,1)", (role, label))
-                if c.execute("SELECT COUNT(*) FROM role_permissions WHERE role=?", (role,)).fetchone()[0] == 0:
+                if role in DEFAULT_ROLE_PERMS and \
+                        c.execute("SELECT COUNT(*) FROM role_permissions WHERE role=?", (role,)).fetchone()[0] == 0:
                     for perm, val in DEFAULT_ROLE_PERMS[role].items():
                         c.execute("INSERT INTO role_permissions(role,perm,value) VALUES(?,?,?)", (role, perm, val))
             c.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('role_version','1')")

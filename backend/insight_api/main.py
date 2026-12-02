@@ -11,16 +11,19 @@ from typing import Literal, Optional
 
 import os
 import secrets as _secrets
+import json
 import time
+from collections import OrderedDict
 from dataclasses import replace
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 
 from .access.gate import Gate, client_ip
 from .access.routes import build_router
-from .access.service import AccessService
+from .access.service import AccessService, Principal
 from .access.store import Store
 from .mcp import McpPages, build_mcp_router
 
@@ -40,6 +43,15 @@ DATE_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 PRICING_PER_MIN = 60
 PRICING_CACHE_SECONDS = 30
 EXPORT_LIMITS = (10, 200)
+# 小程序免登录公开接口（ZS-145）：按 public 等级取数、裁剪；每 IP、全站各有每分钟上限；整份响应缓存 5 分钟
+PUBLIC_PER_IP_MIN = 60
+PUBLIC_GLOBAL_PER_MIN = 1200
+PUBLIC_CACHE_SECONDS = 300
+PUBLIC_CACHE_MAX = 1000
+PUBLIC_PAGES = ("overview", "participation", "industries", "themes", "calendar")   # 开盘五分钟（history）不公开
+# 只给最新可见日（用户 12-02）：不接受 trade_date，补充数据只开不带走势序列的两项
+PUBLIC_SUPPLEMENTS = frozenset({"index_overview", "pool_counts"})
+_public_cache: "OrderedDict[str, tuple]" = OrderedDict()
 IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
 
@@ -87,11 +99,14 @@ def create_app() -> FastAPI:
         if settings.pay_test_users:
             # 只打数量，不打用户名
             logger.warning("INSIGHT_PAY_TEST_USERS 已设置（%d 个账号）：上线门槛测试模式，测试完请清空并重启", len(settings.pay_test_users))
+        if settings.trial_role == "public":
+            raise ConfigError("INSIGHT_TRIAL_ROLE 不能是 public（小程序公开等级）")
         if settings.trial_role and not access.store.q1("SELECT 1 FROM roles WHERE name=?", (settings.trial_role,)):
             raise ConfigError(f"INSIGHT_TRIAL_ROLE 不存在: {settings.trial_role}")
         if settings.bootstrap_admin_user and settings.bootstrap_admin_password:
             access.bootstrap_admin(settings.bootstrap_admin_user, settings.bootstrap_admin_password)
     gate = Gate(access, auth_off=settings.auth_mode == "off")
+    app.state.gate = gate
 
     # ---- 等级路由 (D7) ----
     store = access.store if access else None
@@ -370,6 +385,85 @@ def create_app() -> FastAPI:
     ):
         p = entitled(request, "page.calendar", trade_date)
         return await load_calendar(up(request), p, trade_date, days)
+
+    # ---- 小程序免登录公开接口（ZS-145）：public 等级 = 后台给它勾的指标；没单独配置时照免费档。
+    # 取数和裁剪走上面同一组 load_*（同一个 trim），下钻、导出、MCP 都没有公开入口；21:30 规则照旧（同一个 date_cap）
+    if access:
+        def public_principal() -> Principal:
+            # 历史天数固定为 1：策略里配多少都只给最新可见日
+            perms = {**access.role_permissions("public"), "data.history_days": 1}
+            return Principal(user_id=0, username="public", role="public", perms=perms,
+                             client="public", session="", sign_key="",
+                             extra={"indicators": access.role_indicators("public")})
+
+        def public_gate(request: Request, perm: str):
+            if "trade_date" in request.query_params:
+                raise HTTPException(400, "公开接口只提供最新数据，不接受日期参数")
+            ip = client_ip(request)
+            ok, wait = gate.limiter.hit(f"pub:{ip}", PUBLIC_PER_IP_MIN, 60)
+            if ok:
+                ok, wait = gate.limiter.hit("pub:all", PUBLIC_GLOBAL_PER_MIN, 60)
+                if not ok:
+                    gate.limiter.undo(f"pub:{ip}")
+            if not ok:
+                raise HTTPException(429, "请求过于频繁，请稍后再试", headers={"Retry-After": str(wait)})
+            p = public_principal()
+            if not p.can(perm):
+                raise HTTPException(403, "这部分数据暂未开放")
+            return bind(p, None)
+
+        async def public_cached(request: Request, parts, produce):
+            # 键里有可见日、权限版本、路由规则版本：跨过 21:30 或后台改了勾选，都是新键
+            key = json.dumps([parts, request.app.state.upstream.date_cap(), access.store.role_version(),
+                              router.active_version()], ensure_ascii=False, sort_keys=True)
+            now = time.monotonic()
+            hit = _public_cache.get(key)
+            headers = {"Cache-Control": "public, max-age=60"}
+            if hit and now < hit[0]:
+                _public_cache.move_to_end(key)
+                return JSONResponse(hit[1], headers=headers)
+            out = jsonable_encoder(await produce())
+            if isinstance(out, dict) and out.get("status") != "upstream_error":
+                _public_cache[key] = (now + PUBLIC_CACHE_SECONDS, out)
+                while len(_public_cache) > PUBLIC_CACHE_MAX:
+                    _public_cache.popitem(last=False)
+            return JSONResponse(out, headers=headers)
+
+        @app.get("/api/v1/public/supplement/{name}")
+        async def public_supplement(request: Request, name: str = Path(..., pattern=r"^[a-z0-9_]{1,40}$")):
+            from . import supplement as sup
+            if name not in sup.SUPPLEMENT or name not in PUBLIC_SUPPLEMENTS:
+                raise HTTPException(404, "没有这个补充数据")
+            p = public_gate(request, sup.SUPPLEMENT[name]["perm"])
+
+            async def produce():
+                got = await sup.load(up(request), name, None)
+                out = {"status": "ok" if got["rows"] is not None else "upstream_error", "name": name,
+                       "trade_date": None, "reason": got["reason"], "rows": got["rows"] or []}
+                return gate.stamp(out, p)
+            return await public_cached(request, ["supplement", name], produce)
+
+        @app.get("/api/v1/public/{page}")
+        async def public_page(request: Request, page: str = Path(..., pattern=r"^[a-z]{1,20}$"),
+                              idx_type: IdxType = "行业板块", days: int = Query(14, ge=1, le=60)):
+            if page not in PUBLIC_PAGES:
+                raise HTTPException(404, "没有这个公开数据")
+            p = public_gate(request, f"page.{page}")
+            u = up(request)
+            trade_date = None
+
+            async def produce():
+                if page == "overview":
+                    return await load_overview(u, p, trade_date)
+                if page == "participation":
+                    return await load_participation(u, p, trade_date)
+                if page == "industries":
+                    return await load_industries(u, p, trade_date, idx_type)
+                if page == "themes":
+                    return await load_themes(u, p, trade_date)
+                return await load_calendar(u, p, trade_date, days)
+            parts = [page, idx_type if page == "industries" else None, days if page == "calendar" else None]
+            return await public_cached(request, parts, produce)
 
     # ---- 数据导出 CSV（ZS-141）：权限点 data.export（默认 svip、admin）；只在签名网页会话里用。
     # 取数走上面同一组 load_* 和 bind()，裁剪与网页一致；涨跌停个股名单（CNT-038）不导出，按非网页端处理

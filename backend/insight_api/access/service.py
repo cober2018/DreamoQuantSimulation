@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Any, Dict, List, Optional
 
 from . import security
-from .store import ALL_PERMS, BUILTIN_ROLES, NUMERIC_PERMS, Store, sha256
+from .store import ALL_PERMS, BUILTIN_ROLES, NUMERIC_PERMS, Store, sha256, UNASSIGNABLE_ROLES
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]{3,32}$")
 LOGIN_FAIL_LIMIT, LOGIN_WINDOW = 5, 15 * 60
@@ -90,13 +90,25 @@ class AccessService:
         if hit and hit[0] == ver:
             return hit[1]
         roles = self.policy_roles()
-        if roles is not None:
+        if role == "public" and not self._has_own_config(role, roles):
+            perms = self.role_permissions("free")          # 小程序公开等级没单独配置：照免费档
+        elif roles is not None:
             from .policy import perms_for
             perms = perms_for(roles[role]) if role in roles else {}
         else:
             perms = self.legacy_role_permissions(role)
         self._perm_cache[role] = (ver, perms)
         return perms
+
+    def _has_own_config(self, role: str, roles) -> bool:
+        if roles is not None:
+            return role in roles
+        return bool(self.store.q1("SELECT 1 FROM role_permissions WHERE role=? LIMIT 1", (role,)))
+
+    @staticmethod
+    def _assignable(role: Optional[str]) -> None:
+        if role in UNASSIGNABLE_ROLES:
+            raise AccessError(422, f"{role} 等级不能分配给账号")
 
     def legacy_role_permissions(self, role: str) -> Dict[str, int]:
         rows = self.store.q("SELECT perm,value FROM role_permissions WHERE role=?", (role,))
@@ -108,6 +120,8 @@ class AccessService:
         if roles is None:
             return None
         from .policy import allowed_indicators
+        if role == "public" and role not in roles:
+            role = "free"                                    # 小程序公开等级没加入策略：照免费档
         return allowed_indicators(roles[role]) if role in roles else set()
 
     def trial_active(self) -> bool:
@@ -595,6 +609,7 @@ class AccessService:
             raise AccessError(422, "目标角色不存在")
         if role == "admin":
             raise AccessError(422, "邀请码不能授予管理员角色")
+        self._assignable(role)
         if not (1 <= duration_days <= 3650 and 1 <= count <= 200 and 1 <= max_uses <= 10000):
             raise AccessError(422, "天数/数量/次数超出范围")
         codes = []
@@ -699,6 +714,7 @@ class AccessService:
             role, days = plan["role"], plan["duration_days"]
         if not role or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)) or role == "admin":
             raise AccessError(422, "目标角色无效")
+        self._assignable(role)
         if not isinstance(days, int) or not (1 <= days <= 3650):
             raise AccessError(422, "天数范围 1–3650")
         if amount_cents < 0:
@@ -763,6 +779,7 @@ class AccessService:
             raise AccessError(422, "套餐名称 1–40 字")
         if not role or role == "admin" or not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)):
             raise AccessError(422, "套餐对应角色无效（不能是管理员）")
+        self._assignable(role)
         if not isinstance(days, int) or not (1 <= days <= 3650):
             raise AccessError(422, "天数范围 1–3650")
         if not isinstance(price, int) or not (0 <= price <= 100_000_000):
@@ -838,7 +855,7 @@ class AccessService:
 
     def perm_min_role(self) -> Dict[str, Optional[str]]:
         """各权限点的最低可开通等级 (不含管理员), 供前端锁定预告显示, 不涉及数据。"""
-        roles = [r["name"] for r in self.store.q("SELECT name FROM roles WHERE name NOT IN ('admin','free')")]
+        roles = [r["name"] for r in self.store.q("SELECT name FROM roles WHERE name NOT IN ('admin','free','public')")]
         roles.sort(key=self._rank)
         out: Dict[str, Optional[str]] = {}
         for perm in [p for p in ALL_PERMS if p.startswith("page.")] + ["data.detail", "data.members"]:
@@ -868,6 +885,7 @@ class AccessService:
         for role in (base_role, member_role):
             if role and not self.store.q1("SELECT 1 FROM roles WHERE name=?", (role,)):
                 raise AccessError(422, f"角色不存在: {role}")
+            self._assignable(role)
         if user["base_role"] == "admin" and (base_role not in (None, "admin") or disabled):
             if self.store.q1("SELECT COUNT(*) c FROM users WHERE base_role='admin' AND disabled=0")["c"] <= 1:
                 raise AccessError(409, "不能移除或禁用最后一个管理员")
