@@ -143,6 +143,12 @@ def verify_http_legacy():
         app.state.gate.limiter._hits.clear()
         codes = [pub(tc, "/api/v1/public/calendar").status_code for _ in range(6)]
         check("全站公开接口有总上限", codes[:3] == [200, 200, 200] and 429 in codes, codes)
+        # ZS-149：全站超限走 limiter.undo 撤回单 IP 计数（ZS-141 加的方法）；超限时一律 429，不能是 500
+        r = pub(tc, "/api/v1/public/calendar")
+        ip_hits = [len(v) for k, v in app.state.gate.limiter._hits.items() if str(k).startswith("pub:") and k != "pub:all"]
+        check("全站超限时公开接口返回 429（带 Retry-After），不是 500；被拒的请求不占单 IP 额度",
+              r.status_code == 429 and r.headers.get("Retry-After") and 500 not in codes and ip_hits == [3],
+              (r.status_code, codes, ip_hits))
         main.PUBLIC_GLOBAL_PER_MIN, main.PUBLIC_PER_IP_MIN = 1200, 60
 
 

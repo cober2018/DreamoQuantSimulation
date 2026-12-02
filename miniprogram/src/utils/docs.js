@@ -1,7 +1,7 @@
 // 四份说明文字（总控 19_小程序说明文字草稿.md，用户要求写短）。小程序名「知数星耀」（用户 12-02 定）；日志保留 30 天（nginx 实际保留天数）。
-// 发布前要填：EFFECTIVE（生效日期）。数据说明表的来源按数据中台的核查（DA-224-数据源核查.md 第 6 节、DA-224-二期回执.md 第 1、3 节）
+// EFFECTIVE：随 ZS-149 发布日填（暂定 2026-12-03，和网页协议同一天）。数据说明表的来源按数据中台的核查（DA-224-数据源核查.md 第 6 节、DA-224-二期回执.md 第 1、3 节）
 export const NAME = '知数星耀'
-export const EFFECTIVE = '{生效日期}'
+export const EFFECTIVE = '2026-12-03'
 const OP = '杭州梦氧科技有限公司'
 const MAIL = 'business@dreamotech.cn'
 
