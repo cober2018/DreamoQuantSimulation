@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import security
+from . import service as access_service
 from .gate import Gate, client_ip
 from .service import AccessError, AccessService
 from ..tier_routing import PolicyError
@@ -74,6 +75,10 @@ class AdminDeleteIn(BaseModel):
 
 class RedeemIn(BaseModel):
     code: str
+
+
+class AcceptTermsIn(BaseModel):
+    version: str
 
 
 class RefreshIn(BaseModel):
@@ -256,6 +261,14 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         p = gate.principal(request, require_signature=False)
         return access.me_payload(p) if access else {"role": "dev"}
 
+    @r.post("/auth/accept-terms")
+    def accept_terms(body: AcceptTermsIn, request: Request):
+        p = gate.principal(request, require_signature=True)
+        try:
+            return access.accept_terms(p.user_id, body.version, client_ip(request))
+        except AccessError as e:
+            raise _err(e)
+
     @r.post("/auth/change-password")
     def change_password(body: ChangePasswordIn, request: Request, response: Response):
         header = request.headers.get("authorization", "")
@@ -366,9 +379,10 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
                 raise HTTPException(422, "请先阅读并同意用户协议与隐私政策")
             uname = "wx_" + hashlib.sha256(openid.encode()).hexdigest()[:12]
             uid = access.store.x(
-                "INSERT INTO users(username,password_hash,base_role,terms_accepted_at,wechat_openid,created_at)"
-                " VALUES(?,?,?,?,?,?)",
-                (uname, security.hash_password(security.opaque_token()), "free", time.time(), openid, time.time()))
+                "INSERT INTO users(username,password_hash,base_role,terms_accepted_at,wechat_openid,created_at,terms_version)"
+                " VALUES(?,?,?,?,?,?,?)",
+                (uname, security.hash_password(security.opaque_token()), "free", time.time(), openid, time.time(),
+                 access_service.TERMS_VERSION))
             user = access.store.q1("SELECT * FROM users WHERE id=?", (uid,))
             access.store.audit(uname, "wechat_register", ip=ip)
         if user["disabled"]:

@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, redirect, useLocation, useMatche
 import { can, restore, useSession } from '@/lib/auth'
 import { PAGES, type PageDef } from '@/lib/pageCatalog'
 import { AppShell } from '@/components/shell/AppShell'
+import { TermsGate } from '@/components/shell/TermsGate'
 
 // 路由元信息：对应旧版 main.js 里的 meta
 interface Handle { title?: string; public?: boolean; bare?: boolean; perm?: string; page?: PageDef }
@@ -38,6 +39,7 @@ function Root() {
   if (!ready) return null
   const to = guard(pathname, search, h)
   if (to) return <Navigate to={to} replace />
+  if (user && user.terms_ok === false && !h.public) return <TermsGate />
   void user // 会话变化（登录、退出）时重新跑守卫
   return h.bare ? <Outlet /> : <AppShell />
 }

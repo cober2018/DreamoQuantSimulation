@@ -24,6 +24,10 @@ EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 CODE_TTL, CODE_GAP, CODE_MAX_ATTEMPTS = 600, 60, 5
 
 
+# 协议版本（ZS-143）：等于 web/src/legal/types.ts 里两份协议较晚的生效日期。改协议日期时一起改；
+# 已注册账号同意的版本落后时，网页登录后弹窗请他重新确认。检查脚本 2026-12-02_verify_terms_version.py 核对两边一致
+TERMS_VERSION = "2026-12-01"
+
 class AccessError(Exception):
     def __init__(self, status: int, detail: str, headers: Optional[Dict[str, str]] = None):
         super().__init__(detail)
@@ -177,10 +181,10 @@ class AccessService:
     def _create_user(self, username: str, password: str, base_role: str = "free", must_change: bool = False,
                      terms: bool = True, email: Optional[str] = None) -> int:
         return self.store.x(
-            "INSERT INTO users(username,password_hash,base_role,must_change_password,terms_accepted_at,created_at,email)"
-            " VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO users(username,password_hash,base_role,must_change_password,terms_accepted_at,created_at,email,terms_version)"
+            " VALUES(?,?,?,?,?,?,?,?)",
             (username.lower(), security.hash_password(password), base_role, int(must_change),
-             time.time() if terms else None, time.time(), email))
+             time.time() if terms else None, time.time(), email, TERMS_VERSION if terms else None))
 
     @staticmethod
     def _code_hash(purpose: str, email: str, code: str) -> str:
@@ -550,9 +554,23 @@ class AccessService:
             "client": p.client, "perm_min_role": self.perm_min_role(),
             "payment_enabled": self.payment_enabled,
             **self._email_fields(p.user_id),
+            **(self.terms_state(p.user_id) if p.user_id else {}),
             "trial": {"role": self.trial_role, "role_label": self.role_label(self.trial_role), "until": self.trial_until}
             if self.trial_active() else None,
         }
+
+    def terms_state(self, user_id: int) -> Dict[str, Any]:
+        """terms_ok 为假时网页弹窗请用户确认 terms_version 这一版协议。"""
+        row = self.store.q1("SELECT terms_version FROM users WHERE id=?", (user_id,))
+        return {"terms_ok": bool(row) and row["terms_version"] == TERMS_VERSION, "terms_version": TERMS_VERSION}
+
+    def accept_terms(self, user_id: int, version: str, ip: str) -> Dict[str, Any]:
+        if version != TERMS_VERSION:
+            raise AccessError(409, "协议已更新，请刷新页面后再确认")
+        self.store.x("UPDATE users SET terms_version=?, terms_accepted_at=? WHERE id=?", (version, time.time(), user_id))
+        row = self.store.q1("SELECT username FROM users WHERE id=?", (user_id,))
+        self.store.audit(row["username"] if row else str(user_id), "terms_accept", version, ip=ip)
+        return self.terms_state(user_id)
 
     @staticmethod
     def mask_email(email: str) -> str:
