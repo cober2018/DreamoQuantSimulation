@@ -177,6 +177,17 @@
     "actual_value": null
    },
    {
+    "date": "2026-12-04",
+    "time": "盘后",
+    "country": "美国",
+    "category": "行业事件",
+    "title": "英特尔三季度财报",
+    "influential": true,
+    "previous_value": null,
+    "consensus_value": null,
+    "actual_value": null
+   },
+   {
     "date": "2026-12-05",
     "time": "21:30",
     "country": "美国",

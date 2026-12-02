@@ -19,7 +19,7 @@
     </view>
     <StateView :state="state" :env="env" :saved-at="savedAt" @retry="load">
       <view class="card">
-        <view class="card-title">宏观数据发布日历</view>
+        <view class="card-title">宏观与行业日历</view>
         <view class="card-sub">{{ win.start_date || '—' }} 至 {{ win.end_date || '—' }}</view>
         <view v-if="!events.length" class="muted">这段时间没有登记的发布。</view>
         <view v-for="g in grouped" :key="g.day" style="margin-bottom:16rpx">

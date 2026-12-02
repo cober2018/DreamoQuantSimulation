@@ -181,8 +181,8 @@ def verify_http():
         check("日历：不再请求旧的 forward-risk-events", not [c for c in calls[n1:] if c["service"] == "public-forward-risk-events"])
         ev = (cal.get("data") or {}).get("events") or []
         check("日历：只有宏观事件和行业事件，「其他」不显示", [e.get("category") for e in ev]
-              == ["宏观事件", "宏观事件", "宏观事件", "行业事件", "宏观事件"], [(e.get("category"), e.get("title")) for e in ev])
-        check("日历：21:30 前也给窗口内全部事件（事件是未来的发布，不套上限）", len(ev) == 5 and ev[0]["event_date"] == "2026-12-03")
+              == ["宏观事件", "行业事件", "宏观事件", "宏观事件", "行业事件", "宏观事件"], [(e.get("category"), e.get("title")) for e in ev])
+        check("日历：21:30 前也给窗口内全部事件（事件是未来的发布，不套上限）", len(ev) == 6 and ev[0]["event_date"] == "2026-12-03")
         check("日历：每条有日期、时间、国家、类别、标题、前值、公布值，没有预期值和有影响力标记",
               all(set(e) == {"event_date", "event_time", "country", "category", "title", "previous_value", "actual_value"} for e in ev),
               ev[:1])

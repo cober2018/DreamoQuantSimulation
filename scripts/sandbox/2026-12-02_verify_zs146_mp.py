@@ -4,11 +4,14 @@
 - 每行有日期和单位；合同多给的字段不出现；
 - 21:30 只管 A 股：标了 A 股的数据集 21:30 前不出当天，境外数据集不受影响；不套上限只由数据集表决定，没有参数能改；
 - 不做个股（用户 12-02）：小程序源码、构建产物和所有公开接口返回里，都没有个股代码、个股名称、个股财务字段；
+  例外（用户 12-02，ZS-148）：日历里「行业事件」的标题可以有公司名和「财报」「发布会」，只给日期和事件名；
+  这些标题仍然扫股票代码（A 股六位代码、.SH/.SZ/.BJ 后缀、港股代码）。其他字段和其他接口照旧全扫；
 - 限流、缓存和一期共用；小程序源码里没有买卖推荐、股价、市值字样。
 
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-02_verify_zs146_mp.py   （临时 SQLite + 夹具，不连上游）
 """
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -38,6 +41,9 @@ STOCK_FIELDS = {"stock_code", "stock_name", "ts_code", "symbol_name", "revenue",
 STOCK_WORDS = ("AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "BABA", "苹果", "英伟达", "特斯拉", "阿里巴巴", "贵州茅台", "宁德时代",
                "财报", "营收", "净利润", "每股收益")
 CN_CODE = re.compile(r"\b\d{6}\.(?:SH|SZ|BJ)\b")
+# 行业事件标题里仍要拦的股票代码：六位数字（前后不是数字，中文紧挨着也算）、.SH/.SZ/.BJ 后缀、港股 4–5 位代码 .HK
+TITLE_CODE = re.compile(r"(?<!\d)\d{6}(?:\.(?:SH|SZ|BJ)(?![A-Za-z]))?(?!\d)|\.(?:SH|SZ|BJ)(?![A-Za-z])|(?<!\d)\d{4,5}\.HK(?![A-Za-z])", re.I)
+INDUSTRY_EVENT = "行业事件"
 
 
 def check(name, ok, detail=""):
@@ -72,6 +78,37 @@ def stock_hits(text):
     hits += [w for w in STOCK_WORDS if w in text]
     hits += [f for f in STOCK_FIELDS if re.search(rf'["\']{f}["\']', text)]
     return hits
+
+
+def response_hits(text):
+    """公开接口返回的个股痕迹。日历「行业事件」的标题只扫股票代码；其余部分照 stock_hits 全扫。"""
+    try:
+        body = json.loads(text)
+    except ValueError:
+        return stock_hits(text)
+    events = ((body.get("data") or {}).get("events") if isinstance(body, dict) else None) or []
+    hits = []
+    for e in events:
+        if isinstance(e, dict) and e.get("category") == INDUSTRY_EVENT and isinstance(e.get("title"), str):
+            hits += [m.group(0) for m in TITLE_CODE.finditer(e["title"]) if m.group(0) not in index_codes()]
+            e["title"] = ""
+    return hits + stock_hits(json.dumps(body, ensure_ascii=False))
+
+
+def verify_scan_rules():
+    def cal(*events):
+        return json.dumps({"data": {"events": [{"category": c, "title": t} for c, t in events]}}, ensure_ascii=False)
+    check("扫描规则：行业事件标题写「英特尔三季度财报」「英伟达新品发布会」能通过",
+          not response_hits(cal((INDUSTRY_EVENT, "英特尔三季度财报"), (INDUSTRY_EVENT, "英伟达新品发布会"))))
+    blocked = {t: response_hits(cal((INDUSTRY_EVENT, t))) for t in
+               ("贵州茅台600519年报", "宁德时代(300750.SZ)财报", "腾讯控股 00700.HK 业绩发布会", "某公司.BJ 上市")}
+    check("扫描规则：行业事件标题里带股票代码的会被拦下（六位代码、.SH/.SZ/.BJ、港股代码）",
+          all(blocked.values()), {k: v for k, v in blocked.items() if not v})
+    check("扫描规则：宏观事件和其他字段照旧全扫（宏观事件标题有「财报」也拦下）",
+          response_hits(cal(("宏观事件", "英特尔三季度财报"))) and
+          response_hits(json.dumps({"data": {"events": [{"category": INDUSTRY_EVENT, "title": "展会", "country": "英伟达"}]}},
+                                   ensure_ascii=False)))
+    check("扫描规则：指数代码不算股票代码", not response_hits(cal((INDUSTRY_EVENT, "000300.SH 指数调整"))))
 
 
 def verify_table():
@@ -157,12 +194,14 @@ def verify_http():
         app.state.gate.limiter._hits.clear()
         urls = [f"/api/v1/public/mp/{k}" for k in DATASET_KEYS] + [
             "/api/v1/public/overview", "/api/v1/public/calendar", "/api/v1/public/industries", "/api/v1/public/themes"]
-        hits = {u: stock_hits(tc.get(u).text) for u in urls}
+        hits = {u: response_hits(tc.get(u).text) for u in urls}
         hits = {u: h for u, h in hits.items() if h}
         check("所有公开接口返回：没有个股代码、个股名称、个股财务字段", not hits, hits)
         pub = tc.get("/api/v1/public/calendar").json()["data"]["events"]
         check("公开日历：按中台类别只显示宏观事件和行业事件（ZS-148 起不再按标题关键词过滤）",
-              {e["category"] for e in pub} == {"宏观事件", "行业事件"} and len(pub) == 5, [(e["category"], e["title"]) for e in pub])
+              {e["category"] for e in pub} == {"宏观事件", "行业事件"} and len(pub) == 6, [(e["category"], e["title"]) for e in pub])
+        check("公开日历：行业事件里有头部公司财报（用户 12-02 定可以显示），个股扫描按例外规则通过",
+              any(e["category"] == INDUSTRY_EVENT and "财报" in e["title"] for e in pub))
 
         # 缓存：同一请求第二次不再取数
         db = sqlite3.connect(os.environ["INSIGHT_DB_PATH"])
@@ -203,6 +242,7 @@ def verify_miniprogram():
 
 
 def main():
+    verify_scan_rules()
     verify_table()
     verify_http()
     verify_miniprogram()

@@ -6,7 +6,7 @@
 - 合同多给、页面不显示的字段（change_20d_pct、exchange、previous_value、consensus_value、influential），返回里不能出现；
 - 白名单以外的品种（LME 铝、COMEX 铜、COMEX 白银、EIA 现货、联邦基金有效利率），返回里不能出现；
 - 日历里有「其他」类别的事件，小程序不显示。
-不做个股（用户 12-02）：没有任何个股数据。
+不做个股（用户 12-02）：没有个股行情和财务数据；日历里有一条头部公司财报的「行业事件」（用户 12-02 定可以显示，只给日期和事件名）。
 
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-02_build_mp_fixtures.py [输出目录，默认 backend/fixtures]
 """
@@ -77,6 +77,7 @@ def build(out: Path) -> None:
           ("WTI_SPOT", "WTI原油现货（EIA）", "2026-11-24", 69.1, 68.95, "美元/桶")]
     markets = [{"indicator_code": c, "indicator_name": n, "date": d, "value": v, "previous_value": pv, "unit": u} for c, n, d, v, pv, u in mk]
     ev = [("2026-12-03", "21:15", "美国", "宏观事件", "美国 ADP 就业人数变动(十一月)", True, "4.2万", "5.0万", None),
+          ("2026-12-04", "盘后", "美国", "行业事件", "英特尔三季度财报", True, None, None, None),   # 头部公司财报：用户 12-02 定可以显示
           ("2026-12-05", "21:30", "美国", "宏观事件", "美国 美国季调后非农就业人口变动(十一月)", True, "12.0万", "15.0万", None),
           ("2026-12-09", "09:30", "中国", "宏观事件", "中国 中国CPI年率(十一月)", True, "0.4%", "0.5%", None),
           ("2026-12-10", None, "中国", "行业事件", "中国国际半导体设备展", True, None, None, None),

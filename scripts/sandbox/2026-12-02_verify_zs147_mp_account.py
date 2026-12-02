@@ -188,7 +188,7 @@ def verify_static():
     check("部署说明的变量表里有 INSIGHT_MP_UPSTREAM_API_KEY", "`INSIGHT_MP_UPSTREAM_API_KEY`" in readme)
     docs = (ROOT / "miniprogram/src/utils/docs.js").read_text(encoding="utf-8")
     check("数据来源表：宏观日历一行写「根据公开来源整理」「每个交易日」（用户 12-02：AI 整理的事件不逐条标注）",
-          "['宏观数据发布日历', '根据公开来源整理', '每个交易日']" in docs)
+          "['宏观与行业日历', '根据公开来源整理', '每个交易日']" in docs)
 
 
 # ------------------------------------------------------------------ 未配置
@@ -308,7 +308,7 @@ def verify_configured():
                 ("title", "title"), ("previous_value", "previous_value"), ("actual_value", "actual_value"))
         want = [tuple(e.get(t) for _, t in cols) for e in src_ev if e["category"] in ("宏观事件", "行业事件")]
         check("日历：日期、时间、国家、类别、标题、前值、公布值和中台一致，「其他」不显示",
-              [tuple(e.get(o) for o, _ in cols) for e in pe] == want and len(pe) == 5, (pe[:2], want[:2]))
+              [tuple(e.get(o) for o, _ in cols) for e in pe] == want and len(pe) == 6, (pe[:2], want[:2]))
         check("日历窗口照常给出", (D(bodies["calendar"]).get("window") or {}).get("start_date") is not None,
               D(bodies["calendar"]).get("window"))
 
