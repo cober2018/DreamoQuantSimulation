@@ -6,10 +6,13 @@
   --old 可另指定），
   比较登录后页面、/api、/mcp 的状态码和返回内容。
 - 网关是本机起的测试网关（夹具数据，临时 SQLite），不连上游。
+- ZS-151 加的：百度验证文件（只放行这一个文件名、内容和 sha256 一致）、/index.html 301 到 /、直接访问 /spa.html 404。
 
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-02_verify_zs150_dk_seo.py [--old 旧配置文件]
 前提：web/dist 是这次 npm run build:prod 的产物（有 web/node_modules 时脚本会现场构建）；本机有 nginx。
 """
+import hashlib
+import http.client
 import importlib.util
 import json
 import os
@@ -31,6 +34,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 RESULTS, SKIPPED = [], []
 PROD_CONF = ROOT / "deploy/dk/nginx/dk.dreamotech.cn.conf"
 DIST = ROOT / "web/dist"
+# ZS-151：用户在百度搜索资源平台拿到的验证文件（32 字节），原样放在 web/public
+BAIDU = "/baidu_verify_codeva-jVPYa6zS6z.html"
+BAIDU_SHA256 = "dc40a11d05d86a93524e4dceecfc08f7e1712de7c8244381c9ad2f646eacb961"
 
 
 def check(name, ok, detail=""):
@@ -144,6 +150,15 @@ class Nginx:
         except urllib.error.HTTPError as e:
             return e.code, dict(e.headers), e.read().decode("utf-8", "replace")
 
+    def raw(self, path):
+        """不跟随跳转，返回 (状态码, Location, 头, 原始字节)。"""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        c.request("GET", path)
+        r = c.getresponse()
+        out = (r.status, r.getheader("Location"), dict(r.getheaders()), r.read())
+        c.close()
+        return out
+
     def stop(self):
         if self.test_ok:
             subprocess.run(["nginx", "-s", "stop", "-p", str(self.tmp), "-c", str(self.tmp / "nginx.conf")], capture_output=True)
@@ -203,10 +218,28 @@ def main():
             'rel="canonical" href="https://dk.dreamotech.cn/"', 'property="og:title"', 'property="og:description"',
             'property="og:url"', 'property="og:image"')))
         check("首页：回链公司介绍页、试用入口", S["COMPANY_PAGE"] in body and 'href="/login?mode=register"' in body)
-        check("首页：没有 noindex；/index.html 和 / 是同一份", hdr(h, "X-Robots-Tag") is None and new.get("/index.html")[2] == body)
+        check("首页：没有 noindex", hdr(h, "X-Robots-Tag") is None)
         check("首页：React 挂载点照旧（createRoot 替换 #root 里的静态块），脚本引用和壳页一致",
               re.findall(r'<script[^>]+src="([^"]+)"', body) == re.findall(r'<script[^>]+src="([^"]+)"', spa)
               and '<div id="root">' in body)
+
+        # ZS-151：/index.html 301 到 /；壳页 /spa.html 直接访问 404，内部回退照旧
+        bad = {q: r[:2] for q in ("/index.html", "/index.html?x=1")
+               if (r := new.raw(q))[:2] != (301, f"http://127.0.0.1:{new.port}/")}
+        check("（ZS-151）直接访问 /index.html（含带参数）301 跳到 /", not bad, bad)
+        st, h, body = new.get("/spa.html")
+        check("（ZS-151）直接访问 /spa.html 404，返回 404 页（不再 200 空壳）", st == 404 and body == nf, st)
+
+        # ZS-151：百度验证文件只放行这一个文件名
+        st, _, h, raw = new.raw(BAIDU)
+        src = (ROOT / "web/public" / BAIDU[1:]).read_bytes()
+        check("（ZS-151）百度验证文件：200，内容和 sha256 与用户给的文件一致，没有 noindex",
+              st == 200 and raw == src and hashlib.sha256(raw).hexdigest() == BAIDU_SHA256 and len(raw) == 32
+              and hdr(h, "X-Robots-Tag") is None, (st, hashlib.sha256(raw).hexdigest(), hdr(h, "X-Robots-Tag")))
+        bad = {q: r[0] for q in ("/baidu_verify_codeva-other.html", "/baidu_verify_x.html", BAIDU + "/",
+                                 "/baidu_verify_codeva-jVPYa6zS6z.txt")
+               if ((r := new.get(q))[0], r[2]) != (404, nf)}
+        check("（ZS-151）其他 baidu_verify_* 路径照旧 404", not bad, bad)
 
         # sitemap、robots、llms
         st, h, body = new.get("/sitemap.xml")
