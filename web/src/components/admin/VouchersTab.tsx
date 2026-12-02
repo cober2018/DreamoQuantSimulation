@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useAdminAct, useAdminQuery } from '@/lib/admin'
+import { useSession } from '@/lib/auth'
 import { promptDialog } from '@/lib/dialogs'
 import { cents, dateOf, dateTimeOf, yuan } from '@/lib/format'
 import { QueryState } from './QueryState'
@@ -47,6 +48,8 @@ export function VouchersTab() {
   const [codes, setCodes] = useState<string[]>([])
   const [warn, setWarn] = useState('')
   const set = (patch: Partial<typeof EMPTY>) => setF((x) => ({ ...x, ...patch }))
+  // 付费开关关着时（ZS-149）：可以建券种，不能发放；测试名单里的管理员看到的 payment_enabled 是假开，要排除
+  const open = useSession((s) => !!s.user?.payment_enabled && !s.user?.payment_test)
 
   function body(status = 'active') {
     return {
@@ -99,7 +102,8 @@ export function VouchersTab() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <TrialPanel />
-      <Panel title={<>代金券<small className="ml-2 text-xs font-normal text-ink-3">只能免费发放；一单限用一张；退款不退券；多出的面额不找零</small></>}>
+      <Panel title={<>代金券<small className="ml-2 text-xs font-normal text-ink-3">只能免费发放；一单限用一张；退款不退券（没开通就全额退款的除外）；多出的面额不找零</small></>}>
+        {!open && <Notice className="mb-3">会员购买开放后才能发放。现在可以先建券种；开通当天按顺序：建券种 → 打开付费开关 → 再发券。</Notice>}
         <QueryState q={q}>
           <Table>
             <TableHeader><TableRow>{['名称', '面额', '最低消费', '适用', '有效期', '每人', '已发 / 总量', '已用', '注册自动发', '状态', ''].map((h, i) => <TableHead key={i}>{h}</TableHead>)}</TableRow></TableHeader>
@@ -119,9 +123,9 @@ export function VouchersTab() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
                       <Button size="xs" variant="outline" onClick={() => edit(v)}>编辑</Button>
-                      <Button size="xs" variant="outline" onClick={() => void issue(v)}>发给用户</Button>
-                      <Button size="xs" variant="outline" onClick={() => void issueAll(v)}>发给全部</Button>
-                      <Button size="xs" variant="outline" onClick={() => void makeCodes(v)}>兑换码</Button>
+                      <Button size="xs" variant="outline" disabled={!open} title={open ? undefined : '会员购买开放后才能发放'} onClick={() => void issue(v)}>发给用户</Button>
+                      <Button size="xs" variant="outline" disabled={!open} title={open ? undefined : '会员购买开放后才能发放'} onClick={() => void issueAll(v)}>发给全部</Button>
+                      <Button size="xs" variant="outline" disabled={!open} title={open ? undefined : '会员购买开放后才能发放'} onClick={() => void makeCodes(v)}>兑换码</Button>
                       <Button size="xs" variant="outline" onClick={() => void toggle(v)}>{v.status === 'active' ? '停用' : '启用'}</Button>
                       <Button size="xs" variant="outline" onClick={() => void voidAll(v)}>作废未用</Button>
                     </div>

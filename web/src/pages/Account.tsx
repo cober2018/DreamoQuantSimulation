@@ -72,9 +72,10 @@ function RedeemPanel() {
   )
 }
 
-// 我的代金券（ZS-143 二期）：列出券和状态；兑换码领券。付费开关关着时也显示（开通前就可能发券）
+// 我的代金券（ZS-143 二期）：列出券和状态；兑换码领券。付费开关关着时面板照常显示，但兑换框换成提示（ZS-149：开关关时不发券）
 const VSTATUS: Record<string, string> = { unused: '未使用', locked: '待支付订单占用', used: '已使用', expired: '已过期' }
 function VoucherPanel() {
+  const open = useSession((s) => !!s.user?.payment_enabled && !s.user?.payment_test)
   const q = useQuery({ queryKey: ['my-vouchers'], queryFn: () => api('GET', '/api/v1/vouchers') })
   const qc = useQueryClient()
   const [code, setCode] = useState('')
@@ -98,12 +99,14 @@ function VoucherPanel() {
           ))}
         </ul>
       ) : <p className="mb-3 text-sm text-ink-3">还没有代金券。</p>}
-      <form onSubmit={submit} className="flex max-w-[420px] gap-2">
-        <Input value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="代金券兑换码" aria-label="代金券兑换码" />
-        <Button type="submit" variant="outline" disabled={!code}>领取</Button>
-      </form>
+      {open ? (
+        <form onSubmit={submit} className="flex max-w-[420px] gap-2">
+          <Input value={code} onChange={(e) => setCode(e.target.value.trim())} placeholder="代金券兑换码" aria-label="代金券兑换码" />
+          <Button type="submit" variant="outline" disabled={!code}>领取</Button>
+        </form>
+      ) : <p className="text-sm text-ink-3">会员购买开放后才能兑换代金券。</p>}
       {res && <Notice tone={res.ok ? 'info' : 'error'} className="mt-3">{res.text}</Notice>}
-      <p className="mt-2 text-xs text-ink-3">代金券不能买、不能转让、不能换现金；一单只能用一张，退款时不退券。</p>
+      <p className="mt-2 text-xs text-ink-3">代金券不能买、不能转让、不能换现金；一单只能用一张，退款时不退券（付款后还没开通就全额退款的，券退回）。</p>
     </Panel>
   )
 }

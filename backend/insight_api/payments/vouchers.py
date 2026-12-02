@@ -7,6 +7,8 @@
 - voucher_email_claims：注册自动发过的邮箱（规范化后加密钥的 HMAC 摘要，不存原文、不关联用户），每个券种每个邮箱只发一次，
   注销后也记得；保留 email_keep_days 天（默认 365，INSIGHT_VOUCHER_EMAIL_KEEP_DAYS）。只约束注册自动发。
 - voucher_codes：兑换码，哈希存储，和邀请码同样的格式和限流。
+- 付费开关关着时（ZS-149）：可以建券种、改券种，但不发放——后台发给用户、发给全部、生成兑换码、兑换码兑换都拒绝，
+  注册自动发放不触发。测试名单也不例外。开通当天的顺序：建券种 → 打开付费开关 → 再发券。
 """
 from __future__ import annotations
 
@@ -18,6 +20,9 @@ from typing import Any, Dict, List, Optional
 from ..access import security
 from ..access.service import AccessError
 from ..access.store import sha256
+
+ISSUE_CLOSED = "会员购买开放后才能发放"
+REDEEM_CLOSED = "会员购买开放后才能兑换代金券"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vouchers(
@@ -70,6 +75,10 @@ class Vouchers:
             cols = {r[1] for r in self.store._conn.execute("PRAGMA table_info(user_vouchers)")}
             if "void_on_release" not in cols:
                 self.store._conn.execute("ALTER TABLE user_vouchers ADD COLUMN void_on_release INTEGER NOT NULL DEFAULT 0")
+
+    def _require_open(self, msg: str = ISSUE_CLOSED) -> None:
+        if not self.access.payment_enabled:
+            raise AccessError(409, msg)
 
     def _email_hashes(self, email: str) -> List[str]:
         """规范化邮箱的 HMAC 摘要。第一个用当前密钥（写入时用）；其余用列表里的旧密钥（换密钥期间仍能认出）。"""
@@ -177,6 +186,7 @@ class Vouchers:
     def issue_to(self, voucher_id: int, usernames: List[str], actor: str) -> Dict[str, Any]:
         """后台发给指定用户（用户名列表）。"""
         v = self._type(voucher_id)
+        self._require_open()
         now = self.clock()
         names = [u.strip().lower() for u in usernames if u.strip()][:500]
         done, skipped = [], []
@@ -193,6 +203,7 @@ class Vouchers:
     def issue_all(self, voucher_id: int, actor: str) -> Dict[str, Any]:
         """发给全部已注册账号（不含管理员、已注销、已停用），每人一张，重复执行只补发没发到的。"""
         v = self._type(voucher_id)
+        self._require_open()
         now = self.clock()
         issued = have = 0
         stopped = None
@@ -219,7 +230,9 @@ class Vouchers:
 
     def issue_register(self, user_id: int) -> int:
         """账号验证了邮箱（注册时，或之后绑定邮箱）：发所有打开了「注册后自动发放」的券种。
-        只发给在打开这个开关之后注册的账号；每人每个券种一张。"""
+        只发给在打开这个开关之后注册的账号；每人每个券种一张。付费开关关着时不发（ZS-149）。"""
+        if not self.access.payment_enabled:
+            return 0
         now = self.clock()
         n = 0
         with self.store.tx() as c:
@@ -257,6 +270,7 @@ class Vouchers:
     # ------------------------------------------------------------------ 兑换码
     def create_codes(self, voucher_id: int, count: int, max_uses: int, expires_at: Optional[float], actor: str) -> List[str]:
         self._type(voucher_id)
+        self._require_open()
         if not (1 <= count <= 200 and 1 <= max_uses <= 10000):
             raise AccessError(422, "数量/次数超出范围")
         codes = []
@@ -269,6 +283,7 @@ class Vouchers:
         return codes
 
     def redeem_code(self, user_id: int, code: str, ip: str) -> Dict[str, Any]:
+        self._require_open(REDEEM_CLOSED)          # 先于限流计数：开关关着时的尝试不算失败次数
         self.access._redeem_guard(user_id, ip)
         now = self.clock()
 

@@ -17,7 +17,14 @@ sys.path.insert(0, str(ROOT / "backend"))
 _spec = importlib.util.spec_from_file_location("zs143", ROOT / "scripts/sandbox/2026-12-01_verify_zs143.py")
 Z = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(Z)
-Clock, DAY, mkuser, pay, user, setup, ceil_div, local_close = Z.Clock, Z.DAY, Z.mkuser, Z.pay, Z.user, Z.setup, Z.ceil_div, Z.local_close
+Clock, DAY, mkuser, pay, user, ceil_div, local_close = Z.Clock, Z.DAY, Z.mkuser, Z.pay, Z.user, Z.ceil_div, Z.local_close
+
+
+def setup():
+    """这套检查测的是开通以后的发券和用券：付费开关按打开算（ZS-149 起开关关着时不发券，见 verify_zs149_voucher_gate）。"""
+    access, svc, mock, ids = Z.setup()
+    access.payment_enabled = True
+    return access, svc, mock, ids
 
 RESULTS = []
 
@@ -277,7 +284,7 @@ def verify_trial():
     try:
         import tempfile
         path = str(Path(tempfile.mkdtemp()) / "t.db")
-        acc = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
+        acc = AccessService(Store(path), ["x" * 48], payment_enabled=True, trial_role="svip", trial_until=time.time() + 30 * DAY)
         u = acc._create_user("triala", "Passw0rd-Test-1")
         check("试用中：免费账号生效等级 svip", acc.effective_role(acc.store.q1("SELECT * FROM users WHERE id=?", (u,))) == "svip")
         st = acc.end_trial("root")
@@ -285,10 +292,10 @@ def verify_trial():
               and acc.effective_role(acc.store.q1("SELECT * FROM users WHERE id=?", (u,))) == "free")
         e = ex(lambda: acc.end_trial("root"))
         check("只能结束一次（409）", isinstance(e, AccessError) and e.status == 409)
-        acc2 = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
+        acc2 = AccessService(Store(path), ["x" * 48], payment_enabled=True, trial_role="svip", trial_until=time.time() + 30 * DAY)
         check("重启后仍是已结束（写在 meta，不靠配置）", acc2.trial_active() is False and acc2.trial_status()["ended_at"])
         check("审计 trial_end", acc.store.q1("SELECT 1 FROM audit_log WHERE action='trial_end'"))
-        acc3 = AccessService(Store(str(Path(tempfile.mkdtemp()) / "t.db")), ["x" * 48])
+        acc3 = AccessService(Store(str(Path(tempfile.mkdtemp()) / "t.db")), ["x" * 48], payment_enabled=True)
         e = ex(lambda: acc3.end_trial("root"))
         check("没有进行中的试用时不能结束（409）", isinstance(e, AccessError) and e.status == 409)
     finally:
@@ -433,8 +440,8 @@ def verify_review1():
     # 4. 两个管理员同时结束试用：第二个 409，不是 500
     import tempfile
     path = str(Path(tempfile.mkdtemp()) / "t.db")
-    a1 = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
-    a2 = AccessService(Store(path), ["x" * 48], trial_role="svip", trial_until=time.time() + 30 * DAY)
+    a1 = AccessService(Store(path), ["x" * 48], payment_enabled=True, trial_role="svip", trial_until=time.time() + 30 * DAY)
+    a2 = AccessService(Store(path), ["x" * 48], payment_enabled=True, trial_role="svip", trial_until=time.time() + 30 * DAY)
     a1.end_trial("root")
     e = ex(lambda: a2.end_trial("root2"))
     check("并发结束试用：后到的 409（不是 500）", isinstance(e, AccessError) and e.status == 409, repr(e))
