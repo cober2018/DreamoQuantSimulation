@@ -85,6 +85,17 @@ def mp_fixture_dir() -> Path:
     return fx
 
 
+def mp_requests():
+    """小程序向上游要的全部（服务, 视图）→ 字段：一期四页（mp_pages）、日历和二期数据集（mp_datasets）。"""
+    from insight_api.mp_datasets import CALENDAR, DATASETS
+    from insight_api.mp_pages import MP_FIELDS
+    out = {k: list(v) for k, v in MP_FIELDS.items()}
+    for part in [CALENDAR] + [p for d in DATASETS.values() for p in d.parts]:
+        out.setdefault((part.service, part.view), [])
+        out[(part.service, part.view)] = list(dict.fromkeys(out[(part.service, part.view)] + list(part.fields)))
+    return out
+
+
 def grants():
     return json.loads((ROOT / "backend/fixtures/upstream-scope.json").read_text())["miniprogram"]
 
@@ -154,12 +165,13 @@ def base_policy(adm):
 
 # ------------------------------------------------------------------ 静态
 def verify_static():
-    from insight_api.mp_pages import MP_FIELDS, MP_UPSTREAM
+    from insight_api.mp_pages import MP_UPSTREAM
     from insight_api.tier_routing import MP_ACCOUNT, account_keys
     g = grants()
-    out = [f"{s}/{v}/{f}" for (s, v), fs in MP_FIELDS.items() for f in fs if f not in set((g.get(s) or {}).get(v) or ())]
-    check("小程序请求字段全部在 miniprogram-v1 套餐里", not out, out)
-    asked = {f for fs in MP_FIELDS.values() for f in fs}
+    req = mp_requests()
+    out = [f"{s}/{v}/{f}" for (s, v), fs in req.items() for f in fs if f not in set((g.get(s) or {}).get(v) or ())]
+    check("小程序请求字段全部在 miniprogram-v1 套餐里（一期四页、日历、二期六个数据集）", not out, out)
+    asked = {f for fs in req.values() for f in fs}
     check("不向小程序账号要带个股名单或网页才用的字段（tier_counts、limit_down_tiers、event_ref、ai_curated 等）",
           not (asked & NEVER_ASK), asked & NEVER_ASK)
     check("涨停家数按连板梯队相加检查（tier、count）",
@@ -250,13 +262,15 @@ def verify_configured():
               {(c["service"], c["view"]) for c in pub_calls} <= {(s, v) for s, vs in g.items() for v in vs},
               sorted({(c["service"], c["view"]) for c in pub_calls}))
 
-        # 二期数据集也走小程序 Key（cn_index 在套餐里；其余服务中台还没建，这里只看 Key）
+        # 二期数据集也走小程序 Key，视图和字段都在套餐里（ZS-148：中台合同已建，越权会 403）
         n1 = len(calls)
-        tc.get("/api/v1/public/mp/cn_index")
+        st = {d: tc.get(f"/api/v1/public/mp/{d}").json().get("status") for d in MP_DATASETS}
         mp_calls = calls[n1:]
+        check("二期六个数据集按中台规则取数都成功（没有 403）", set(st.values()) == {"ok"}, st)
         check("二期数据集也只带小程序的 Key", mp_calls and {c["key"] for c in mp_calls} == {MP_KEY}, mp_calls[:2])
-        check("二期 A 股指数请求的字段在套餐里", all(set(c["fields"]) <= set(g["public-market-index-position"]["overview"])
-                                           for c in mp_calls), mp_calls)
+        check("二期数据集请求的视图和字段都在套餐里",
+              all(set(c["fields"]) <= set((g.get(c["service"]) or {}).get(c["view"]) or ()) for c in mp_calls),
+              [c for c in mp_calls if not set(c["fields"]) <= set((g.get(c["service"]) or {}).get(c["view"]) or ())][:2])
 
         # 网页请求：从不带小程序 Key
         n2 = len(calls)
@@ -286,12 +300,15 @@ def verify_configured():
         check("涨停家数 = 连板梯队各档相加", ps.get("limit_up_count") == sum(t["count"] for t in lad), (ps, lad))
         check("涨停跌停：公开接口没有梯队明细和个股名单", bool(ps) and set(D(bodies["themes"])) <= {"structure", "detail_locked"}
               and set(ps) == {"limit_up_count", "broken_board_count", "limit_down_count"}, D(bodies["themes"]))
+        # 日历（ZS-148）：小程序改用中台 macro-overview/calendar，和网页不再同源；显示值和夹具逐条一致，「其他」不显示
         pe = D(bodies["calendar"]).get("events") or []
-        we = [e for e in D(w["calendar"]).get("events") or [] if "财报" not in str(e.get("title"))]
-        cols = ("event_date", "event_time", "country", "title", "previous_value", "actual_value")
-        check("日历：日期、时间、国家、标题、前值、公布值和网页一致（公司事件仍去掉）",
-              [tuple(e.get(k) for k in cols) for e in pe] == [tuple(e.get(k) for k in cols) for e in we] and len(pe) == 2,
-              (pe, we))
+        src_ev = next(v for k, v in json.loads((fx / "public-macro-overview.json").read_text()).items()
+                      if k.startswith("calendar|"))["rows"]
+        cols = (("event_date", "date"), ("event_time", "time"), ("country", "country"), ("category", "category"),
+                ("title", "title"), ("previous_value", "previous_value"), ("actual_value", "actual_value"))
+        want = [tuple(e.get(t) for _, t in cols) for e in src_ev if e["category"] in ("宏观事件", "行业事件")]
+        check("日历：日期、时间、国家、类别、标题、前值、公布值和中台一致，「其他」不显示",
+              [tuple(e.get(o) for o, _ in cols) for e in pe] == want and len(pe) == 5, (pe[:2], want[:2]))
         check("日历窗口照常给出", (D(bodies["calendar"]).get("window") or {}).get("start_date") is not None,
               D(bodies["calendar"]).get("window"))
 
@@ -312,29 +329,33 @@ def verify_configured():
 
         # 缓存不串
         up = app.state.upstream
-        acc_of = {k.split("|", 1)[0] for k in up._cache if "public-forward-risk-events" in k}
-        check("上游缓存：同一日历服务，小程序和免费档各一条，按账号分开", {"miniprogram", "insight-free"} <= acc_of, acc_of)
+        # 共用的服务：总览的涨跌家数（public-market-participation/breadth），网页和小程序都取
+        shared = "public-market-participation"
+        acc_of = {k.split("|", 1)[0] for k in up._cache if shared in k}
+        check("上游缓存：同一服务，小程序和免费档各一条，按账号分开", {"miniprogram", "insight-free"} <= acc_of, acc_of)
+        from insight_api.mp_datasets import CALENDAR, DATASETS
+        asked = {",".join(fs) for fs in sys.modules["insight_api.mp_pages"].MP_FIELDS.values()} | {
+            ",".join(p.fields) for p in [CALENDAR] + [p for d in DATASETS.values() for p in d.parts]}
         check("上游缓存：小程序账号的缓存条目只含小程序请求的字段",
-              all(json.loads(k.split("|", 3)[3]).get("fields") in
-                  {",".join(fs) for fs in sys.modules["insight_api.mp_pages"].MP_FIELDS.values()}
-                  for k in up._cache if k.startswith("miniprogram|") and "public-mp-" not in k
-                  and "public-market-index-position" not in k), [k for k in up._cache if k.startswith("miniprogram|")][:3])
+              all(json.loads(k.split("|", 3)[3]).get("fields") in asked for k in up._cache if k.startswith("miniprogram|")),
+              [k for k in up._cache if k.startswith("miniprogram|")
+               and json.loads(k.split("|", 3)[3]).get("fields") not in asked][:3])
         up._cache.clear()
         up._cache_bytes = 0
         main._public_cache.clear()
         app.state.gate.limiter._hits.clear()
         n3 = len(calls)
-        tc.get("/api/v1/public/calendar")
-        free.get("/api/v1/calendar")
-        seq = [c["key"] for c in calls[n3:] if c["service"] == "public-forward-risk-events"]
+        tc.get("/api/v1/public/overview")
+        free.get("/api/v1/overview")
+        seq = [c["key"] for c in calls[n3:] if (c["service"], c["view"]) == (shared, "breadth")]
         check("先公开后网页：网页没有拿小程序的缓存，自己向上游取一次", seq == [MP_KEY, FREE_KEY], seq)
         up._cache.clear()
         up._cache_bytes = 0
         main._public_cache.clear()
         n4 = len(calls)
-        free.get("/api/v1/calendar")
-        tc.get("/api/v1/public/calendar")
-        seq = [c["key"] for c in calls[n4:] if c["service"] == "public-forward-risk-events"]
+        free.get("/api/v1/overview")
+        tc.get("/api/v1/public/overview")
+        seq = [c["key"] for c in calls[n4:] if (c["service"], c["view"]) == (shared, "breadth")]
         check("先网页后公开：公开接口没有拿免费档的缓存，自己向上游取一次", seq == [FREE_KEY, MP_KEY], seq)
         check("公开响应缓存的键带小程序账号", main._public_cache and all(json.loads(k)[0] == "miniprogram"
                                                           for k in main._public_cache), list(main._public_cache)[:1])

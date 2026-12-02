@@ -9,7 +9,6 @@
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-02_verify_zs146_mp.py   （临时 SQLite + 夹具，不连上游）
 """
 import importlib.util
-import json
 import os
 import re
 import shutil
@@ -83,7 +82,8 @@ def verify_table():
     check("（自检）判定规则能抓到 close_price、market_cap、pe_ratio，不会误伤 operating_cash_flow",
           all(banned_field(x) for x in ("close_price", "market_cap", "pe_ratio")) and not banned_field("operating_cash_flow"))
     check("数据集表：只有 cn_index 标了 A 股（按 21:30）", [d.key for d in DATASETS.values() if d.a_share] == ["cn_index"])
-    check("数据集表：境外指数单独成条", DATASETS["global_index"].service != DATASETS["cn_index"].service)
+    check("数据集表：境外指数单独成条", {p.service for p in DATASETS["global_index"].parts}
+          .isdisjoint({p.service for p in DATASETS["cn_index"].parts}))
 
 
 def setup():
@@ -91,27 +91,8 @@ def setup():
     for f in (ROOT / "backend/fixtures").glob("*.json"):
         shutil.copy(f, fx / f.name)
     FX.build(fx)
-    public_calendar_from_legacy(fx)
     # ZS-147：公开接口用小程序自己的账号；没配置时一律 503（见 verify_zs147_mp_account）
     return make_app(INSIGHT_FIXTURE_DIR=str(fx), INSIGHT_MP_UPSTREAM_API_KEY="k-mp-test")
-
-
-def public_calendar_from_legacy(fx):
-    """ZS-147 起公开日历走 public-forward-risk-events；把旧日历夹具里的事件（含公司事件）转成它的形状，公司事件过滤照样有东西可测。"""
-    old = json.loads((fx / "review-forward-risk.json").read_text(encoding="utf-8"))[0]
-    ev = old["calendar_events_json"]
-    ev = json.loads(ev) if isinstance(ev, str) else ev
-    win = old["calendar_window_json"]
-    win = json.loads(win) if isinstance(win, str) else win
-    rename = {"previous_value": "macro_previous_value", "actual_value": "macro_actual_value"}
-    rows = [{k: e.get(rename.get(k, k)) for k in ("event_date", "event_time", "country", "title", "previous_value", "actual_value")}
-            for e in ev if str(e.get("event_id", "")).startswith("macro:")]     # 中台按 event_family=macro 只给宏观族
-    day = old["trade_date"]
-    path = fx / "public-forward-risk-events.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data[f"calendar-facts|{day}|event_family=macro|window_days=14"] = {
-        "trade_date": day, "context": {"window_start": win.get("start_date"), "window_end": win.get("end_date")}, "rows": rows}
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
 def enable_routes(tc):
@@ -134,9 +115,10 @@ def verify_http():
         for k in DATASET_KEYS:
             r = get(k)
             rows = r.json().get("rows", []) if r.status_code == 200 else []
-            check(f"{k}：200，每行有日期和单位", r.status_code == 200 and rows and all(x.get("date") and x.get("unit") for x in rows),
-                  (r.status_code, rows[:1]))
-            leaked = keys_of(r.json()) & {"volume", "price", "market_cap", "pe_ratio", "close_price"}
+            check(f"{k}：200，每行有日期（宏观为所属期）和单位", r.status_code == 200 and rows
+                  and all((x.get("date") or x.get("period")) and x.get("unit") for x in rows), (r.status_code, rows[:1]))
+            leaked = keys_of(r.json()) & {"volume", "price", "market_cap", "pe_ratio", "close_price", "change_20d_pct",
+                                          "exchange", "previous_value", "previous", "return_20d_pct"}
             check(f"{k}：合同多给的字段不出现", not leaked, leaked)
 
         g = get("global_index").json()["rows"]
@@ -148,9 +130,9 @@ def verify_http():
         check("境外指数：港股、美股、日韩八个", sorted({x["code"] for x in g}) == sorted(
             ["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11"]))
         m = get("cn_macro").json()["rows"]
-        cpi = [x for x in m if x["code"] == "CPI"]
+        cpi = [x for x in m if x["code"] == "CN_CPI_YOY"]
         check("宏观：每个指标只留最新一期，带所属期", len(cpi) == 1 and cpi[0]["period"] == "2026-10", cpi)
-        check("宏观：中国宏观含社融", any(x["code"] == "TSF" for x in m))
+        check("宏观：中国宏观含社融", any(x["code"] == "CN_TSF" for x in m))
         check("美股行业：11 只行业 ETF", len(get("us_sector_etf").json()["rows"]) == 11)
 
         check("不接受日期参数：400", get("global_index?trade_date=2026-12-01").status_code == 400)
@@ -178,9 +160,9 @@ def verify_http():
         hits = {u: stock_hits(tc.get(u).text) for u in urls}
         hits = {u: h for u, h in hits.items() if h}
         check("所有公开接口返回：没有个股代码、个股名称、个股财务字段", not hits, hits)
-        pub_titles = [e["title"] for e in tc.get("/api/v1/public/calendar").json()["data"]["events"]]
-        check("公开日历：去掉公司事件（财报、上市前投资者日等），宏观事件照常",
-              not any(w in t for t in pub_titles for w in ("财报", "IPO", "投资者日")) and len(pub_titles) > 20, len(pub_titles))
+        pub = tc.get("/api/v1/public/calendar").json()["data"]["events"]
+        check("公开日历：按中台类别只显示宏观事件和行业事件（ZS-148 起不再按标题关键词过滤）",
+              {e["category"] for e in pub} == {"宏观事件", "行业事件"} and len(pub) == 5, [(e["category"], e["title"]) for e in pub])
 
         # 缓存：同一请求第二次不再取数
         db = sqlite3.connect(os.environ["INSIGHT_DB_PATH"])

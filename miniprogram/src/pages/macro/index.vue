@@ -5,7 +5,7 @@
       <view class="card-sub">最新一期 · 按官方发布时间更新</view>
       <view v-if="!rowsOf(g).length" class="muted">数据准备中</view>
       <view class="row" v-for="x in rowsOf(g)" :key="x.code">
-        <text>{{ x.name }}<text class="muted sub tag">{{ x.period }}</text></text>
+        <text>{{ x.name }}<text class="muted sub tag">{{ x.period || x.date }}</text></text>
         <text>{{ num(x.value) }} {{ x.unit }}</text>
       </view>
     </view>
@@ -25,7 +25,7 @@
         <view v-for="g in grouped" :key="g.day" style="margin-bottom:16rpx">
           <view class="day">{{ g.day }}</view>
           <view class="event" v-for="(e, n) in g.list" :key="n">
-            <view class="event-head"><text class="muted">{{ e.event_time || '时间待定' }} · {{ e.country || '—' }}</text></view>
+            <view class="event-head"><text class="muted">{{ e.event_time || '时间待定' }} · {{ e.country || '—' }}</text><text v-if="e.category" class="muted sub tag">{{ e.category }}</text></view>
             <view class="event-title">{{ e.title || '—' }}</view>
             <view class="grid">
               <view class="cell" v-if="'previous_value' in e"><view class="muted sub">前值</view><view>{{ e.previous_value || '—' }}</view></view>
@@ -46,7 +46,7 @@ import Foot from '../../utils/Foot.vue'
 import { useData } from '../../utils/useData'
 import { num, dir } from '../../utils/fmt'
 
-// 中国、美国宏观各取每个指标的最新一期；商品和汇率逐行写日期（各市场收盘日不同）
+// 中国、美国宏观各取每个指标的最新一期（美债和联储利率没有所属期，标签写数据日期）；商品和汇率逐行写日期（各市场收盘日不同）
 const cnM = useData('mp/cn_macro')
 const usM = useData('mp/us_macro')
 const cfD = useData('mp/commodity_fx')

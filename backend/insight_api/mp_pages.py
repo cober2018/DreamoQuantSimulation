@@ -4,16 +4,19 @@
   请求里只要有一个字段没授权，中台就整个视图拒绝。所以公开接口单独走这里，不和网页共用请求字段。
 - 返回的形状和 public_modules 相同（同一套 trim、内容守卫），只是没有小程序不显示的部分。
 - 涨停家数用连板梯队相加，跌停用 limit_down_count；不请求 tier_counts、limit_down_tiers 这类带个股名单的字段。
+- 宏观日历（ZS-148）用中台 public-macro-overview/calendar：按事件类别只显示宏观事件和行业事件，范围开关在 mp_datasets。
 """
 from __future__ import annotations
 
+from datetime import timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from .projection import clean, envelope, first, issue_gaps, pick, status_from, to_float, to_int
 from .public_modules import (
-    BREADTH, CALENDAR, FACTS, LADDER, POOL_CURRENT, IDX_TYPES, INDUSTRY_RENAME, _ctx, _date, _latest, _source,
+    BREADTH, FACTS, LADDER, POOL_CURRENT, IDX_TYPES, INDUSTRY_RENAME, _date, _latest, _source,
 )
 from .content_scope import gap
+from .mp_datasets import CALENDAR, CALENDAR_CATEGORIES, CALENDAR_SCOPE
 from .upstream import Upstream, UpstreamError
 
 # 服务/视图 → 向 miniprogram 账号请求的字段（只列小程序页面显示或算显示值要用的）
@@ -22,13 +25,14 @@ MP_FIELDS: Dict[tuple, List[str]] = {
     FACTS: ["industry_code", "industry_name", "sector_return"],             # 板块名、当日涨跌幅
     LADDER: ["tier", "count"],                                              # 各梯队家数相加 = 涨停家数
     POOL_CURRENT: ["trade_date", "broken_board_count", "limit_down_count"],  # 炸板、跌停家数
-    CALENDAR: ["event_date", "event_time", "country", "title", "previous_value", "actual_value"],
 }
 
 
 # 后台给 public 勾指标时按 miniprogram 账号的上游授权检查；这里的取法和网页不同的指标，按这里实际要的字段检查
 MP_UPSTREAM: Dict[str, tuple] = {
     "themes.structure.limit_up_count": tuple((LADDER[0], LADDER[1], f) for f in MP_FIELDS[LADDER]),
+    "calendar.events.previous_value": ((CALENDAR.service, CALENDAR.view, "previous_value"),),
+    "calendar.events.actual_value": ((CALENDAR.service, CALENDAR.view, "actual_value"),),
 }
 
 
@@ -95,19 +99,19 @@ async def themes(up: Upstream, trade_date: Optional[str] = None) -> Dict[str, An
 
 
 async def calendar(up: Upstream, trade_date: Optional[str] = None, days: int = 14) -> Dict[str, Any]:
+    """事件是未来的发布，不是 A 股收盘数据：不套 21:30 上限（套了会把晚于上限日的事件都去掉），窗口从今天起算。"""
     ids = ["CNT-034", "CNT-035"]
-    res = await _get(up, CALENDAR, event_family="macro", window_days=str(days))
-    c = _ctx(res)
-    td = _date(res)
-    if not res.rows and not td:
-        return envelope("calendar", ids, up.data_mode, status="empty", latest_available_date=_latest(res))
-    events = [pick(e, MP_FIELDS[CALENDAR]) for e in res.rows if isinstance(e, dict)]
+    res = await up.fetch(CALENDAR.service, {"view": CALENDAR.view, "fields": ",".join(CALENDAR.fields),
+                                            "window_days": str(days), "scope": CALENDAR_SCOPE}, visible_cap=False)
+    start = up.clock().astimezone(timezone(timedelta(hours=8))).date()
+    events = [{ours: e.get(theirs) for theirs, ours in CALENDAR.fields.items()} for e in res.rows if isinstance(e, dict)]
+    events = [e for e in events if e.get("category") in CALENDAR_CATEGORIES]
     events.sort(key=lambda e: (str(e.get("event_date") or ""), str(e.get("event_time") or "")))
-    data = {"window": {"start_date": c.get("window_start"), "end_date": c.get("window_end"),
-                       "complete": c.get("window_complete")},
+    data = {"window": {"start_date": start.isoformat(), "end_date": (start + timedelta(days=days - 1)).isoformat(),
+                       "complete": None},
             "view_days": days, "events": events}
     status = status_from([], res.issues)
     if status == "ok" and not events:
         status = "empty"
-    return envelope("calendar", ids, up.data_mode, trade_date=td, status=status,
-                    sources=[_source(CALENDAR[0], res)], gaps=issue_gaps("CNT-034", res.issues), data=data)
+    return envelope("calendar", ids, up.data_mode, trade_date=start.isoformat(), status=status,
+                    sources=[_source(CALENDAR.service, res)], gaps=issue_gaps("CNT-034", res.issues), data=data)

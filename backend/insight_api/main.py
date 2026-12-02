@@ -51,9 +51,6 @@ PUBLIC_CACHE_MAX = 1000
 # 开盘五分钟（history）不公开；参与度和补充数据小程序不用，ZS-147 起也不公开
 PUBLIC_PAGES = ("overview", "industries", "themes", "calendar")
 # 只给最新可见日（用户 12-02）：不接受 trade_date
-# 不做个股（用户 12-02）：宏观日历里混有公司事件（如某公司财报、上市前投资者日），公开接口去掉标题含这些词的事件。
-# 关键词是权宜之计，待数据中台给公司事件单独打类型后改为按类型过滤
-PUBLIC_CALENDAR_DROP = ("财报", "IPO", "投资者日", "股东大会", "发布会")
 _public_cache: "OrderedDict[str, tuple]" = OrderedDict()
 IdxType = Literal["行业板块", "概念板块", "地域板块"]
 
@@ -315,11 +312,8 @@ def create_app() -> FastAPI:
         return out_for("history", await src("history").history(u, trade_date, idx_type, period), p)
 
     async def load_calendar(u: Upstream, p, trade_date=None, days=14):
-        out = await src("calendar", p).calendar(u, trade_date, days)
-        if p.client == "public" and isinstance((out.get("data") or {}).get("events"), list):
-            out["data"]["events"] = [e for e in out["data"]["events"]
-                                     if not any(w in str(e.get("title") or "") for w in PUBLIC_CALENDAR_DROP)]
-        return out_for("calendar", out, p)
+        # 小程序日历（ZS-148）按中台的事件类别显示，不再按标题关键词过滤；网页日历不变
+        return out_for("calendar", await src("calendar", p).calendar(u, trade_date, days), p)
 
     @app.get("/api/v1/overview")
     async def overview(request: Request, trade_date: Optional[str] = TradeDate):
@@ -457,12 +451,12 @@ def create_app() -> FastAPI:
 
             async def produce():
                 try:
-                    res = await up(request).fetch(ds.service, {**ds.params, "fields": ",".join(ds.fields)},
-                                                  visible_cap=ds.a_share)
+                    got = [(await up(request).fetch(part.service, {"view": part.view, "fields": ",".join(part.fields)},
+                                                    visible_cap=ds.a_share)).rows for part in ds.parts]
                 except (UpstreamError, RouteRejected):
                     return {"status": "upstream_error", "dataset": dataset, "rows": []}     # 不进缓存
-                return gate.stamp({"status": "ok" if res.rows else "empty", "dataset": dataset,
-                                   "rows": normalize(ds, res.rows)}, p)
+                rows = normalize(ds, got)
+                return gate.stamp({"status": "ok" if rows else "empty", "dataset": dataset, "rows": rows}, p)
             return await public_cached(request, ["mp", dataset], produce)
 
         @app.get("/api/v1/public/{page}")

@@ -472,6 +472,77 @@
     "theme",
     "up_count"
    ]
+  },
+  "public-global-markets": {
+   "indices": [
+    "change_20d_pct",
+    "change_pct",
+    "close",
+    "date",
+    "index_code",
+    "index_name",
+    "market"
+   ],
+   "index-history": [
+    "close",
+    "date",
+    "index_code"
+   ],
+   "us-sectors": [
+    "change_20d_pct",
+    "change_pct",
+    "close",
+    "date",
+    "sector_code",
+    "sector_name"
+   ],
+   "commodities": [
+    "change_20d_pct",
+    "change_pct",
+    "close",
+    "commodity_code",
+    "commodity_name",
+    "date",
+    "exchange",
+    "unit"
+   ]
+  },
+  "public-macro-overview": {
+   "china": [
+    "indicator_code",
+    "indicator_name",
+    "period",
+    "previous_value",
+    "unit",
+    "value"
+   ],
+   "us": [
+    "indicator_code",
+    "indicator_name",
+    "period",
+    "previous_value",
+    "unit",
+    "value"
+   ],
+   "markets": [
+    "date",
+    "indicator_code",
+    "indicator_name",
+    "previous_value",
+    "unit",
+    "value"
+   ],
+   "calendar": [
+    "actual_value",
+    "category",
+    "consensus_value",
+    "country",
+    "date",
+    "influential",
+    "previous_value",
+    "time",
+    "title"
+   ]
   }
  }
 }

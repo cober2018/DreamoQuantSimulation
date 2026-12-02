@@ -1,0 +1,259 @@
+{
+ "indices|2026-12-02|": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "DJI",
+    "index_name": "道琼斯",
+    "market": "US",
+    "date": "2026-12-01",
+    "close": 44120.3,
+    "change_pct": -0.21,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "SPX",
+    "index_name": "标普500",
+    "market": "US",
+    "date": "2026-12-01",
+    "close": 6012.7,
+    "change_pct": 0.12,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "IXIC",
+    "index_name": "纳斯达克",
+    "market": "US",
+    "date": "2026-12-01",
+    "close": 19340.1,
+    "change_pct": 0.48,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "HSI",
+    "index_name": "恒生指数",
+    "market": "HK",
+    "date": "2026-12-02",
+    "close": 20210.5,
+    "change_pct": 0.86,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "HSTECH",
+    "index_name": "恒生科技",
+    "market": "HK",
+    "date": "2026-12-02",
+    "close": 4501.2,
+    "change_pct": 1.42,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "HSCEI",
+    "index_name": "国企指数",
+    "market": "HK",
+    "date": "2026-12-02",
+    "close": 7302.8,
+    "change_pct": 0.77,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "N225",
+    "index_name": "日经225",
+    "market": "JP",
+    "date": "2026-12-02",
+    "close": 38650.0,
+    "change_pct": -0.33,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "KS11",
+    "index_name": "韩国综合",
+    "market": "KR",
+    "date": "2026-12-02",
+    "close": 2510.4,
+    "change_pct": 0.05,
+    "change_20d_pct": 2.1
+   },
+   {
+    "index_code": "HSI",
+    "index_name": "恒生指数",
+    "market": "HK",
+    "date": "2026-11-28",
+    "close": 19800.0,
+    "change_pct": -0.25,
+    "change_20d_pct": 0.4
+   }
+  ]
+ },
+ "us-sectors|2026-12-01|": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "sector_code": "XLK.US",
+    "sector_name": "信息技术",
+    "date": "2026-12-01",
+    "close": 50.0,
+    "change_pct": -1.85,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLF.US",
+    "sector_name": "金融",
+    "date": "2026-12-01",
+    "close": 57.3,
+    "change_pct": -1.48,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLV.US",
+    "sector_name": "医疗保健",
+    "date": "2026-12-01",
+    "close": 64.6,
+    "change_pct": -1.11,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLY.US",
+    "sector_name": "可选消费",
+    "date": "2026-12-01",
+    "close": 71.9,
+    "change_pct": -0.74,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLP.US",
+    "sector_name": "日常消费",
+    "date": "2026-12-01",
+    "close": 79.2,
+    "change_pct": -0.37,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLE.US",
+    "sector_name": "能源",
+    "date": "2026-12-01",
+    "close": 86.5,
+    "change_pct": 0.0,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLI.US",
+    "sector_name": "工业",
+    "date": "2026-12-01",
+    "close": 93.8,
+    "change_pct": 0.37,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLB.US",
+    "sector_name": "原材料",
+    "date": "2026-12-01",
+    "close": 101.1,
+    "change_pct": 0.74,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLU.US",
+    "sector_name": "公用事业",
+    "date": "2026-12-01",
+    "close": 108.4,
+    "change_pct": 1.11,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLRE.US",
+    "sector_name": "房地产",
+    "date": "2026-12-01",
+    "close": 115.7,
+    "change_pct": 1.48,
+    "change_20d_pct": 1.0
+   },
+   {
+    "sector_code": "XLC.US",
+    "sector_name": "通信服务",
+    "date": "2026-12-01",
+    "close": 123.0,
+    "change_pct": 1.85,
+    "change_20d_pct": 1.0
+   }
+  ]
+ },
+ "commodities|2026-12-01|": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "commodity_code": "CAD",
+    "commodity_name": "LME铜",
+    "exchange": "LME",
+    "unit": "美元/吨",
+    "date": "2026-12-01",
+    "close": 9512.0,
+    "change_pct": 0.9,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "AHD",
+    "commodity_name": "LME铝",
+    "exchange": "LME",
+    "unit": "美元/吨",
+    "date": "2026-12-01",
+    "close": 2610.0,
+    "change_pct": -0.4,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "HG",
+    "commodity_name": "COMEX铜",
+    "exchange": "COMEX",
+    "unit": "美分/磅",
+    "date": "2026-12-01",
+    "close": 431.2,
+    "change_pct": 0.7,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "GC",
+    "commodity_name": "COMEX黄金",
+    "exchange": "COMEX",
+    "unit": "美元/盎司",
+    "date": "2026-12-01",
+    "close": 2655.2,
+    "change_pct": 0.35,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "SI",
+    "commodity_name": "COMEX白银",
+    "exchange": "COMEX",
+    "unit": "美元/盎司",
+    "date": "2026-12-01",
+    "close": 31.2,
+    "change_pct": -0.6,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "CL",
+    "commodity_name": "NYMEX WTI原油",
+    "exchange": "NYMEX",
+    "unit": "美元/桶",
+    "date": "2026-12-01",
+    "close": 68.4,
+    "change_pct": -1.1,
+    "change_20d_pct": 3.0
+   },
+   {
+    "commodity_code": "WTI_SPOT",
+    "commodity_name": "WTI原油现货（EIA）",
+    "exchange": "EIA",
+    "unit": "美元/桶",
+    "date": "2026-11-24",
+    "close": 69.1,
+    "change_pct": 0.2,
+    "change_20d_pct": null
+   }
+  ]
+ }
+}
