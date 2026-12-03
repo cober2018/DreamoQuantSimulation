@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate, useNavigation } from 'react-router'
+import { Link, Outlet, useLocation, useNavigate, useNavigation, useNavigationType } from 'react-router'
 import { CreditCard, Info, Menu, ShieldCheck, UserRound, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { ComponentType } from 'react'
 import { PAGES } from '@/lib/pageCatalog'
 import { payOn, trialText, useCan, useSession } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { clearPending, commitCard, idleCard } from '@/lib/cardVt'
 import { BrandMark } from './BrandMark'
 import { DialogHost } from './DialogHost'
 import { PAGE_ICONS } from './pageIcons'
@@ -19,7 +20,9 @@ if (typeof window !== 'undefined') window.addEventListener('scroll', () => { las
 
 // ZW-2：侧栏切页的方向。点击时比较目标项和当前项在侧栏里的先后，写到 <html data-nav-dir>，转场样式按它决定新页从哪边进来
 function navOrder(): string[] {
-  return [...document.querySelectorAll<HTMLAnchorElement>('aside nav a[href], aside [data-nav-foot] a[href]')].map((a) => a.getAttribute('href') || '')
+  // 没有权限的数据页直接链到预告页（/locked/<key>），方向按对应的数据页算
+  return [...document.querySelectorAll<HTMLAnchorElement>('aside nav a[href], aside [data-nav-foot] a[href]')]
+    .map((a) => (a.getAttribute('href') || '').replace(/^\/locked\//, '/'))
 }
 
 function NavItem({ to, active, icon: Icon, children, onClick }: { to: string; active: boolean; icon: ComponentType<{ size?: number }>; children: React.ReactNode; onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void }) {
@@ -44,6 +47,7 @@ export function AppShell() {
   const can = useCan()
   const [open, setOpen] = useState(false)
   const navigation = useNavigation()
+  const navType = useNavigationType()
   const navigate = useNavigate()
   // 选中底色在点击时就移到目标项（不等分块加载完、页面提交）：用正在进行的跳转的目标地址（ZW-2）
   const current = navigation.location?.pathname ?? pathname
@@ -55,8 +59,9 @@ export function AppShell() {
   // 侧栏点击：记方向、切页后把焦点移到新页标题；手机抽屉开着时先收起抽屉，收好再跳转，避免转场快照截到半收起的抽屉
   const onNav = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    clearPending()   // 点了卡片又马上点侧栏：卡片标题上的名字清掉，避免重名
     const order = navOrder()
-    const from = order.indexOf(selected), dest = order.indexOf(to)
+    const from = order.indexOf(selected), dest = order.indexOf(to.replace(/^\/locked\//, '/'))
     if (from >= 0 && dest >= 0 && from !== dest) document.documentElement.dataset.navDir = dest > from ? 'down' : 'up'
     else delete document.documentElement.dataset.navDir
     focusTitle.current = to !== pathname
@@ -75,7 +80,11 @@ export function AppShell() {
   // 新滚动位置已经由 router.tsx 里先执行的 ScrollRestoration 重置到顶部（或后退时恢复）
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--nav-old-dy', `${window.scrollY - lastScrollY}px`)
+    if (commitCard(pathname, navType === 'POP')) focusTitle.current = true   // ZW-3：从总览卡片进来，焦点同样给新页 h1
   }, [pathname])
+
+  // ZW-3：导航结束但没到卡片的目标页（被打断、分块取不到）时清掉卡片标题上的名字
+  useEffect(() => { if (navigation.state === 'idle') idleCard(pathname) }, [navigation.state, pathname])
 
   useEffect(() => {
     if (!focusTitle.current) return
@@ -114,7 +123,8 @@ export function AppShell() {
         </div>
         <nav className="flex flex-col gap-0.5 px-3">
           {PAGES.map((p) => (
-            <NavItem key={p.path} to={p.path} icon={PAGE_ICONS[p.key]} active={selected === p.path} onClick={onNav(p.path)}>
+            <NavItem key={p.path} to={can(p.perm) ? p.path : `/locked/${p.key}`} icon={PAGE_ICONS[p.key]} active={selected === p.path}
+              onClick={onNav(can(p.perm) ? p.path : `/locked/${p.key}`)}>
               <span>{p.title}</span>
               {!can(p.perm) && <span className="ml-auto text-[11px] text-ink-3">{minRole(p.perm)}</span>}
             </NavItem>

@@ -154,3 +154,25 @@ html[data-nav-dir="up"] { --nav-new-from: -14px; --nav-old-to: 6px; }
   ::view-transition-new(page) { animation-name: nav-xfade-in, nav-new-move; }
   html[data-nav-dir] { --nav-new-from: 0px; --nav-old-to: 0px; }
 }
+
+/* ZW-3：总览「更多数据」卡片标题延续成目标页 h1（返回时原路退回）。名字由 lib/cardVt.ts 只给被点的那张卡，
+   新页 h1 在 html[data-vt-card] 时取同名。标题按原比例缩放、贴左上（字体不同，宽高比不完全一样，不拉伸）；
+   新旧标题在 7.5%–27.5% 互补交替；内容区旧页 30% 前淡出，新页 50% 起淡入，中间由标题负责延续。 */
+html[data-vt-card] [data-page-title] { view-transition-name: card-title; }
+::view-transition-group(card-title) { animation-duration: 350ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(card-title), ::view-transition-new(card-title) {
+  height: 100%; width: auto; object-fit: contain; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 350ms; animation-timing-function: linear; animation-fill-mode: both;
+}
+::view-transition-old(card-title) { animation-name: card-title-out; }
+::view-transition-new(card-title) { animation-name: card-title-in; }
+@keyframes card-title-out { 0%, 7.5% { opacity: 1; } 27.5%, 100% { opacity: 0; } }
+@keyframes card-title-in { 0%, 7.5% { opacity: 0; } 27.5%, 100% { opacity: 1; } }
+html[data-vt-card-anim]::view-transition-old(page) { animation-name: card-page-out, nav-old-move; animation-duration: 350ms; }
+html[data-vt-card-anim]::view-transition-new(page) { animation-name: card-page-in; animation-duration: 350ms; }
+@keyframes card-page-out { 0% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@keyframes card-page-in { 0%, 50% { opacity: 0; } 80%, 100% { opacity: 1; } }
+@media (max-width: 1023px) {
+  ::view-transition-group(card-title), ::view-transition-old(card-title), ::view-transition-new(card-title),
+  html[data-vt-card-anim]::view-transition-old(page), html[data-vt-card-anim]::view-transition-new(page) { animation-duration: 500ms; }
+}
