@@ -26,7 +26,7 @@ def main():
     css = src("src/styles/app.css")
     z7 = css[css.index("/* ZW-7"):]
     check("新条目入场：前 20 个间隔 20ms，后面的一起；只在点展开后 600ms 内挂载的才做",
-          "Math.min(k, 20) * 20" in ex and "APPEAR_WINDOW = 600" in ex and "performance.now() - expandAt.current < APPEAR_WINDOW" in tb)
+          "Math.min(k, 20) * step" in ex and "step = 20" in ex and "APPEAR_WINDOW = 600" in ex and "performance.now() - expandAt.current < APPEAR_WINDOW" in tb)
     check("入场用 backwards 填充（放完回到正常样式，不压住关键词高亮）", ".expand-in { animation: expand-in 200ms ease-out backwards; }" in z7)
     check("收起：先淡出 150ms，再收起并补偿滚动，按钮留在原处；减弱动态效果直接收但仍补偿",
           "FADE_OUT_MS = 150" in ex and "window.scrollBy({ top: dy, behavior: 'instant' })" in ex and "if (reduced()) { run(); return }" in ex)
@@ -34,7 +34,7 @@ def main():
           tb.count("layoutDependency={rev}") == 3 and "setRev((n) => n + 1)" in tb and th.count("layoutDependency={layoutRev}") == 3
           and "onExpand={bump}" in th)
     check("收起不做 FLIP（rev 不变），淡出期间重复点击不重复排", "if (fading === tier) return" in tb and "if (themesFading) return" in th)
-    check("BlurFade 的 layout 位移用自己的 280ms ease-in-out，不继承进场延迟", 'layout: { duration: 0.28, ease: "easeInOut" }' in bf)
+    check("BlurFade 的 layout 位移用自己的 280ms ease-in-out，不继承进场延迟", 'layout: { duration: reduced ? 0 : 0.28, ease: "easeInOut" }' in bf)
     check("行业「展开全部 N 个行业」同样：新行入场、收起前淡出、按钮留在原处",
           "appearFrom={performance.now() - themesAt.current < APPEAR_WINDOW ? 15 : undefined}" in th and "fadingFrom" in rb
           and "collapseKeeping(btn, setThemesFading" in th)

@@ -35,7 +35,7 @@ def main():
           'import { MotionConfig } from \'motion/react\'' in m and re.search(r'<MotionConfig reducedMotion="user">\s*<QueryClientProvider', m))
     bf = src("src/components/fx/blur-fade.tsx")
     check("BlurFade：减弱时只淡入（offset 0、blur 0、0.15s）",
-          "useReducedMotion()" in bf and 'blur = "0px"' in bf and "offset = 0" in bf and "duration = 0.15" in bf)
+          ("useReducedMotion()" in bf or "useReducedMotionLive()" in bf) and 'blur = "0px"' in bf and "offset = 0" in bf and "duration = 0.15" in bf)
     t = src("src/styles/tokens.css")
     block = t[t.index("@media (prefers-reduced-motion: reduce)"):]
     check("tokens：减弱时 --dur-1/2/3 为 150ms（淡入淡出），--dur-draw、--dur-slow 为 0",

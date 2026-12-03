@@ -1,12 +1,12 @@
 // 来源：eldoraui · blur-fade · https://github.com/karthikmudunuri/eldoraui（MIT，保留原作者版权）。经 ts.leess.fun 效果库选用；本文件改了导入路径和配色，
 // 并按「减弱动态效果」改成只淡入（ZW-1：MotionConfig 管不到 blur 滤镜），layout 位移另给时长曲线（ZW-7），其余逻辑保持原样。
 import { useRef } from "react"
+import { useReducedMotionLive } from "@/lib/motion"
 import {
   AnimatePresence,
   motion,
   MotionProps,
   useInView,
-  useReducedMotion,
   UseInViewOptions,
   Variants,
 } from "motion/react"
@@ -45,7 +45,7 @@ export function BlurFade({
   const ref = useRef(null)
   const inViewResult = useInView(ref, { once: true, margin: inViewMargin })
   const isInView = !inView || inViewResult
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionLive()   // ZW-9：实时跟随系统设置
   if (reduced) {
     offset = 0
     blur = "0px"
@@ -78,7 +78,7 @@ export function BlurFade({
           duration,
           ease: "easeOut",
           // ZW-7：带 layout 时，位置变化用自己的时长曲线，不继承进场的延迟和时长
-          layout: { duration: 0.28, ease: "easeInOut" },
+          layout: { duration: reduced ? 0 : 0.28, ease: "easeInOut" },
         }}
         className={className}
         {...props}

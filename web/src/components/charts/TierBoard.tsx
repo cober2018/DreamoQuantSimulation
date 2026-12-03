@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { APPEAR_WINDOW, appear, collapseKeeping } from '@/lib/expand'
+import { useReducedMotionLive } from '@/lib/motion'
 
 // 梯队看板（涨停、跌停共用）：最高档在上、首档在下；每档一行 = 档名、家数、短条、个股名称标签。
 // 名单取自接口 stocks[]（代码、名称、当日涨跌幅、首次封板时间），顺序用接口给的，前端不重排；接口没给名单时只显示家数和短条。
@@ -26,6 +27,8 @@ export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Ti
     collapseKeeping(btn, (v) => setFading(v ? tier : null), () => setOpen((o) => ({ ...o, [tier]: false })))
   }
   const recent = performance.now() - expandAt.current < APPEAR_WINDOW
+  const reduce = useReducedMotionLive()
+  const layoutT = { duration: reduce ? 0 : 0.28, ease: 'easeInOut' as const }
   const rows = [...tiers].reverse() // 接口按首档到最高档给出，这里最高档在上
   const max = Math.max(...rows.map((r) => r.count ?? 0), 1)
   const kw = keyword.trim()
@@ -40,7 +43,7 @@ export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Ti
         const shown = expanded ? stocks : stocks.slice(0, FOLD)
         const truncated = r.count != null && stocks.length > 0 && r.count > stocks.length
         return (
-          <motion.li layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} key={r.tier} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+          <motion.li layout="position" layoutDependency={rev} transition={layoutT} key={r.tier} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
             <div className="flex shrink-0 items-center gap-3 sm:w-[288px]">
               <span className="w-[88px] shrink-0 text-xs text-ink-2">{r.tier}</span>
               <span className="num-display w-10 shrink-0 text-right text-base">{r.count ?? '—'}</span>
@@ -67,7 +70,7 @@ export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Ti
                     )
                   })}
                   {stocks.length > FOLD && (
-                    <motion.button layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} type="button" aria-expanded={expanded}
+                    <motion.button layout="position" layoutDependency={rev} transition={layoutT} type="button" aria-expanded={expanded}
                       onClick={(e) => toggle(r.tier, expanded, e.currentTarget)} className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-primary hover:underline">
                       {expanded ? '收起' : `展开全部 ${stocks.length} 只`}
                     </motion.button>
@@ -79,7 +82,7 @@ export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Ti
           </motion.li>
         )
       })}
-      <motion.li layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} className="text-right text-[11px] text-ink-3">单位：只</motion.li>
+      <motion.li layout="position" layoutDependency={rev} transition={layoutT} className="text-right text-[11px] text-ink-3">单位：只</motion.li>
     </ul>
   )
 }
