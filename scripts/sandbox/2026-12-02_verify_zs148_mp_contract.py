@@ -30,13 +30,16 @@ SH = timezone(timedelta(hours=8))
 # 每处来源向上游要的字段（页面显示的）：同 ZS-147 的 B
 EXPECT_FIELDS = {
     ("cn_index", "public-market-index-position", "overview"): {"date", "index_code", "index_name", "close", "return_1d_pct"},
-    ("global_index", "public-global-markets", "indices"): {"date", "index_code", "index_name", "market", "close", "change_pct"},
-    ("us_sector_etf", "public-global-markets", "us-sectors"): {"date", "sector_code", "sector_name", "change_pct"},
-    ("commodity_fx", "public-global-markets", "commodities"): {"date", "commodity_code", "commodity_name", "unit", "close", "change_pct"},
+    ("global_index", "public-global-markets", "indices"): {"date", "index_code", "index_name", "market", "close", "change_pct",
+                                                           "change_20d_pct"},
+    ("global_trend", "public-global-markets", "index-history"): {"date", "index_code", "close"},
+    ("us_sector_etf", "public-global-markets", "us-sectors"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
+    ("commodity_fx", "public-global-markets", "commodities"): {"date", "commodity_code", "commodity_name", "unit", "close", "change_pct",
+                                                               "change_20d_pct"},
     ("commodity_fx", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "unit", "value", "previous_value"},
-    ("cn_macro", "public-macro-overview", "china"): {"indicator_code", "indicator_name", "period", "value", "unit"},
-    ("us_macro", "public-macro-overview", "us"): {"indicator_code", "indicator_name", "period", "value", "unit"},
-    ("us_macro", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "value", "unit"},
+    ("cn_macro", "public-macro-overview", "china"): {"indicator_code", "indicator_name", "period", "value", "previous_value", "unit"},
+    ("us_macro", "public-macro-overview", "us"): {"indicator_code", "indicator_name", "period", "value", "previous_value", "unit"},
+    ("us_macro", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "value", "previous_value", "unit"},
 }
 CAL_FIELDS = {"date", "time", "country", "category", "title", "previous_value", "actual_value"}
 
@@ -64,8 +67,8 @@ def verify_static():
           set(g.get("public-global-markets") or {}) == {"indices", "index-history", "us-sectors", "commodities"}
           and set(g.get("public-macro-overview") or {}) == {"china", "us", "markets", "calendar"})
     only = {(d.key, p.view): set(p.only or ()) for d in M.DATASETS.values() for p in d.parts}
-    check("商品白名单：LME 铜、COMEX 黄金、NYMEX 原油；上海金、美元兑人民币",
-          only[("commodity_fx", "commodities")] == {"CAD", "GC", "CL"} and only[("commodity_fx", "markets")] == {"SGE_GOLD", "USDCNY"})
+    check("商品白名单：COMEX 金银铜、LME 铜铝、NYMEX 原油（改版 12-03）；上海金、美元兑人民币",
+          only[("commodity_fx", "commodities")] == {"GC", "SI", "HG", "CAD", "AHD", "CL"} and only[("commodity_fx", "markets")] == {"SGE_GOLD", "USDCNY"})
     check("美国白名单：CPI、失业率、非农；美债 10 年、2 年和联储目标利率上限（不放 EFFR）",
           only[("us_macro", "us")] == {"US_CPI_YOY", "US_UNEMPLOYMENT", "US_NFP"}
           and only[("us_macro", "markets")] == {"US_10Y", "US_2Y", "US_FED_TARGET_HIGH"})
@@ -79,9 +82,11 @@ def verify_static():
           and M._change(None, 1.0) is None and abs(M._change(110, 100) - 10.0) < 1e-9)
     main_src = (ROOT / "backend/insight_api/main.py").read_text(encoding="utf-8")
     check("按标题关键词过滤的临时做法已去掉", "PUBLIC_CALENDAR_DROP" not in main_src)
-    vue = (ROOT / "miniprogram/src/pages/macro/index.vue").read_text(encoding="utf-8")
+    # 小程序改版（12-03）：宏观并进全球页，日历单独一页
+    vue = (ROOT / "miniprogram/src/pages/global/index.vue").read_text(encoding="utf-8")
+    cal = (ROOT / "miniprogram/src/pages/calendar/index.vue").read_text(encoding="utf-8")
     check("小程序：宏观标签有所属期写所属期，没有就写数据日期；日历显示事件类别",
-          "x.period || x.date" in vue and "e.category" in vue)
+          "x.period || x.date" in vue and "e.category" in cal)
     lad = json.loads((ROOT / "backend/fixtures/public-theme-limit-stats.json").read_text(encoding="utf-8"))
     pool = json.loads((ROOT / "backend/fixtures/public-limit-pool-structure.json").read_text(encoding="utf-8"))
     sums = {d: sum(r["count"] for r in lad[f"ladder|{d}|"]["rows"]) for d in ("2026-09-08", "2026-09-09")}
@@ -115,19 +120,34 @@ def verify_http():
         check("取数只带小程序的 Key", {c["key"] for c in calls[n0:]} == {MP_KEY})
         rows = {k: b.get("rows") or [] for k, b in body.items()}
 
+        n1 = len(calls)
+        tr = get("global_trend").get("rows") or []
+        hist_calls = [c for c in calls[n1:] if c["view"] == "index-history"]
+        check("全球指数走势：8 个指数各请求一次 index-history，只要 date、index_code、close",
+              len(hist_calls) == 8 and all(set(c["fields"]) == {"date", "index_code", "close"} for c in hist_calls), hist_calls[:1])
+        by = {}
+        for x in tr:
+            by.setdefault(x["code"], []).append(x)
+        check("全球指数走势：每个指数 20 个交易日，白名单外的品种被丢掉，最后一天是该市场最新收盘日",
+              sorted(by) == sorted(["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11"])
+              and all(len(v) == 20 for v in by.values()) and by["HSI"][-1]["date"] == "2026-12-02"
+              and all(set(x) == {"date", "code", "close", "unit"} for x in tr), {k: len(v) for k, v in by.items()})
+
         g = rows["global_index"]
         check("境外指数：市场代码换成页面分组（港股、美股、日韩，日韩含日经和韩国综合）",
               {x["code"]: x["market"] for x in g} == {"HSI": "港股", "HSTECH": "港股", "HSCEI": "港股", "DJI": "美股", "SPX": "美股",
                                                     "IXIC": "美股", "N225": "日韩", "KS11": "日韩"}, [(x["code"], x["market"]) for x in g])
-        check("美股行业：11 只，带 ETF 代码、行业名、涨跌幅，单位 %",
-              len(rows["us_sector_etf"]) == 11 and all(set(x) == {"date", "code", "name", "change_pct", "unit"} and x["unit"] == "%"
+        check("美股行业：11 只，带 ETF 代码、行业名、当日和近 20 日涨跌幅，单位 %",
+              len(rows["us_sector_etf"]) == 11 and all(set(x) == {"date", "code", "name", "change_pct", "change_20d_pct", "unit"}
+                                                    and x["unit"] == "%"
                                                     for x in rows["us_sector_etf"]), rows["us_sector_etf"][:1])
 
         cf = {x["code"]: x for x in rows["commodity_fx"]}
-        check("商品和汇率：只有 LME 铜、COMEX 黄金、NYMEX 原油、上海金、美元兑人民币（铝、COMEX 铜和白银、EIA 现货被过滤）",
-              list(cf) == ["CAD", "GC", "CL", "USDCNY", "SGE_GOLD"], list(cf))
-        check("商品和汇率：每行有名称、日期、收盘、单位、涨跌幅，没有上期值",
-              all(set(x) == {"date", "code", "name", "unit", "close", "change_pct"} for x in cf.values()), list(cf.values())[:1])
+        check("商品和汇率：外盘 6 个（金银、两种铜、铝、原油）、上海金、美元兑人民币（EIA 现货被过滤）",
+              sorted(cf) == sorted(["CAD", "AHD", "HG", "GC", "SI", "CL", "USDCNY", "SGE_GOLD"]), list(cf))
+        check("商品和汇率：每行有名称、日期、收盘、单位、涨跌幅，没有上期值；外盘带近 20 日涨跌",
+              all(set(x) - {"change_20d_pct"} == {"date", "code", "name", "unit", "close", "change_pct"} for x in cf.values())
+              and cf.get("GC", {}).get("change_20d_pct") == 3.0, list(cf.values())[:1])
         check("外盘：涨跌幅直接用中台给的", cf.get("CAD", {}).get("change_pct") == 0.9 and cf.get("GC", {}).get("unit") == "美元/盎司")
         sge, fxr = cf.get("SGE_GOLD", {}), cf.get("USDCNY", {})
         check("上海金、汇率：涨跌幅 = value / previous_value − 1（%），保留两位（ZS-156，和中台口径一致）",

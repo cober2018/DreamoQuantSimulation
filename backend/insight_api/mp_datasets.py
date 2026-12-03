@@ -32,6 +32,8 @@ class Part:
     only: Optional[Tuple[str, ...]] = None    # 只留这些代码（返回字段 code），其余品种丢掉
     values: Dict[str, Dict[str, str]] = field(default_factory=dict)   # 返回字段 → 值的换名（如市场代码 → 页面分组名）
     change_from_previous: bool = False        # 用 close / previous 现算 change_pct（相对上一个有数据的日子），previous 不返回
+    params: Dict[str, str] = field(default_factory=dict)              # 额外的固定请求参数（如 sessions）
+    each: Optional[Tuple[str, Tuple[str, ...]]] = None                 # (参数名, 取值)：每个取值各请求一次再拼起来（如逐个指数取走势）
 
 
 @dataclass(frozen=True)
@@ -50,7 +52,11 @@ class MpDataset:
 
 GM, MO = "public-global-markets", "public-macro-overview"
 MARKET_GROUP = {"HK": "港股", "US": "美股", "JP": "日韩", "KR": "日韩"}
-MACRO_PERIOD = {"indicator_code": "code", "indicator_name": "name", "period": "period", "value": "value", "unit": "unit"}
+# 宏观带上期值（previous_value → prev），页面用来标比上期高还是低（小程序改版 12-03）
+MACRO_PERIOD = {"indicator_code": "code", "indicator_name": "name", "period": "period", "value": "value",
+                "previous_value": "prev", "unit": "unit"}
+GLOBAL_INDEX = ("HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11")
+TREND_SESSIONS = "20"                         # 全球指数迷你走势图：近 20 个交易日收盘
 
 DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
     # A 股主要指数（含深证成指，DA-224 已进指数池）：沿用「指数一览」服务，按 21:30 规则
@@ -62,18 +68,26 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
     # 境外指数：港股、美股、日韩，各按自己市场最近一个收盘日（单独成条：用户若决定拿掉，删这一条即可）
     MpDataset("global_index", (Part(GM, "indices",
                                     {"date": "date", "index_code": "code", "index_name": "name", "market": "market",
-                                     "close": "close", "change_pct": "change_pct"},
-                                    only=("HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11"),
+                                     "close": "close", "change_pct": "change_pct", "change_20d_pct": "change_20d_pct"},
+                                    only=GLOBAL_INDEX,
                                     values={"market": MARKET_GROUP}),),
               unit="点"),
-    # 美股行业：11 只行业 ETF 当日涨跌（页面只显示行业名、ETF 代码和涨跌幅）
+    # 全球指数近 20 个交易日收盘（迷你走势图）：每个指数各取一次；每行一个日期，不按代码只留最新
+    MpDataset("global_trend", (Part(GM, "index-history", {"date": "date", "index_code": "code", "close": "close"},
+                                    only=GLOBAL_INDEX, params={"sessions": TREND_SESSIONS},
+                                    each=("index_code", GLOBAL_INDEX)),),
+              unit="点", latest_by=None),
+    # 美股行业：11 只行业 ETF 当日和近 20 日涨跌（页面只显示行业名、ETF 代码和涨跌幅）
     MpDataset("us_sector_etf", (Part(GM, "us-sectors",
-                                     {"date": "date", "sector_code": "code", "sector_name": "name", "change_pct": "change_pct"}),),
+                                     {"date": "date", "sector_code": "code", "sector_name": "name", "change_pct": "change_pct",
+                                      "change_20d_pct": "change_20d_pct"}),),
               unit="%"),
-    # 商品和汇率：外盘放 LME 铜、COMEX 黄金、NYMEX 原油；上海金和美元兑人民币取宏观 markets 视图，涨跌幅按上期值现算
+    # 商品和汇率：外盘放 COMEX 金银铜、LME 铜铝、NYMEX 原油（改版 12-03 加银、铝、COMEX 铜和近 20 日涨跌）；
+    # 上海金和美元兑人民币取宏观 markets 视图，涨跌幅按上期值现算
     MpDataset("commodity_fx", (
         Part(GM, "commodities", {"date": "date", "commodity_code": "code", "commodity_name": "name", "unit": "unit",
-                                 "close": "close", "change_pct": "change_pct"}, only=("CAD", "GC", "CL")),
+                                 "close": "close", "change_pct": "change_pct", "change_20d_pct": "change_20d_pct"},
+             only=("GC", "SI", "HG", "CAD", "AHD", "CL")),
         Part(MO, "markets", {"date": "date", "indicator_code": "code", "indicator_name": "name", "unit": "unit",
                              "value": "close", "previous_value": "previous"}, only=("SGE_GOLD", "USDCNY"),
              change_from_previous=True),
@@ -86,7 +100,7 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
     MpDataset("us_macro", (
         Part(MO, "us", MACRO_PERIOD, only=("US_CPI_YOY", "US_UNEMPLOYMENT", "US_NFP")),
         Part(MO, "markets", {"date": "date", "indicator_code": "code", "indicator_name": "name", "value": "value",
-                             "unit": "unit"}, only=("US_10Y", "US_2Y", "US_FED_TARGET_HIGH")),
+                             "previous_value": "prev", "unit": "unit"}, only=("US_10Y", "US_2Y", "US_FED_TARGET_HIGH")),
     ), date=None),
 )}
 

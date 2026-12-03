@@ -33,7 +33,7 @@ _fx.loader.exec_module(FX)
 RESULTS = []
 SKIPPED = []
 SH = timezone(timedelta(hours=8))
-DATASET_KEYS = ("cn_index", "global_index", "us_sector_etf", "commodity_fx", "cn_macro", "us_macro")
+DATASET_KEYS = ("cn_index", "global_index", "global_trend", "us_sector_etf", "commodity_fx", "cn_macro", "us_macro")
 
 # 个股相关：财务字段名、个股代码/名称字段名、常见个股代码和名称（样例）
 STOCK_FIELDS = {"stock_code", "stock_name", "ts_code", "symbol_name", "revenue", "net_income", "eps", "operating_cash_flow",
@@ -113,7 +113,7 @@ def verify_scan_rules():
 
 def verify_table():
     from insight_api.mp_datasets import DATASETS, banned_field
-    check("数据集表：二期六个数据集（没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
+    check("数据集表：二期六个数据集加全球指数走势（没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
     bad = [(d.key, ours) for d in DATASETS.values() for ours in d.fields.values() if banned_field(ours) or ours in STOCK_FIELDS]
     check("数据集表：返回字段里没有价格、市值、估值、个股、财务类名字", not bad, bad)
     check("（自检）判定规则能抓到 close_price、market_cap、pe_ratio，不会误伤 operating_cash_flow",
@@ -154,7 +154,7 @@ def verify_http():
             rows = r.json().get("rows", []) if r.status_code == 200 else []
             check(f"{k}：200，每行有日期（宏观为所属期）和单位", r.status_code == 200 and rows
                   and all((x.get("date") or x.get("period")) and x.get("unit") for x in rows), (r.status_code, rows[:1]))
-            leaked = keys_of(r.json()) & {"volume", "price", "market_cap", "pe_ratio", "close_price", "change_20d_pct",
+            leaked = keys_of(r.json()) & {"volume", "price", "market_cap", "pe_ratio", "close_price",
                                           "exchange", "previous_value", "previous", "return_20d_pct"}
             check(f"{k}：合同多给的字段不出现", not leaked, leaked)
 
