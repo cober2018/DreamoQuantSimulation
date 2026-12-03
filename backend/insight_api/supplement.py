@@ -106,6 +106,11 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
         rows = rows[-spec["tail"]:]
     if spec.get("board_counts"):
         rows = _limit_rows(rows)
+        # 整天缺的交易日补一行（全 None、missing）：总览的涨跌停曲线保留这一天并标出缺口
+        from . import trade_days
+        n = int(spec["params"].get("sessions", "20"))
+        rows = trade_days.fill_missing_days(rows, await trade_days.calendar(up, trade_date, n), n,
+                                            ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate"))
     if spec.get("up_ratio"):
         rows = _breadth_rows(rows)
     return {"rows": rows, "reason": None}

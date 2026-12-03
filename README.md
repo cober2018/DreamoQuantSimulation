@@ -61,15 +61,11 @@ openspec/                规格与变更
 
 ### 首页样例数据怎么更新
 
-首页第二屏的历史演示读静态文件 `web/src/intro/data/sample.json`（60 个交易日），不走接口，所以会随时间变旧，需要手动重新导出：
+首页第二屏的历史演示读静态文件 `web/src/intro/data/sample.json`（60 个交易日），不走接口（首页给未登录访客看，公开等级只给最新一天，所以不改成读接口），会随时间变旧：
 
-1. 从数据中台对外接口取 3 个视图，日期范围取最近 60 个交易日：
-   - `public-market-participation` / `history`：`date`、`turnover`（两市成交额，亿元）
-   - `public-market-participation` / `breadth-history`：`trade_date`、`up_count`、`down_count`（每个指数各一行，按日期去重）
-   - `public-limit-pool-structure` / `history`：`tier_counts[].count`、`broken_board_count`、`limit_down_count`
-2. 每天一行，字段 `d`、`turnover`、`up`、`down`、`limit_up`、`limit_down`、`broken`。涨停数 = `tier_counts` 前四档（首板、2 连板、3 连板、高板）的 `count` 之和；上涨占比、封板率由页面按 `上涨 ÷（上涨 + 下跌）`、`lib/limitStructure.ts` 的 `sealRate` 计算，不写进文件。
-3. 缺数的日子填 `null`，不要补 0。2026-11-18 的跌停数、炸板数在中台是空值，修好之前终点不要选这一天。
-4. 改 `note` 里的导出日期；挑 3 天和中台 `current` 视图核对；`npm run build:prod` 后看首页演示。
+- 导出：在有中台地址和 Key 的环境里跑 `INSIGHT_UPSTREAM_BASE_URL=… INSIGHT_UPSTREAM_API_KEY=… node web/scripts/export-intro-sample.mjs`。脚本取最近 60 个交易日（交易日 = 成交额、涨跌家数、股票池三个序列日期的并集），**任何一天任何一项是空值就拒绝写入**并列出缺的日期和字段（缺数不补 0，等中台补齐再导出）。涨停数 = `tier_counts` 前四档之和；上涨占比、封板率由页面计算，不写进文件。
+- 发版前检查：`npm run build:prod` 第一步跑 `scripts/check-intro-sample.mjs`，`note` 里的导出日期超过 30 天就报错，先重新导出再发。
+- 导出后挑 3 天和中台 `current` 视图核对，`npm run build:prod` 后看首页演示。
 
 ## 2026-11-18 MCP 只读服务（ZS-108，内部封闭测试，本地完成、未部署）
 
