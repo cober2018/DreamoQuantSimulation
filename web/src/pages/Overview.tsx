@@ -186,7 +186,7 @@ export function Component() {
                     <span className="grid size-7 place-items-center rounded-md bg-accent text-primary"><Icon size={15} /></span>
                     <span className="text-sm font-medium">{p.title}</span>
                     {can(p.perm)
-                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none group-hover:text-primary" />
                       : <span className="ml-auto flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] text-ink-3"><Lock size={10} />{user?.perm_min_role?.[p.perm] || '会员'}</span>}
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-ink-3">{p.question}</p>

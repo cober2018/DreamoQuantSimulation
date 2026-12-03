@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { motion } from 'motion/react'
 import { cn } from '@/lib/utils'
+import { scrollMotion } from '@/lib/motion'
 import { isWeekend, weekdayOf } from './calUtil'
 
 // 日视图：一排日期按钮，可横向滚动；有事件的日子右上角标事件数，没有事件的灰显但可点
@@ -10,7 +11,7 @@ export function DayStrip({ dates, count, pageDate, selected, onSelect }: { dates
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (!box.current || !el) return
-    box.current.scrollTo({ left: el.offsetLeft - box.current.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' })
+    box.current.scrollTo({ left: el.offsetLeft - box.current.clientWidth / 2 + el.clientWidth / 2, behavior: scrollMotion() })
   }, [selected])
   return (
     <div ref={box} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-2" role="group" aria-label="选择日期">

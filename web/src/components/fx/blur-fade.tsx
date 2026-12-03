@@ -1,10 +1,12 @@
-// 来源：eldoraui · blur-fade · https://github.com/karthikmudunuri/eldoraui（MIT，保留原作者版权）。经 ts.leess.fun 效果库选用；本文件只改了导入路径和配色，逻辑保持原样。
+// 来源：eldoraui · blur-fade · https://github.com/karthikmudunuri/eldoraui（MIT，保留原作者版权）。经 ts.leess.fun 效果库选用；本文件改了导入路径和配色，
+// 并按「减弱动态效果」改成只淡入（ZW-1：MotionConfig 管不到 blur 滤镜），其余逻辑保持原样。
 import { useRef } from "react"
 import {
   AnimatePresence,
   motion,
   MotionProps,
   useInView,
+  useReducedMotion,
   UseInViewOptions,
   Variants,
 } from "motion/react"
@@ -43,6 +45,12 @@ export function BlurFade({
   const ref = useRef(null)
   const inViewResult = useInView(ref, { once: true, margin: inViewMargin })
   const isInView = !inView || inViewResult
+  const reduced = useReducedMotion()
+  if (reduced) {
+    offset = 0
+    blur = "0px"
+    duration = 0.15
+  }
   const defaultVariants: Variants = {
     hidden: {
       [direction === "left" || direction === "right" ? "x" : "y"]:

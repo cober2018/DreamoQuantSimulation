@@ -21,6 +21,7 @@ import { useCan, useSession } from '@/lib/auth'
 import { INDUSTRY_FLOOR, rollingMask } from '@/lib/industryPending'
 import { cellPending } from '@/lib/industryPending'
 import { industrySeriesQuery } from '@/lib/industrySeries'
+import { scrollMotion } from '@/lib/motion'
 import { useModule } from '@/lib/queries'
 
 const IDX_TYPES = ['行业板块', '概念板块', '地域板块'].map((t) => ({ value: t, label: t }))
@@ -190,7 +191,7 @@ export function Component() {
         )}
       </div>
       <SelectionBar row={selectedItem} day={day} flowKey={flowKey} flowLabel={flowLabel} rrgRef={rrgRef} rsOk={!inWindow} canDetail={canDetail}
-        onClose={() => setSelected('')} onJumpDetail={() => document.getElementById('industry-detail')?.scrollIntoView({ behavior: 'smooth' })} />
+        onClose={() => setSelected('')} onJumpDetail={() => document.getElementById('industry-detail')?.scrollIntoView({ behavior: scrollMotion() })} />
     </PageFrame>
   )
 }
