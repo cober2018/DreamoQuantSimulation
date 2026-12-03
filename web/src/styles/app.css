@@ -120,3 +120,37 @@
 
 input[type="date"] { color-scheme: light; }
 [data-theme="dark"] input[type="date"] { color-scheme: dark; }
+
+/* ZW-2：侧栏切页的转场（同文档 View Transitions，React Router 的 viewTransition 触发）。
+   只给内容区命名；侧栏和底色不进快照（root 不做动画，选中底色由 motion 自己滑）。
+   新页从选中项那一侧进来（data-nav-dir），新旧在 5%–30% 窗口里互补交替（plus-lighter，透明度之和恒为 1），快照贴顶不拉伸。 */
+.nav-page { view-transition-name: page; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+/* 组不在新旧位置之间插值（旧页滚到中间时会整块滑几百像素）：组直接在新位置，旧快照用 --nav-old-dy 留在原来那一屏 */
+::view-transition-group(page) { animation: none; }
+::view-transition-old(page), ::view-transition-new(page) {
+  /* 按快照原尺寸贴左上角，不随组的宽高插值缩放（两页高度、有无滚动条都可能不同） */
+  width: auto; height: auto; object-fit: none; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 280ms;
+}
+::view-transition-old(page) { animation-name: nav-fade-out, nav-old-move; animation-timing-function: linear, cubic-bezier(.32, .72, 0, 1); animation-fill-mode: both; }
+::view-transition-new(page) { animation-name: nav-fade-in, nav-new-move; animation-timing-function: linear, cubic-bezier(.32, .72, 0, 1); animation-fill-mode: both; }
+@keyframes nav-fade-out { 0%, 5% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@keyframes nav-fade-in { 0%, 5% { opacity: 0; } 30%, 100% { opacity: 1; } }
+@keyframes nav-xfade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nav-xfade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nav-old-move { from { transform: translateY(var(--nav-old-dy, 0px)); } to { transform: translateY(calc(var(--nav-old-dy, 0px) + var(--nav-old-to, 0px))); } }
+@keyframes nav-new-move { from { transform: translateY(var(--nav-new-from, 0)); } to { transform: none; } }
+html[data-nav-dir="down"] { --nav-new-from: 14px; --nav-old-to: -6px; }
+html[data-nav-dir="up"] { --nav-new-from: -14px; --nav-old-to: 6px; }
+@media (max-width: 1023px) {
+  ::view-transition-old(page), ::view-transition-new(page) { animation-duration: 400ms; }
+}
+/* 减弱动态效果（ZW-1）：不位移，只留 150ms 交叉淡化 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page), ::view-transition-new(page) { animation-duration: 150ms !important; --nav-new-from: 0px; --nav-old-to: 0px; }
+  /* 互补交替铺满整个 150ms（不用 5%–30% 窗口，否则实际只淡 40ms） */
+  ::view-transition-old(page) { animation-name: nav-xfade-out, nav-old-move; }
+  ::view-transition-new(page) { animation-name: nav-xfade-in, nav-new-move; }
+  html[data-nav-dir] { --nav-new-from: 0px; --nav-old-to: 0px; }
+}

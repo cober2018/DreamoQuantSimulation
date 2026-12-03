@@ -54,7 +54,7 @@ export function PageFrame({ title, question, env, loading, tools, exportQuery, o
     <section>
       <header className="mb-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 className="text-[30px] font-normal leading-tight" style={{ fontFamily: 'var(--font-display)' }}>{title}</h1>
+          <h1 data-page-title tabIndex={-1} className="rounded-sm text-[30px] font-normal leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/50" style={{ fontFamily: 'var(--font-display)' }}>{title}</h1>
           {status && (
             <span className="flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-0.5 text-xs text-ink-2">
               <i className={`inline-block size-1.5 rounded-full ${status === 'ok' ? 'bg-[var(--c-ok,var(--c-down))]' : isError ? 'bg-destructive' : 'bg-[var(--c-warn)]'}`} />{LABELS[status] || status}
