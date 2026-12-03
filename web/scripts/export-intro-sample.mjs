@@ -52,5 +52,5 @@ if (holes.length) {
   process.exit(1)
 }
 const today = new Date().toISOString().slice(0, 10)
-writeFileSync(OUT, JSON.stringify({ note: `首页历史演示用的样例。来源：数据中台对外接口，导出日期 ${today}。更新方法见 README。`, days }, null, 1) + '\n')
+writeFileSync(OUT, JSON.stringify({ note: `首页历史演示用的样例。来源：数据中台对外接口，导出日期 ${today}。更新方法见 web/src/intro/data/README.md。`, days }, null, 1) + '\n')
 console.log(`EXPORT OK: ${days.length} 个交易日（${days[0].d} 至 ${days.at(-1).d}），无空值`)
