@@ -108,6 +108,8 @@ sudo /opt/dk-insight/venv/bin/pip install -r /opt/dk-insight/app/current/backend
 | `INSIGHT_UPSTREAM_API_KEY` | §3 签发的 `insight-svip-prod` |
 | `INSIGHT_PUBLIC_PAGES` | 6 个页面全部走 public-*，因此不需要 `INSIGHT_UPSTREAM_LEGACY_API_KEY` |
 | `INSIGHT_MP_UPSTREAM_API_KEY` | 小程序公开接口单独的取数 Key：中台账号 `miniprogram` 的 `miniprogram-prod`，用户在「数据服务管理」页创建后自己填（ZS-147）。不填时小程序公开接口返回 503，不回退到等级账号 |
+| `INSIGHT_OPS_FEISHU_WEBHOOK_URL` | 运维告警的飞书群机器人地址（https）。验证码邮件当天失败满 3 次发一条，当天不重复；内容只有环境、失败次数、最近一次 SMTP 应答码。用户自己填；不填只记 warning 日志（ZS-152） |
+| `INSIGHT_OPS_FEISHU_SECRET` | 上面机器人开了「签名校验」时填它的密钥；没开就不填 |
 | `INSIGHT_JWT_SECRET` | 服务器上 `python3 -c "import secrets;print(secrets.token_urlsafe(48))"` 生成 |
 | `INSIGHT_ALLOWED_ORIGINS` | `https://dk.dreamotech.cn` |
 | `INSIGHT_REGISTRATION` | `open` 或 `invite_only`（用户拍板，§11） |

@@ -23,6 +23,7 @@ GENERIC_LOGIN_ERROR = "用户名或密码错误"
 logger = logging.getLogger(__name__)
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 CODE_TTL, CODE_GAP, CODE_MAX_ATTEMPTS = 600, 60, 5
+EMAIL_FAIL_ALERT_AT = 3   # 当天发信失败满这么多次发一次运维告警（ZS-152）
 
 
 # 协议版本（ZS-143）：等于 web/src/legal/types.ts 里两份协议较晚的生效日期。改协议日期时一起改；
@@ -64,8 +65,9 @@ class AccessService:
     def __init__(self, store: Store, jwt_secrets: List[str], *, registration: str = "open",
                  payment_enabled: bool = False, trial_role: str = "", trial_until: float = 0.0,
                  mailer=None, email_verify: bool = False, email_daily_cap: int = 300,
-                 pay_test_users: frozenset = frozenset()):
+                 pay_test_users: frozenset = frozenset(), ops_alert: Optional[Callable[[str], Any]] = None):
         self.store = store
+        self.ops_alert = ops_alert
         self.email_daily_cap = email_daily_cap
         self.mailer = mailer
         self.email_verify = email_verify
@@ -239,9 +241,31 @@ class AccessService:
             # 只记用途和失败原因（SMTP 应答码、打码后的应答），不记收件邮箱（ZS-152）
             logger.warning("verification email failed: purpose=%s reason=%s", purpose,
                            e if isinstance(e, MailError) else type(e).__name__)
+            self._count_mail_failure(day, getattr(e, "smtp_code", None) or type(e.__cause__ or e).__name__)
             raise AccessError(502, "验证码邮件发送失败，请稍后再试") from e
         self.store.audit(actor, f"{purpose}_code_sent", ip=ip)
         return {"sent": True, "expires_in": CODE_TTL}
+
+    def _count_mail_failure(self, day: str, code) -> None:
+        """当天失败计数；满 EMAIL_FAIL_ALERT_AT 次发一次告警，当天不再重复。告警只带失败次数和最近一次应答码。"""
+        with self.store.tx():
+            self.store.x("UPDATE email_send_daily SET failed=failed+1 WHERE day=?", (day,))
+            row = self.store.q1("SELECT failed, alerted FROM email_send_daily WHERE day=?", (day,))
+            fire = row["failed"] >= EMAIL_FAIL_ALERT_AT and not row["alerted"]
+            if fire:
+                self.store.x("UPDATE email_send_daily SET alerted=1 WHERE day=?", (day,))
+        if fire and self.ops_alert:
+            last = f"最近一次 SMTP 应答码 {code}" if isinstance(code, int) else f"最近一次失败原因 {code}（没有 SMTP 应答码）"
+            self.ops_alert(f"验证码邮件发送失败：今天（{day}，北京时间）已失败 {row['failed']} 次，"
+                           f"{last}。注册、绑定邮箱、找回密码都收不到验证码。")
+
+    def email_stats(self) -> Dict[str, Any]:
+        """后台看今天的验证码邮件：成功、失败（ZS-152）。"""
+        day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))
+        row = self.store.q1("SELECT sent, failed, alerted FROM email_send_daily WHERE day=?", (day,))
+        sent, failed = (row["sent"], row["failed"]) if row else (0, 0)
+        return {"day": day, "succeeded": sent - failed, "failed": failed, "alerted": bool(row and row["alerted"]),
+                "daily_cap": self.email_daily_cap, "mailer": self.mailer is not None}
 
     def _check_code(self, email: str, purpose: str, code: str) -> None:
         row = self.store.q1("SELECT code_hash,expires_at,attempts FROM email_codes WHERE email=?", (email,))
