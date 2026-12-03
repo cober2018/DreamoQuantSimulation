@@ -123,8 +123,8 @@ def verify_http():
         n1 = len(calls)
         tr = get("global_trend").get("rows") or []
         hist_calls = [c for c in calls[n1:] if c["view"] == "index-history"]
-        check("全球指数走势：8 个指数各请求一次 index-history，只要 date、index_code、close",
-              len(hist_calls) == 8 and all(set(c["fields"]) == {"date", "index_code", "close"} for c in hist_calls), hist_calls[:1])
+        check("全球指数走势：11 个指数各请求一次 index-history，只要 date、index_code、close",
+              len(hist_calls) == 11 and all(set(c["fields"]) == {"date", "index_code", "close"} for c in hist_calls), hist_calls[:1])
         by = {}
         for x in tr:
             by.setdefault(x["code"], []).append(x)
