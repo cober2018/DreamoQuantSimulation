@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { cn } from '@/lib/utils'
+import { APPEAR_WINDOW, appear, collapseKeeping } from '@/lib/expand'
 
 // 梯队看板（涨停、跌停共用）：最高档在上、首档在下；每档一行 = 档名、家数、短条、个股名称标签。
 // 名单取自接口 stocks[]（代码、名称、当日涨跌幅、首次封板时间），顺序用接口给的，前端不重排；接口没给名单时只显示家数和短条。
@@ -13,8 +14,18 @@ const FOLD = 12
 const pctText = (v: number | null | undefined) => (v == null ? null : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`)
 const stockTip = (s: TierStock) => [s.stock_name, s.stock_code, pctText(s.change_pct), s.first_seal_time ? `首封 ${s.first_seal_time}` : null].filter(Boolean).join(' · ')
 
-export function TierBoard({ tiers, kind, keyword, label }: { tiers: Tier[]; kind: 'up' | 'down'; keyword: string; label: string }) {
+export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Tier[]; kind: 'up' | 'down'; keyword: string; label: string; onExpand?: () => void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  // ZW-7：rev 只在「展开」时加一，作为 layoutDependency：只有展开那一下才测量、做 FLIP，数据刷新、悬停都不测
+  const [rev, setRev] = useState(0)
+  const [fading, setFading] = useState<string | null>(null)
+  const expandAt = useRef(0)
+  const toggle = (tier: string, expanded: boolean, btn: HTMLElement) => {
+    if (fading === tier) return          // 正在淡出收起，再点也是收起，不重复排一次
+    if (!expanded) { expandAt.current = performance.now(); setRev((n) => n + 1); onExpand?.(); setOpen((o) => ({ ...o, [tier]: true })); return }
+    collapseKeeping(btn, (v) => setFading(v ? tier : null), () => setOpen((o) => ({ ...o, [tier]: false })))
+  }
+  const recent = performance.now() - expandAt.current < APPEAR_WINDOW
   const rows = [...tiers].reverse() // 接口按首档到最高档给出，这里最高档在上
   const max = Math.max(...rows.map((r) => r.count ?? 0), 1)
   const kw = keyword.trim()
@@ -29,7 +40,7 @@ export function TierBoard({ tiers, kind, keyword, label }: { tiers: Tier[]; kind
         const shown = expanded ? stocks : stocks.slice(0, FOLD)
         const truncated = r.count != null && stocks.length > 0 && r.count > stocks.length
         return (
-          <li key={r.tier} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+          <motion.li layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} key={r.tier} className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
             <div className="flex shrink-0 items-center gap-3 sm:w-[288px]">
               <span className="w-[88px] shrink-0 text-xs text-ink-2">{r.tier}</span>
               <span className="num-display w-10 shrink-0 text-right text-base">{r.count ?? '—'}</span>
@@ -43,9 +54,11 @@ export function TierBoard({ tiers, kind, keyword, label }: { tiers: Tier[]; kind
                 <div className="flex flex-wrap gap-1.5">
                   {shown.map((s, k) => {
                     const hit = !!kw && !!s.stock_name?.includes(kw)
+                    const extra = k >= FOLD
+                    const enter = extra && recent ? appear(k - FOLD) : null
                     return (
-                      <span key={`${s.stock_code ?? s.stock_name}-${k}`} title={stockTip(s)}
-                        className={cn('inline-flex items-baseline gap-1.5 rounded border px-1.5 py-1 text-xs leading-none transition-opacity', hit ? 'border-primary bg-accent font-medium' : 'bg-background/60', kw && !hit && 'opacity-45')}>
+                      <span key={`${s.stock_code ?? s.stock_name}-${k}`} title={stockTip(s)} style={enter?.style}
+                        className={cn('inline-flex items-baseline gap-1.5 rounded border px-1.5 py-1 text-xs leading-none transition-opacity', hit ? 'border-primary bg-accent font-medium' : 'bg-background/60', kw && !hit && 'opacity-45', enter?.className, extra && fading === r.tier && 'expand-out')}>
                         <span>{s.stock_name || s.stock_code || '—'}</span>
                         {s.stock_name && s.stock_code && <span className="tnum text-[10px] text-ink-3">{s.stock_code}</span>}
                         {s.change_pct != null && <span className={cn('tnum', s.change_pct > 0 ? 'text-up' : s.change_pct < 0 ? 'text-down' : '')}>{pctText(s.change_pct)}</span>}
@@ -54,18 +67,19 @@ export function TierBoard({ tiers, kind, keyword, label }: { tiers: Tier[]; kind
                     )
                   })}
                   {stocks.length > FOLD && (
-                    <button type="button" onClick={() => setOpen((o) => ({ ...o, [r.tier]: !expanded }))} className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-primary hover:underline">
+                    <motion.button layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} type="button" aria-expanded={expanded}
+                      onClick={(e) => toggle(r.tier, expanded, e.currentTarget)} className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-primary hover:underline">
                       {expanded ? '收起' : `展开全部 ${stocks.length} 只`}
-                    </button>
+                    </motion.button>
                   )}
                 </div>
                 {truncated && <p className="mt-1 text-[11px] text-ink-3">共 {r.count} 只，名单仅列出前 {stocks.length} 只。</p>}
               </div>
             )}
-          </li>
+          </motion.li>
         )
       })}
-      <li className="text-right text-[11px] text-ink-3">单位：只</li>
+      <motion.li layout="position" layoutDependency={rev} transition={{ duration: 0.28, ease: 'easeInOut' }} className="text-right text-[11px] text-ink-3">单位：只</motion.li>
     </ul>
   )
 }

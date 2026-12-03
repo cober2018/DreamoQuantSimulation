@@ -218,3 +218,12 @@ html[data-vt-jump]::view-transition-new(page) { animation-name: card-page-in; an
 }
 /* 关闭动画期间遮罩和对话框不接收点击：不锁输入，收起途中马上再点按钮也能打开（规范第 3 节） */
 [data-slot$="dialog-overlay"][data-state="closed"], [data-slot$="dialog-content"][data-state="closed"] { pointer-events: none !important; }
+
+/* ZW-7：展开后新条目的入场（只在点展开后的一小段时间内加类名）。fill 用 backwards：放完回到正常样式，不压住关键词高亮的透明度 */
+.expand-in { animation: expand-in 200ms ease-out backwards; }
+@keyframes expand-in { from { opacity: 0; transform: translateY(4px); } }
+.expand-out { opacity: 0; transition: opacity 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .expand-in { animation: expand-fade 150ms ease-out backwards; animation-delay: 0ms !important; }
+  @keyframes expand-fade { from { opacity: 0; } }
+}
