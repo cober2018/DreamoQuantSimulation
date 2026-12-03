@@ -46,6 +46,8 @@ def main():
           "useEffect(() => { userAct.current = false; setSelected('') }, [idxType, curLevel, keyword, tradeDate])" in ind
           and "!anim ? { opacity: 0, transition: { duration: 0 } }" in ind)
     check("减弱动态效果：明细块只淡入淡出 150ms", "reduce ? { opacity: 1, transition: { duration: 0.15 } }" in ind)
+    check("减弱动态效果实时跟随系统设置（matchMedia change 监听）", "useReducedMotionLive()" in ind
+          and "addEventListener('change', cb)" in src("src/lib/motion.ts"))
     check("取消后焦点回到表格那一行（在视口内时）", "button[data-sector=" in ind and "data-sector={r.sector_code}" in tbl)
     check("名字快照按原比例缩放贴左上，互补交替；旧屏 30% 前淡出、新屏 50% 起淡入；「已选」条组不动",
           "height: 100%; width: auto; object-fit: contain; object-position: left top;" in z4 and "animation-name: card-title-out" in z4

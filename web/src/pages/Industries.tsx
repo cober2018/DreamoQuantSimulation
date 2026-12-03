@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useQueries } from '@tanstack/react-query'
 import { PageFrame } from '@/components/shell/PageFrame'
 import { Panel } from '@/components/shell/Panel'
@@ -23,6 +23,7 @@ import { INDUSTRY_FLOOR, rollingMask } from '@/lib/industryPending'
 import { cellPending } from '@/lib/industryPending'
 import { industrySeriesQuery } from '@/lib/industrySeries'
 import { jumpToDetail } from '@/lib/jumpVt'
+import { useReducedMotionLive } from '@/lib/motion'
 import { useModule } from '@/lib/queries'
 
 const IDX_TYPES = ['行业板块', '概念板块', '地域板块'].map((t) => ({ value: t, label: t }))
@@ -67,7 +68,7 @@ export function Component() {
   const inWindow = rollingMask(day).rs
   // ZW-4：只有用户自己选中、取消时明细块才展开、收起；换筛选、换日期自动取消属于数据刷新，直接移除
   const userAct = useRef(false)
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionLive()
   useEffect(() => { userAct.current = false; setSelected('') }, [idxType, curLevel, keyword, tradeDate])
   // 取消后焦点回到表格里那一行（还在视口内时）
   const backTo = (code: string) => requestAnimationFrame(() => {
