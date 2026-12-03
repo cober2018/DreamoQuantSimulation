@@ -154,7 +154,7 @@ export function ReviewBoard({ days, flash = null, sweep = false, footer, classNa
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[var(--c-line)] pt-4 text-xs text-ink-3">
-        {footer ?? <p>{RANGE.start} 至 {RANGE.end}，共 {RANGE.n} 个交易日。缺数的日子留空，不补 0。</p>}
+        {footer ?? <p>{RANGE.start} 至 {RANGE.end}，共 {RANGE.n} 个交易日。涨停、跌停、炸板不含 ST、北交所。缺数的日子留空，不补 0。</p>}
         {note && <p>{note}</p>}
       </div>
     </div>
