@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useAdminAct, useAdminQuery } from '@/lib/admin'
 import { payOn } from '@/lib/auth'
 import { confirmDialog, showSecret } from '@/lib/dialogs'
+import { cn } from '@/lib/utils'
 import { cents, dateOf, yuan } from '@/lib/format'
 import { Pager, PAGE_SIZE } from './Pager'
 import { QueryState } from './QueryState'
@@ -123,6 +124,8 @@ export function UsersTab() {
   const paid = payOn()
   const plans = useAdminQuery<{ items: any[] }>(['plans'], '/api/v1/admin/plans')
   const roles = useAdminQuery<{ items: any[] }>(['roles'], '/api/v1/admin/roles')
+  // 今天的验证码邮件（ZS-152）：失败了要能一眼看到
+  const mail = useAdminQuery<{ day: string; succeeded: number; failed: number; alerted: boolean; mailer: boolean }>(['email-stats'], '/api/v1/admin/email-stats')
   const all = users.data?.items || []
   const now = Date.now() / 1000
   const stat = {
@@ -153,6 +156,11 @@ export function UsersTab() {
           <TrendTile label="已禁用" value={stat.disabled} format={{ maximumFractionDigits: 0 }} />
         </div>
         {expiring && <p className="mt-1.5 text-xs text-ink-3">按当前筛选统计。</p>}
+        {mail.data?.mailer && (
+          <p className={cn('mt-1.5 text-xs', mail.data.failed ? 'text-down' : 'text-ink-3')}>
+            今天的验证码邮件：成功 {mail.data.succeeded}，失败 {mail.data.failed}{mail.data.alerted ? '（已发告警）' : ''}
+          </p>
+        )}
       </div>
       <Panel title="用户">
         <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">

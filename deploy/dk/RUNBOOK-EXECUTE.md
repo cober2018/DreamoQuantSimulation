@@ -273,7 +273,7 @@ for u in http://dk.dreamotech.cn/ https://dk.dreamotech.cn/ https://dk.dreamotec
 
 ## E11 管理员与路由规则【写·服务器，用户本人操作密码】
 
-1. **用户本人**在服务器上把两行引导变量加进 env，并重启服务：`INSIGHT_BOOTSTRAP_ADMIN_USER=<管理员用户名>`、`INSIGHT_BOOTSTRAP_ADMIN_PASSWORD=<初始密码>`（密码策略：至少 10 位，含大小写和数字）。本会话不经手密码。
+1. **用户本人**在服务器上把两行引导变量加进 env，并重启服务：`INSIGHT_BOOTSTRAP_ADMIN_USER=<管理员用户名>`、`INSIGHT_BOOTSTRAP_ADMIN_PASSWORD=<初始密码>`（密码策略：至少 8 位，含大小写字母与数字中至少两类，不能和用户名相同）。本会话不经手密码。
 2. 用户在 `https://dk.dreamotech.cn/login` 用初始密码登录 → 按提示改密。
 3. 用户删除这两行引导变量，`sudo systemctl restart dk-insight-api`。完成后本会话【只读】确认：`ssh $H 'sudo grep -c BOOTSTRAP /etc/dk-insight/insight.env'` 输出 0。
 4. **路由规则（必须做，否则所有 public-* 请求都会被拒绝）**：管理后台 →「角色策略」→ 新建版本：`{"routes": {"free": "insight-free", "vip": "insight-vip", "svip": "insight-svip", "admin": "insight-svip"}}`，原因填「dk 上线：按角色分账号」→ 确认生效。

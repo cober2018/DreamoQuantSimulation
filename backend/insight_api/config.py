@@ -64,6 +64,8 @@ class Settings:
     smtp_user: str = ""
     smtp_password: str = ""
     mail_from: str = ""
+    ops_feishu_webhook_url: str = ""    # 运维告警飞书群机器人（ZS-152）；空则只记 warning
+    ops_feishu_secret: str = ""
     # MCP 内部封闭测试：=1 才挂 /mcp 与令牌接口；名单外只有管理员可用
     mcp_enabled: bool = False
     mcp_users: frozenset = frozenset()
@@ -187,6 +189,8 @@ def load_settings() -> Settings:
         smtp_user=os.getenv("INSIGHT_SMTP_USER", "").strip(),
         smtp_password=os.getenv("INSIGHT_SMTP_PASSWORD", ""),
         mail_from=os.getenv("INSIGHT_MAIL_FROM", "").strip(),
+        ops_feishu_webhook_url=os.getenv("INSIGHT_OPS_FEISHU_WEBHOOK_URL", "").strip(),
+        ops_feishu_secret=os.getenv("INSIGHT_OPS_FEISHU_SECRET", "").strip(),
         mcp_enabled=os.getenv("INSIGHT_MCP_ENABLED", "") == "1",
         psb_record=os.getenv("INSIGHT_PSB_RECORD", "").strip(),
         service_wechat=os.getenv("INSIGHT_SERVICE_WECHAT", "").strip(),
@@ -210,6 +214,8 @@ def load_settings() -> Settings:
     )
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise ConfigError("INSIGHT_EMAIL_VERIFY=1 时必须设置 INSIGHT_SMTP_HOST / USER / PASSWORD 和 INSIGHT_MAIL_FROM")
+    if settings.ops_feishu_webhook_url and not settings.ops_feishu_webhook_url.startswith("https://"):
+        raise ConfigError("INSIGHT_OPS_FEISHU_WEBHOOK_URL 须是 https:// 地址")
     if not 1 <= settings.cache_max_mb <= 4096:
         raise ConfigError("INSIGHT_CACHE_MAX_MB 须在 1 到 4096 之间")
     if not 30 <= settings.voucher_email_keep_days <= 3650:

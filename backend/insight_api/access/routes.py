@@ -441,6 +441,12 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
         return {"items": access.list_plans(listed_only=True, tester=tester, formal=settings.payment_enabled),
                 "contact_text": access.plan_contact_text()}
 
+    @r.get("/admin/email-stats")
+    def admin_email_stats(request: Request):
+        # 今天的验证码邮件成功、失败数（ZS-152）：不含任何邮箱
+        admin(request)
+        return access.email_stats()
+
     @r.get("/admin/users")
     def admin_users(request: Request, expiring_within_days: Optional[int] = None):
         admin(request)

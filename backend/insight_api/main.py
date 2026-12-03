@@ -26,6 +26,7 @@ from .access.routes import build_router
 from .access.service import AccessService, Principal
 from .access.store import Store
 from .mcp import McpPages, build_mcp_router
+from .ops_alert import FeishuAlert
 
 from . import modules, mp_pages, public_modules
 from .config import ConfigError, load_settings
@@ -95,7 +96,8 @@ def create_app() -> FastAPI:
                                payment_enabled=settings.payment_enabled, trial_role=settings.trial_role,
                                trial_until=settings.trial_until, email_verify=settings.email_verify,
                                email_daily_cap=settings.email_daily_cap, pay_test_users=settings.pay_test_users,
-                               mailer=_build_mailer(settings))
+                               mailer=_build_mailer(settings),
+                               ops_alert=FeishuAlert(settings.ops_feishu_webhook_url, settings.ops_feishu_secret, settings.env))
         if settings.pay_test_users:
             # 只打数量，不打用户名
             logger.warning("INSIGHT_PAY_TEST_USERS 已设置（%d 个账号）：上线门槛测试模式，测试完请清空并重启", len(settings.pay_test_users))

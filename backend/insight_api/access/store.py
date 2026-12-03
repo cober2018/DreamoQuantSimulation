@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS audit_log(
   id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, actor TEXT, action TEXT NOT NULL, target TEXT,
   detail TEXT, ip TEXT);
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS email_send_daily(day TEXT PRIMARY KEY, sent INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS email_send_daily(day TEXT PRIMARY KEY, sent INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0, alerted INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS email_codes(email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at REAL NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0, sent_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS plans(
@@ -135,6 +136,10 @@ class Store:
                 self._conn.execute("UPDATE users SET terms_version='2026-12-01' WHERE terms_accepted_at IS NOT NULL")
             if "deleted_at" not in cols:  # ZS-140：注销后账号行保留为「墓碑」，用于记账关联
                 self._conn.execute("ALTER TABLE users ADD COLUMN deleted_at REAL")
+            ecols = [r["name"] for r in self._conn.execute("PRAGMA table_info(email_send_daily)")]
+            if "failed" not in ecols:  # ZS-152：当天发信失败次数、是否已告警（sent 仍是计入每日上限的尝试次数）
+                self._conn.execute("ALTER TABLE email_send_daily ADD COLUMN failed INTEGER NOT NULL DEFAULT 0")
+                self._conn.execute("ALTER TABLE email_send_daily ADD COLUMN alerted INTEGER NOT NULL DEFAULT 0")
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(email) WHERE email IS NOT NULL")
         self._seed()
 

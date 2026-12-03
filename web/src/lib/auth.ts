@@ -119,6 +119,10 @@ export async function login(username: string, password: string) {
 export const register = (username: string, password: string, accept_terms: boolean, invite_code?: string, email?: string, email_code?: string) =>
   postJson('/api/v1/auth/register', { username, password, accept_terms, invite_code: invite_code || null, email: email || null, email_code: email_code || null })
 
+// 密码最短长度（ZS-154）：和后端 security.PASSWORD_MIN_LENGTH 一致，只用于提示文字，校验以后端为准
+export const PASSWORD_MIN_LENGTH = 8
+export const PASSWORD_RULE = `至少 ${PASSWORD_MIN_LENGTH} 位，含大小写与数字中至少两类`
+
 export const sendRegisterCode = (email: string) => postJson('/api/v1/auth/register/code', { email })
 
 export async function logout() {
