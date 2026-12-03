@@ -43,7 +43,7 @@ export function Component() {
   const matchN = [...tiers, ...(downTiers || [])].reduce((n, t) => n + (kw.trim() ? (t.stocks || []).filter((s) => s.stock_name?.includes(kw.trim())).length : 0), 0)
   const hasNames = [...tiers, ...(downTiers || [])].some((t) => (t.stocks || []).length > 0)
   const themes: any[] = data?.themes || []
-  const scopeNote = `${data?.stock_list_scope || '个股名单和上方的计数都只统计沪深 A 股，不含北交所'}。`
+  const scopeNote = `${data?.stock_list_scope || '个股名单和上方的计数都只统计沪深 A 股，不含 ST、*ST 股票和北交所'}。`
 
   // 历史按交易日升序；前一日取当前交易日的前一条，缺当日记录时不做对比
   const hist: Hist[] = [...(data?.history || [])].sort((a: Hist, b: Hist) => a.trade_date.localeCompare(b.trade_date))
@@ -103,7 +103,7 @@ export function Component() {
                         </div>
                       </IndGate>
                     ))}
-                    <p className="col-span-3 text-[11px] text-ink-3">单位：只。三项的近 20 日走势见<Link to="/overview" className="mx-0.5 text-primary underline">市场总览</Link>。</p>
+                    <p className="col-span-3 text-[11px] text-ink-3">单位：只；不含 ST、北交所。三项的近 20 日走势见<Link to="/overview" className="mx-0.5 text-primary underline">市场总览</Link>。</p>
                   </dl>
                   <div className="grid grid-cols-2 gap-3 lg:col-span-7">
                     {tiles.map((k, i) => {
@@ -128,7 +128,7 @@ export function Component() {
 
         <ModuleGate module="structure">
           <BlurFade delay={0.08} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
-            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '1 板到最高板各有多少家，每档列出个股的名称、代码、当日涨跌幅和首次封板时间' : '1 板到最高板各有多少家'}
+            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '1 板到最高板各有多少家（不含 ST、北交所），每档列出个股的名称、代码、当日涨跌幅和首次封板时间' : '1 板到最高板各有多少家（不含 ST、北交所）'}
               action={hasNames ? <Input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="按名称高亮，如 东方" aria-label="按名称高亮" className="h-8 w-44 text-xs" /> : undefined}>
               {tiers.length ? <TierBoard tiers={tiers} kind="up" keyword={kw} label="涨停梯队" onExpand={bump} /> : <p className="text-sm text-ink-3">{!st ? NO_DATA : '当日暂无连板数据。'}</p>}
               {tiers.length > 0 && !tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] text-ink-3">涨停个股名单（代码、名称、涨幅、首封时间）：数据待更新。</p>}
@@ -136,7 +136,7 @@ export function Component() {
             </Panel>
           </BlurFade>
           <BlurFade delay={0.11} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
-            <Panel title="跌停梯队" hint={downTiers ? '首次跌停到连续跌停各有多少家，每档列出个股的名称、代码和当日涨跌幅' : '首次跌停到连续跌停各有多少家'}>
+            <Panel title="跌停梯队" hint={downTiers ? '首次跌停到连续跌停各有多少家（不含 ST、北交所），每档列出个股的名称、代码和当日涨跌幅' : '首次跌停到连续跌停各有多少家（不含 ST、北交所）'}>
               {downTiers === null ? <p className="text-sm text-ink-3">{st?.limit_down_count != null && <>当日跌停 <b className="tnum font-medium text-down">{st.limit_down_count}</b> 只。</>}连续跌停天数和跌停个股名单：数据待更新。</p>
                 : downTiers.length === 0 ? <p className="text-sm text-ink-3">当日没有跌停个股。</p>
                 : <TierBoard tiers={downTiers} kind="down" keyword={kw} label="跌停梯队" onExpand={bump} />}
