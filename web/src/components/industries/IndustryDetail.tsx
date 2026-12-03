@@ -29,7 +29,7 @@ export function IndustryDetail({ code, name, endDate, rrgRef, canDetail, lockTex
   }
   const status = series?.status
   return (
-    <Panel title={<>{name} 近期序列{canDetail && <small className="ml-2 text-xs font-normal text-ink-3">{pts.length} / {series?.data?.requested_days || 5} 个交易日{status === 'partial' && '（不足，未插值）'}</small>}</>}>
+    <Panel title={<><span data-detail-name tabIndex={-1} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50">{name}</span> 近期序列{canDetail && <small className="ml-2 text-xs font-normal text-ink-3">{pts.length} / {series?.data?.requested_days || 5} 个交易日{status === 'partial' && '（不足，未插值）'}</small>}</>}>
       {!canDetail ? <div className="rounded-md border border-dashed px-4 py-3 text-sm text-ink-3">近期序列属于下钻明细，需要 {lockText}。{payOn() && <Link className="ml-2 text-primary underline" to="/plans">查看会员套餐</Link>}</div>
         : q.isPending ? <p className="text-sm text-ink-3">加载中…</p>
         : status && !['ok', 'partial', 'empty'].includes(status) ? <p className="text-sm text-ink-3">序列暂时无法加载，请稍后重试。</p>

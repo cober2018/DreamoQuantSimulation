@@ -143,7 +143,7 @@ export function IndustryTable({ title = '全行业表', note, items, keyword, da
               return (
                 <tr key={row.id} className={cn('border-b last:border-0 transition-colors hover:bg-surface-hover', r.sector_code === selected && 'bg-accent')}>
                   <td className="px-2 py-2.5 whitespace-nowrap">
-                    <button type="button" aria-pressed={r.sector_code === selected} onClick={() => onSelect(r.sector_code)} className="cursor-pointer hover:underline">{r.sector_name}</button>
+                    <button type="button" data-sector={r.sector_code} aria-pressed={r.sector_code === selected} onClick={() => onSelect(r.sector_code)} className="cursor-pointer hover:underline">{r.sector_name}</button>
                     <span className="tnum ml-1.5 text-xs text-ink-3">{r.sector_code}</span>
                   </td>
                   <td className="tnum px-2 text-right text-ink-2">{r.member_count ?? <span className="text-ink-3">—</span>}</td>

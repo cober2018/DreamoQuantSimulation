@@ -176,3 +176,21 @@ html[data-vt-card-anim]::view-transition-new(page) { animation-name: card-page-i
   ::view-transition-group(card-title), ::view-transition-old(card-title), ::view-transition-new(card-title),
   html[data-vt-card-anim]::view-transition-old(page), html[data-vt-card-anim]::view-transition-new(page) { animation-duration: 500ms; }
 }
+
+/* ZW-4：行业页「近期序列与成分股 ↓」——「已选」条里的行业名飞到明细标题（lib/jumpVt.ts）。
+   名字按原比例缩放贴左上，互补交替；旧屏用 --nav-old-dy 留在原处 30% 前淡出，新屏 50%–80% 淡入；「已选」条单独成组不动。 */
+::view-transition-group(sel-name) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(sel-name), ::view-transition-new(sel-name) {
+  height: 100%; width: auto; object-fit: contain; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 300ms; animation-timing-function: linear; animation-fill-mode: both;
+}
+::view-transition-old(sel-name) { animation-name: card-title-out; }
+::view-transition-new(sel-name) { animation-name: card-title-in; }
+::view-transition-group(sel-bar), ::view-transition-old(sel-bar), ::view-transition-new(sel-bar) { animation: none; }
+::view-transition-old(sel-bar) { display: none; }
+html[data-vt-jump]::view-transition-old(page) { animation-name: card-page-out, nav-old-move; animation-duration: 300ms; }
+html[data-vt-jump]::view-transition-new(page) { animation-name: card-page-in; animation-duration: 300ms; }
+@media (max-width: 1023px) {
+  ::view-transition-group(sel-name), ::view-transition-old(sel-name), ::view-transition-new(sel-name),
+  html[data-vt-jump]::view-transition-old(page), html[data-vt-jump]::view-transition-new(page) { animation-duration: 450ms; }
+}

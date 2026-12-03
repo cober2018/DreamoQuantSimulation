@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useQueries } from '@tanstack/react-query'
 import { PageFrame } from '@/components/shell/PageFrame'
 import { Panel } from '@/components/shell/Panel'
@@ -21,7 +22,7 @@ import { useCan, useSession } from '@/lib/auth'
 import { INDUSTRY_FLOOR, rollingMask } from '@/lib/industryPending'
 import { cellPending } from '@/lib/industryPending'
 import { industrySeriesQuery } from '@/lib/industrySeries'
-import { scrollMotion } from '@/lib/motion'
+import { jumpToDetail } from '@/lib/jumpVt'
 import { useModule } from '@/lib/queries'
 
 const IDX_TYPES = ['行业板块', '概念板块', '地域板块'].map((t) => ({ value: t, label: t }))
@@ -64,12 +65,22 @@ export function Component() {
   const rrgRef = Number(env.data?.rrg_reference ?? 0)
   // 相对强度窗口跨到下限之前时，旋转图整体待更新
   const inWindow = rollingMask(day).rs
-  useEffect(() => { setSelected('') }, [idxType, curLevel, keyword, tradeDate])
+  // ZW-4：只有用户自己选中、取消时明细块才展开、收起；换筛选、换日期自动取消属于数据刷新，直接移除
+  const userAct = useRef(false)
+  const reduce = useReducedMotion()
+  useEffect(() => { userAct.current = false; setSelected('') }, [idxType, curLevel, keyword, tradeDate])
+  // 取消后焦点回到表格里那一行（还在视口内时）
+  const backTo = (code: string) => requestAnimationFrame(() => {
+    const b = document.querySelector<HTMLElement>(`button[data-sector="${code}"]`)
+    const r = b?.getBoundingClientRect()
+    if (b && r && r.top >= 0 && r.bottom <= window.innerHeight) b.focus({ preventScroll: true })
+  })
+  const close = () => { userAct.current = true; if (selected) backTo(selected); setSelected('') }
   // 再点一次同一个行业取消选中；Esc 也取消
-  const toggle = (code: string) => setSelected((cur) => (cur === code ? '' : code))
+  const toggle = (code: string) => { userAct.current = true; setSelected((cur) => (cur === code ? '' : code)) }
   useEffect(() => {
     if (!selected) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelected('') }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [selected])
@@ -182,16 +193,30 @@ export function Component() {
             )} />
         </BlurFade>
 
-        {selected && (
-          <BlurFade className="xl:col-span-2" >
-            <div id="industry-detail" className="scroll-mt-4" />
-            <IndustryDetail code={selected} name={selectedName} endDate={env.trade_date || ''} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} />
-            <div className="mt-4"><IndustryMembers code={selected} name={selectedName} idxType={idxType} tradeDate={env.trade_date || ''} allowed={canMembers} lockText={membersLock} /></div>
-          </BlurFade>
-        )}
+        {/* ZW-4：明细块一出现就占好最终高度，用 clip-path 自上而下显现，内容过半再淡入（不逐帧改高度，图表不重排）；
+            取消时反向收起。换到另一个行业时块不动，只换内容。减弱动态效果时只淡入淡出 150ms */}
+        <AnimatePresence custom={userAct.current}>
+          {selected && (
+            <motion.div key="industry-detail" className="xl:col-span-2" custom={userAct.current}
+              variants={{
+                hidden: reduce ? { opacity: 0 } : { clipPath: 'inset(0 0 100% 0)' },
+                shown: reduce ? { opacity: 1, transition: { duration: 0.15 } } : { clipPath: 'inset(0 0 0% 0)', transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } },
+                gone: (anim: boolean) => (!anim ? { opacity: 0, transition: { duration: 0 } }
+                  : reduce ? { opacity: 0, transition: { duration: 0.15 } }
+                  : { clipPath: 'inset(0 0 100% 0)', transition: { duration: 0.3, ease: [0.32, 0.72, 0, 1] } }),
+              }}
+              initial="hidden" animate="shown" exit="gone">
+              <motion.div variants={{ hidden: { opacity: reduce ? 1 : 0 }, shown: { opacity: 1, transition: { delay: reduce ? 0 : 0.15, duration: reduce ? 0 : 0.15 } }, gone: { opacity: 1 } }}>
+                <div id="industry-detail" className="scroll-mt-4" />
+                <IndustryDetail code={selected} name={selectedName} endDate={env.trade_date || ''} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} />
+                <div className="mt-4"><IndustryMembers code={selected} name={selectedName} idxType={idxType} tradeDate={env.trade_date || ''} allowed={canMembers} lockText={membersLock} /></div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       <SelectionBar row={selectedItem} day={day} flowKey={flowKey} flowLabel={flowLabel} rrgRef={rrgRef} rsOk={!inWindow} canDetail={canDetail}
-        onClose={() => setSelected('')} onJumpDetail={() => document.getElementById('industry-detail')?.scrollIntoView({ behavior: scrollMotion() })} />
+        onClose={close} onJumpDetail={() => jumpToDetail(document.getElementById('industry-detail'), () => document.querySelector<HTMLElement>('[data-detail-name]'))} />
     </PageFrame>
   )
 }
