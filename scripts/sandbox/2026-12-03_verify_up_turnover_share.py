@@ -73,6 +73,7 @@ def main():
     check("回看：格子写上涨股成交，缺数写暂缺", "上涨股成交 ${DAY_GAP}" in rb)
     check("总览卡片：上涨股成交文字 + 缺数暂缺", "上涨股成交：当日数据暂缺" in ov and "up_turnover_share" in ov)
     check("迷你柱 parts 标红，缺数不标", "parts?.[i] != null" in mb and "parts={show('up_turnover_share')" in ov)
+    check("回看成交额底数和卡片、小柱同一个（参与度精确值优先，12-04）", "turnover: t.get(d) ?? x?.turnover_yi" in ov and "turnoverRows.map((r) => [String(r.date).slice(0, 10)" in ov)
     for name, ok, detail in RESULTS:
         print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")
     print(f"\n{sum(ok for _, ok, _ in RESULTS)}/{len(RESULTS)} 通过")
