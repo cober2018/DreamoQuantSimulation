@@ -130,9 +130,9 @@ def verify_http():
               all(set(x) == {"date", "code", "name", "unit", "close", "change_pct"} for x in cf.values()), list(cf.values())[:1])
         check("外盘：涨跌幅直接用中台给的", cf.get("CAD", {}).get("change_pct") == 0.9 and cf.get("GC", {}).get("unit") == "美元/盎司")
         sge, fxr = cf.get("SGE_GOLD", {}), cf.get("USDCNY", {})
-        check("上海金、汇率：涨跌幅 = value / previous_value − 1（%）",
-              abs((sge.get("change_pct") or 0) - (612.5 / 610.8 - 1) * 100) < 1e-9
-              and abs((fxr.get("change_pct") or 0) - (7.1032 / 7.1011 - 1) * 100) < 1e-9 and sge.get("close") == 612.5, (sge, fxr))
+        check("上海金、汇率：涨跌幅 = value / previous_value − 1（%），保留两位（ZS-156，和中台口径一致）",
+              sge.get("change_pct") == round((612.5 / 610.8 - 1) * 100, 2)
+              and fxr.get("change_pct") == round((7.1032 / 7.1011 - 1) * 100, 2) and sge.get("close") == 612.5, (sge, fxr))
 
         cn = {x["code"]: x for x in rows["cn_macro"]}
         check("中国宏观：7 个指标含社融，每个只留最新一期",
