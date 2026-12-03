@@ -130,3 +130,26 @@ def split_sign(a: Optional[float], b: Optional[float]) -> Tuple[bool, bool]:
     if not a or not b:
         return False, False
     return True, (a > 0) != (b > 0)
+
+
+# 股票池缺源（ZS-156）：中台把「池子是空的」记成缺源，同时家数给 0，「真为 0」和「没数据」分不开。
+# 缺源对应的家数改成 None（网页、小程序显示「—」），由它算出的比率也给 None。名字取自中台 review_market_structure_service。
+POOL_MISSING_COUNT = {"board_tier_pools": "limit_up_count", "broken_board_pool": "broken_board_count",
+                      "limit_down_pool": "limit_down_count"}
+
+
+def null_missing_counts(counts: Optional[Dict[str, Any]], missing: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(counts, dict):
+        return counts
+    gone = {POOL_MISSING_COUNT[m] for m in (missing or []) if m in POOL_MISSING_COUNT}
+    if not gone:
+        return counts
+    out = {**counts, **{k: None for k in gone if k in counts}}
+    rate = out.get("broken_board_rate")
+    if isinstance(rate, dict) and gone & {"limit_up_count", "broken_board_count"}:
+        out["broken_board_rate"] = {**rate, "value": None, "numerator": out.get("broken_board_count"), "denominator": None}
+    ratio = out.get("limit_up_down_ratio")
+    if isinstance(ratio, dict) and gone & {"limit_up_count", "limit_down_count"}:
+        out["limit_up_down_ratio"] = {**ratio, "value": None, "numerator": out.get("limit_up_count"),
+                                      "denominator": out.get("limit_down_count")}
+    return out

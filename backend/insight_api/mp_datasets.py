@@ -56,7 +56,8 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
     # A 股主要指数（含深证成指，DA-224 已进指数池）：沿用「指数一览」服务，按 21:30 规则
     MpDataset("cn_index", (Part("public-market-index-position", "overview",
                                 {"date": "date", "index_code": "code", "index_name": "name", "close": "close",
-                                 "return_1d_pct": "change_pct"}),),
+                                 "return_1d_pct": "change_pct"},
+                                only=("000001.SH", "399001.SZ", "399006.SZ", "000688.SH", "000300.SH")),),   # 小程序显示的 5 个（ZS-156）
               unit="点", a_share=True),
     # 境外指数：港股、美股、日韩，各按自己市场最近一个收盘日（单独成条：用户若决定拿掉，删这一条即可）
     MpDataset("global_index", (Part(GM, "indices",
@@ -108,12 +109,12 @@ def stock_code_hits(text) -> List[str]:
 
 
 def _change(now, before) -> Optional[float]:
-    """上期值为空或为 0 时不算（页面显示「—」）。"""
+    """上期值为空或为 0 时不算（页面显示「—」）。保留两位小数，和中台给的 change_pct 口径一致（ZS-156）。"""
     try:
         now, before = float(now), float(before)
     except (TypeError, ValueError):
         return None
-    return (now / before - 1.0) * 100.0 if before else None
+    return round((now / before - 1.0) * 100.0, 2) if before else None
 
 
 def _part_rows(ds: MpDataset, part: Part, rows) -> list:

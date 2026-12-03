@@ -17,7 +17,7 @@ from .modules import (
     OPEN5_FIELDS, PARTICIPATION_OBS_FIELDS, SEAL_BUCKETS, SERIES_FIELDS, SMART_MONEY_FACTOR_KEYS, STYLE_CAMP_FIELDS,
     VALUATION_FIELDS, _bottom_conditions, _ratio, structure_stats,
 )
-from .projection import clean, envelope, first, issue_gaps, pick, status_from, to_float, to_int
+from .projection import clean, envelope, first, issue_gaps, null_missing_counts, pick, status_from, to_float, to_int
 from .upstream import FetchResult, Upstream, UpstreamError
 
 BREADTH = ("public-market-participation", "breadth")
@@ -617,7 +617,7 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
             if isinstance(pool_row.get("limit_down_tiers"), list):
                 down_tiers = [{**pick(t, ["tier", "count"]), "stocks": _stock_list(t.get("stocks")) or []}
                               for t in pool_row["limit_down_tiers"] if isinstance(t, dict)]
-        counts = _board_counts(pool_row)
+        counts = null_missing_counts(_board_counts(pool_row), _ctx(cur).get("missing_sources"))   # 缺源的家数给 None（ZS-156）
         if counts is None:
             gaps.append(gap("CNT-025", "股票池 ADS 当日缺行或 pool_summary 无法解析"))
         else:

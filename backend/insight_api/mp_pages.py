@@ -12,9 +12,9 @@ import logging
 from datetime import timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from .projection import clean, envelope, first, issue_gaps, pick, status_from, to_float, to_int
+from .projection import clean, envelope, first, issue_gaps, null_missing_counts, pick, status_from, to_float, to_int
 from .public_modules import (
-    BREADTH, FACTS, LADDER, POOL_CURRENT, IDX_TYPES, INDUSTRY_RENAME, _date, _latest, _source,
+    BREADTH, FACTS, LADDER, POOL_CURRENT, IDX_TYPES, INDUSTRY_RENAME, _ctx, _date, _latest, _source,
 )
 from .content_scope import gap
 from .mp_datasets import CALENDAR, CALENDAR_CATEGORIES, CALENDAR_SCOPE, stock_code_hits
@@ -96,6 +96,7 @@ async def themes(up: Upstream, trade_date: Optional[str] = None) -> Dict[str, An
         gaps.append(gap("CNT-025", f"连板梯队不可用: {e}"))
     structure = {"limit_up_count": limit_up, "broken_board_count": to_int(row.get("broken_board_count")),
                  "limit_down_count": to_int(row.get("limit_down_count"))}
+    structure = null_missing_counts(structure, _ctx(cur).get("missing_sources"))   # 缺源给「—」，不给 0（ZS-156）
     return envelope("themes", ids, up.data_mode, trade_date=td, status=status_from(gaps, cur.issues),
                     sources=[_source(POOL_CURRENT[0], cur)], gaps=gaps + issue_gaps("CNT-025", cur.issues),
                     data={"structure": structure})
