@@ -36,8 +36,9 @@ def main():
           "navigation.location?.pathname ?? pathname" in shell and "useNavigation()" in shell)
     check("所有侧栏项走 onNav（方向、焦点、抽屉）", shell.count("onClick={onNav(") == 5 and "onClick={close}>" not in shell)
     check("方向写在 html[data-nav-dir]，按目标项和当前项的先后", "dataset.navDir = dest > from ? 'down' : 'up'" in shell)
-    check("抽屉开着时先收起，transitionend（或 260ms 兜底）后再带 viewTransition 跳转",
-          "e.preventDefault()" in shell and "navigate(to, { viewTransition: true })" in shell and "window.setTimeout(go, 260)" in shell)
+    check("抽屉开着时先收起，抽屉自己的位移结束（或 450ms 兜底）后再带 viewTransition 跳转",
+          "e.preventDefault()" in shell and "navigate(to, { viewTransition: true })" in shell and "window.setTimeout(go, 450)" in shell
+          and "e.target === aside && /transform|translate/.test(e.propertyName)" in shell)
     check("旧快照按滚动差留在原位（useLayoutEffect 写 --nav-old-dy）",
           "useLayoutEffect" in shell and "--nav-old-dy" in shell and "window.scrollY - lastScrollY" in shell)
     check("切页后焦点移到新页 h1（preventScroll）", "focus({ preventScroll: true })" in shell)

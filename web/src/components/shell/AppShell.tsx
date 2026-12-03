@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { clearPending, commitCard, idleCard } from '@/lib/cardVt'
 import { BrandMark } from './BrandMark'
 import { DialogHost } from './DialogHost'
+import { useDrawer, useMobile } from './useDrawer'
 import { PAGE_ICONS } from './pageIcons'
 import { ThemeToggle } from './ThemeToggle'
 import { Watermark } from './Watermark'
@@ -55,6 +56,10 @@ export function AppShell() {
   const close = () => setOpen(false)
   const focusTitle = useRef(false)
   const asideRef = useRef<HTMLElement>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const menuRef = useRef<HTMLButtonElement>(null)
+  const mobile = useMobile()
+  const { closeAndReturn } = useDrawer({ open, setOpen, mobile, aside: asideRef, overlay: overlayRef, menu: menuRef })
 
   // 侧栏点击：记方向、切页后把焦点移到新页标题；手机抽屉开着时先收起抽屉，收好再跳转，避免转场快照截到半收起的抽屉
   const onNav = (to: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -71,9 +76,11 @@ export function AppShell() {
     close()
     const aside = asideRef.current
     let done = false
-    const go = () => { if (done) return; done = true; navigate(to, { viewTransition: true }) }
-    aside?.addEventListener('transitionend', go, { once: true })
-    window.setTimeout(go, 260)
+    const go = () => { if (done) return; done = true; aside?.removeEventListener('transitionend', onEnd); navigate(to, { viewTransition: true }) }
+    // 只认抽屉自己的位移结束（子元素的颜色过渡也会冒泡上来，不能算）
+    const onEnd = (e: TransitionEvent) => { if (e.target === aside && /transform|translate/.test(e.propertyName)) go() }
+    aside?.addEventListener('transitionend', onEnd)
+    window.setTimeout(go, 450)   // 抽屉收起 400ms（ZW-6），transitionend 没来时兜底
   }
 
   // 新页 DOM 已提交、新快照还没截：算旧快照要补的位移（新滚动位置 − 旧滚动位置）。
@@ -106,12 +113,15 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-background lg:flex">
-      <div className="flex items-center gap-3 border-b px-4 py-3 lg:hidden">
-        <button type="button" aria-label="打开导航" onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-md border"><Menu size={18} /></button>
+      <div inert={mobile && open} className="flex items-center gap-3 border-b px-4 py-3 lg:hidden">
+        <button ref={menuRef} type="button" aria-label="打开导航" aria-expanded={open} onClick={() => setOpen(true)} className="grid size-9 place-items-center rounded-md border"><Menu size={18} /></button>
         <BrandMark size={24} /><span style={{ fontFamily: 'var(--font-display)' }} className="text-lg">知数星耀</span>
       </div>
-      {open && <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={close} />}
-      <aside ref={asideRef} className={cn('fixed inset-y-0 left-0 z-50 flex w-[232px] shrink-0 flex-col overflow-y-auto border-r bg-background transition-transform lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
+      {/* ZW-6：遮罩一直挂着，和抽屉同一个时长曲线淡入淡出（原来直接出现、直接消失，关的时候先没了一闪） */}
+      <div ref={overlayRef} aria-hidden="true" onClick={closeAndReturn}
+        className={cn('fixed inset-0 z-40 bg-black/30 transition-opacity duration-[400ms] ease-[cubic-bezier(.32,.72,0,1)] lg:hidden', open ? 'opacity-100' : 'pointer-events-none opacity-0')} />
+      <aside ref={asideRef} {...(mobile ? { role: 'dialog', 'aria-modal': open, 'aria-label': '导航' } : {})} inert={mobile && !open}
+        className={cn('fixed inset-y-0 left-0 z-50 flex w-[232px] shrink-0 flex-col overflow-y-auto border-r bg-background transition-transform duration-[400ms] ease-[cubic-bezier(.32,.72,0,1)] max-lg:touch-pan-y lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0', open ? 'translate-x-0' : '-translate-x-full')}>
         <div className="flex items-center gap-2.5 py-5 pl-5 pr-3">
           <BrandMark size={28} />
           <div className="min-w-0 flex-1">
@@ -119,7 +129,7 @@ export function AppShell() {
             <div className="text-[11px] text-ink-3">市场事实与历史统计</div>
           </div>
           <ThemeToggle className="!size-8" />
-          <button type="button" aria-label="关闭导航" onClick={close} className="grid size-8 place-items-center rounded-md lg:hidden"><X size={16} /></button>
+          <button type="button" aria-label="关闭导航" onClick={closeAndReturn} className="grid size-8 place-items-center rounded-md lg:hidden"><X size={16} /></button>
         </div>
         <nav className="flex flex-col gap-0.5 px-3">
           {PAGES.map((p) => (
@@ -140,7 +150,7 @@ export function AppShell() {
           </div>
         </div>
       </aside>
-      <main className="dot-field min-w-0 flex-1"><div className="nav-page mx-auto w-full max-w-[1920px] px-4 py-4 sm:px-9 sm:py-7">
+      <main inert={mobile && open} className="dot-field min-w-0 flex-1"><div className="nav-page mx-auto w-full max-w-[1920px] px-4 py-4 sm:px-9 sm:py-7">
         {expireDays !== null && (
           <div className="mb-4 rounded-md border border-[var(--c-warn)]/40 bg-[var(--c-warn)]/10 px-4 py-3 text-sm">
             {user?.role_label} 将于 {expireDays} 天后到期（{expireDate}）{payOn() && <> · <Link className="underline" to="/plans">续期请查看会员套餐</Link></>}
