@@ -164,8 +164,8 @@ def verify_http():
         dates = {x["market"]: x["date"] for x in g}
         check("境外指数：各按自己市场的日期，不强行对齐（港股 12-02，美股 12-01）",
               dates.get("港股") == "2026-12-02" and dates.get("美股") == "2026-12-01", dates)
-        check("境外指数：港股、美股、日韩八个", sorted({x["code"] for x in g}) == sorted(
-            ["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11"]))
+        check("境外指数：港股、美股、日韩十一个（美股加 NDX、SOX、NBI）", sorted({x["code"] for x in g}) == sorted(
+            ["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "NDX", "SOX", "NBI", "N225", "KS11"]))
         m = get("cn_macro").json()["rows"]
         cpi = [x for x in m if x["code"] == "CN_CPI_YOY"]
         check("宏观：每个指标只留最新一期，带所属期", len(cpi) == 1 and cpi[0]["period"] == "2026-10", cpi)

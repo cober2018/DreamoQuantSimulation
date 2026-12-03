@@ -129,14 +129,14 @@ def verify_http():
         for x in tr:
             by.setdefault(x["code"], []).append(x)
         check("全球指数走势：每个指数 20 个交易日，白名单外的品种被丢掉，最后一天是该市场最新收盘日",
-              sorted(by) == sorted(["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11"])
+              sorted(by) == sorted(["HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "NDX", "SOX", "NBI", "N225", "KS11"])
               and all(len(v) == 20 for v in by.values()) and by["HSI"][-1]["date"] == "2026-12-02"
               and all(set(x) == {"date", "code", "close", "unit"} for x in tr), {k: len(v) for k, v in by.items()})
 
         g = rows["global_index"]
         check("境外指数：市场代码换成页面分组（港股、美股、日韩，日韩含日经和韩国综合）",
               {x["code"]: x["market"] for x in g} == {"HSI": "港股", "HSTECH": "港股", "HSCEI": "港股", "DJI": "美股", "SPX": "美股",
-                                                    "IXIC": "美股", "N225": "日韩", "KS11": "日韩"}, [(x["code"], x["market"]) for x in g])
+                                                    "IXIC": "美股", "NDX": "美股", "SOX": "美股", "NBI": "美股", "N225": "日韩", "KS11": "日韩"}, [(x["code"], x["market"]) for x in g])
         check("美股行业：11 只，带 ETF 代码、行业名、当日和近 20 日涨跌幅，单位 %",
               len(rows["us_sector_etf"]) == 11 and all(set(x) == {"date", "code", "name", "change_pct", "change_20d_pct", "unit"}
                                                     and x["unit"] == "%"

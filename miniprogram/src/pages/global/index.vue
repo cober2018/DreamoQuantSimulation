@@ -97,7 +97,7 @@ import { num, dir, spct } from '../../utils/fmt'
 import { sparkUri } from '../../utils/spark'
 
 const MARKETS = ['美股', '港股', '日韩']
-const SHORT = { DJI: '道琼斯', SPX: '标普500', IXIC: '纳斯达克', HSI: '恒生指数', HSTECH: '恒生科技', HSCEI: '国企指数', N225: '日经225', KS11: '韩国综合' }
+const SHORT = { DJI: '道琼斯', SPX: '标普500', IXIC: '纳斯达克', NDX: '纳指100', SOX: '费城半导体', NBI: '纳指生物科技', HSI: '恒生指数', HSTECH: '恒生科技', HSCEI: '国企指数', N225: '日经225', KS11: '韩国综合' }
 const gl = useData('mp/global_index')
 const tr = useData('mp/global_trend')
 const groups = computed(() => MARKETS.map((market) => {
@@ -161,8 +161,8 @@ const arrow = (x) => (x.prev == null || x.value == null || Number(x.value) === N
 <style>
 .page { padding-bottom: 8rpx; }
 .sub { font-size: 22rpx; }
-.tiles { display: flex; gap: 12rpx; }
-.tile { flex: 1; min-width: 0; background: #f8f9fb; border-radius: 12rpx; padding: 14rpx 14rpx 10rpx; }
+.tiles { display: flex; flex-wrap: wrap; gap: 12rpx; }
+.tile { flex: 1 0 calc((100% - 24rpx) / 3); min-width: 0; box-sizing: border-box; background: #f8f9fb; border-radius: 12rpx; padding: 14rpx 14rpx 10rpx; }
 .tile-name { font-size: 22rpx; color: #4a5263; }
 .tile-pct { font-size: 34rpx; font-weight: 700; margin: 4rpx 0 6rpx; font-variant-numeric: tabular-nums; }
 .spark { display: block; width: 100%; height: 56rpx; }

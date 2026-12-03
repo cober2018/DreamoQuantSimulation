@@ -55,7 +55,8 @@ MARKET_GROUP = {"HK": "港股", "US": "美股", "JP": "日韩", "KR": "日韩"}
 # 宏观带上期值（previous_value → prev），页面用来标比上期高还是低（小程序改版 12-03）
 MACRO_PERIOD = {"indicator_code": "code", "indicator_name": "name", "period": "period", "value": "value",
                 "previous_value": "prev", "unit": "unit"}
-GLOBAL_INDEX = ("HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "N225", "KS11")
+# NDX 纳指100、SOX 费城半导体、NBI 纳指生物科技：用户 12-03 要求，中台 12-04 起返回（含 60 日历史）
+GLOBAL_INDEX = ("HSI", "HSTECH", "HSCEI", "DJI", "SPX", "IXIC", "NDX", "SOX", "NBI", "N225", "KS11")
 TREND_SESSIONS = "20"                         # 全球指数迷你走势图：近 20 个交易日收盘
 
 DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
