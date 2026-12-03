@@ -97,7 +97,7 @@ FACTOR_PUBLIC_KEYS["uncrowded_liquidity"] = "uncongested_liquidity"
 
 # 每个视图只请求本平台用到的字段（field-inventory.md 第五节）；上游多返回的字段由投影丢弃
 REQUEST_FIELDS = {
-    BREADTH: ["index_code", "index_change_pct", "up_count", "down_count", "turnover_yi"],
+    BREADTH: ["index_code", "index_change_pct", "up_count", "down_count", "turnover_yi", "up_turnover_share"],
     OBSERVATION: ["trade_date", "source_trade_date", "total_amount_yi", "count_stocks", "amount_ratio_20d",
                   "participation_pctile_60d", "participation_pctile_250d", "low_participation_streak",
                   "active_sell_ratio", "sell_pressure_change_1d", "sell_pressure_change_3d", "order_imbalance",
@@ -210,7 +210,9 @@ async def overview(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
         "down_count": down_n,
         "up_ratio": clean(up_n / total) if total and up_n is not None else None,
         "turnover_yi": clean(to_float(row.get("turnover_yi"))),  # 上游已换算为亿元，不再 ×1000
-        "units": {"turnover_yi": "亿元", "index_change_pct": "%"},
+        # 上涨个股成交额占比（中台 market_ctx_up_amount_share，0–1；12-03 用户要在成交额柱子里标出上涨部分）
+        "up_turnover_share": clean(to_float(row.get("up_turnover_share"))),
+        "units": {"turnover_yi": "亿元", "index_change_pct": "%", "up_turnover_share": "比例"},
     }
     td = _date(res)
     sources = [_source(BREADTH[0], res)]

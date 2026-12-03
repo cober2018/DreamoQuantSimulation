@@ -56,7 +56,11 @@ export function Component() {
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
   const limitRows = (limitHist?.rows || []) as { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null }[]
-  const breadthRows = (breadthHist?.rows || []) as BreadthRow[]
+  const breadthRows = (breadthHist?.rows || []) as (BreadthRow & { turnover_yi?: number | null; up_turnover_share?: number | null })[]
+  // 上涨个股成交额占比（0–1）按日期取，给成交额柱子标出上涨部分（12-03）
+  const shareOf = new Map(breadthRows.map((r) => [r.trade_date, r.up_turnover_share ?? null]))
+  const todayShare: number | null = d.up_turnover_share ?? null
+  const todayTurnover: number | null = turnoverBillion ?? d.turnover_yi ?? null
   const maxDrawdown = Math.max(...idxRows.map((r) => Math.abs(r.drawdown_pct ?? 0)), 0.0001)
 
   // 首屏三张卡：每张卡受各自指标权限控制，被裁掉的不渲染
@@ -103,7 +107,12 @@ export function Component() {
         <span className="text-sm text-ink-3">亿元</span>
       </div>
       <div className="mt-2 text-xs text-ink-3">与参与度页同一口径</div>
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></div></div>}
+      {show('up_turnover_share') && todayTurnover != null && (
+        <div className="mt-1 text-xs">{todayShare != null
+          ? <><span className="text-up">上涨股成交 {Math.round(todayTurnover * todayShare).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{(todayShare * 100).toFixed(1)}%）</span></>
+          : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
+      )}
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></div></div>}
     </div>
   ) })
 
@@ -116,10 +125,10 @@ export function Component() {
     const l = new Map(limitRows.map((r) => [r.trade_date, r]))
     const ds = [...new Set([...b.keys(), ...l.keys()])].filter(Boolean).sort().slice(-60)
     return ds.map((d) => {
-      const x = b.get(d) as (BreadthRow & { turnover_yi?: number | null }) | undefined, y = l.get(d)
+      const x = b.get(d), y = l.get(d)
       const up = x?.up_count ?? null, down = x?.down_count ?? null
       const lu = y?.limit_up_count ?? null, br = y?.broken_board_count ?? null
-      return { d, turnover: x?.turnover_yi ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
+      return { d, turnover: x?.turnover_yi ?? null, up_share: x?.up_turnover_share ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
         broken: br, seal: sealRate(lu, br), missing: !!y?.missing || (!x && !y) }
     })
   }, [breadthRows, limitRows])

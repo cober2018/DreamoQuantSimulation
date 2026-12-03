@@ -13,6 +13,8 @@ export interface SeriesDef {
   /** 聚焦时其余线调淡、聚焦线加粗 */
   opacity?: number
   width?: number
+  /** 同一个 stackId 的柱叠在一起（如成交额里「上涨股成交」+「其余」） */
+  stackId?: string
 }
 interface Props {
   data: Record<string, any>[]
@@ -71,7 +73,7 @@ export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDo
           const id = s.yAxisId ?? 'left'
           if (s.type === 'bar') {
             return (
-              <Bar key={s.key} dataKey={s.key} yAxisId={id} fill={`var(--color-${s.key})`} radius={[2, 2, 0, 0]} animationDuration={700}>
+              <Bar key={s.key} dataKey={s.key} yAxisId={id} stackId={s.stackId} fill={`var(--color-${s.key})`} radius={s.stackId ? 0 : [2, 2, 0, 0]} animationDuration={700}>
                 {s.signColor && data.map((d, i) => <Cell key={i} fill={Number(d[s.key]) >= 0 ? 'var(--c-up)' : 'var(--c-down)'} />)}
               </Bar>
             )

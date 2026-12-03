@@ -214,7 +214,8 @@
     "index_change_pct",
     "index_code",
     "turnover_yi",
-    "up_count"
+    "up_count",
+    "up_turnover_share"
    ],
    "current": [
     "buy_sell_change_pp",
@@ -269,6 +270,16 @@
     "status_reason",
     "total_amount_yi",
     "trade_date"
+   ],
+   "breadth-history": [
+    "data_status",
+    "down_count",
+    "index_change_pct",
+    "index_code",
+    "trade_date",
+    "turnover_yi",
+    "up_count",
+    "up_turnover_share"
    ]
   },
   "public-market-short-feedback": {
