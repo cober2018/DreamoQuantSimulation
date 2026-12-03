@@ -9,8 +9,8 @@ export const FADE_OUT_MS = 150
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** 新条目第 k 个（从 0 数）的入场：类名和延迟 */
-export function appear(k: number) {
-  return { className: 'expand-in', style: { animationDelay: `${Math.min(k, 20) * 20}ms` } }
+export function appear(k: number, step = 20) {
+  return { className: 'expand-in', style: { animationDelay: `${Math.min(k, 20) * step}ms` } }
 }
 
 /** 收起：先让多出来的淡出（setFading(true)），再在同一次更新里收起并补偿滚动，按钮留在原处 */
