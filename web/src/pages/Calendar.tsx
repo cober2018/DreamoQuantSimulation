@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { switchCalView } from '@/lib/calViewVt'
 import { exportQuery } from '@/lib/api'
 import { PageFrame } from '@/components/shell/PageFrame'
 import { Panel } from '@/components/shell/Panel'
@@ -96,7 +97,7 @@ export function Component() {
         </BlurFade>
         <BlurFade delay={0.08} className="min-w-0">
           <Panel title="宏观事件" hint={range.length ? `${range[0]} 至 ${range[range.length - 1]}，默认只显示中国和美国的重要事件` : '默认只显示中国和美国的重要事件'}
-            action={<HaloSegmented items={VIEWS} value={view} onValueChange={setView} translucent={false} className="[&_button]:whitespace-nowrap" />}>
+            action={<HaloSegmented items={VIEWS} value={view} onValueChange={(v) => switchCalView(() => setView(v))} translucent={false} className="[&_button]:whitespace-nowrap" />}>
             {!range.length ? <p className="text-sm text-ink-3">窗口内暂无已登记事件。</p> : (
               <>
                 <div className="mb-3 space-y-2 text-xs">
@@ -127,10 +128,10 @@ export function Component() {
                   </div>
                   <p className="text-[11px] leading-relaxed text-ink-3">「重要事件」指数据源评为 3 星及以上的事件，加上没有星级的中国事件（国内数据源多数不评星级）。星级是数据源自己的评级。</p>
                 </div>
-                {view === 'month'
+                <div data-cal-view>{view === 'month'
                   ? <MonthGrid month={month} onMonth={setMonthPick} months={months} inRange={inRange} eventsOf={(x) => byDate[x] || []} unlockCount={unlockCount} pageDate={pageDate} selected={selected} onSelect={pick} />
-                  : <DayStrip dates={range} count={(x) => (byDate[x] || []).length} pageDate={pageDate} selected={selected} onSelect={pick} />}
-                <div className="mt-4 space-y-3 border-t pt-4">
+                  : <DayStrip dates={range} count={(x) => (byDate[x] || []).length} pageDate={pageDate} selected={selected} onSelect={pick} />}</div>
+                <div data-cal-list className="mt-4 space-y-3 border-t pt-4">
                   <DayEvents date={selected} events={byDate[selected] || []} hiddenCount={all.filter((e) => e.event_date === selected).length - (byDate[selected] || []).length} />
                   {unlockOn(selected).map((u) => <UnlockCard key={u.event_date + u.display_title} u={u} defaultOpen />)}
                 </div>

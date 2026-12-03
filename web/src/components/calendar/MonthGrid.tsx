@@ -29,8 +29,9 @@ export function MonthGrid({ month, onMonth, months, inRange, eventsOf, unlockCou
         <strong className="text-sm font-medium">{monthLabel(month)}</strong>
         <button type="button" disabled={!months.includes(next)} onClick={() => onMonth(next)} className="cursor-pointer rounded border px-2.5 py-1 text-xs hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40">下一月</button>
       </div>
+      {/* ZW-8：日 / 月切换时由转场负责淡入，月历自己的进场（翻月用）不再叠一次 */}
       <div className="grid grid-cols-7 gap-px text-center text-[11px] text-ink-3">{WEEK_MON_FIRST.map((w) => <span key={w} className="py-1">{w}</span>)}</div>
-      <motion.div key={month} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
+      <motion.div key={month} initial={typeof document !== 'undefined' && 'vtCal' in document.documentElement.dataset ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
         className="grid grid-cols-7 gap-px overflow-hidden rounded-md border bg-[var(--c-line)]">
         {cells.slice(0, rows * 7).map((d) => {
           const here = monthOf(d) === month
@@ -43,7 +44,7 @@ export function MonthGrid({ month, onMonth, months, inRange, eventsOf, unlockCou
             <button key={d} type="button" disabled={!ok} onClick={() => onSelect(d)} aria-pressed={isSel} aria-label={ok ? `${d}，${evs.length} 条事件` : undefined}
               className={cn('relative flex min-h-[64px] flex-col items-stretch gap-0.5 bg-card p-1.5 text-left sm:min-h-[92px]',
                 !ok && 'cursor-default bg-background text-ink-3', ok && 'cursor-pointer hover:bg-surface-hover', ok && isWeekend(d) && 'bg-background')}>
-              {isSel && <motion.span layoutId="cal-month-sel" className="pointer-events-none absolute inset-0 z-10 border border-primary bg-accent/40" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+              {isSel && <motion.span data-cal-sel layoutId="cal-month-sel" className="pointer-events-none absolute inset-0 z-10 border border-primary bg-accent/40" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
               <span className="relative z-20 flex items-center justify-between">
                 <span className={cn('tnum inline-flex size-5 items-center justify-center rounded-full text-xs', d === pageDate ? 'bg-primary text-primary-foreground' : ok && !evs.length ? 'text-ink-3' : '')}>{Number(d.slice(8))}</span>
                 {ok && evs.length > 0 && <span className="tnum rounded-full bg-secondary px-1.5 text-[10px] text-ink-2 sm:hidden">{evs.length}</span>}

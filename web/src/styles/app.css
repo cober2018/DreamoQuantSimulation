@@ -227,3 +227,31 @@ html[data-vt-jump]::view-transition-new(page) { animation-name: card-page-in; an
   .expand-in { animation: expand-fade 150ms ease-out backwards; animation-delay: 0ms !important; }
   @keyframes expand-fade { from { opacity: 0; } }
 }
+
+/* ZW-8：日历「日 / 月」切换（lib/calViewVt.ts）。视图区、事件区、选中框各自成组；页面其余部分仍在 ZW-2 的 page 组里互补交替（新旧相同的地方看不出变化） */
+html[data-vt-cal] [data-cal-view] { view-transition-name: cal-view; }
+html[data-vt-cal] [data-cal-list] { view-transition-name: cal-list; }
+::view-transition-group(cal-view), ::view-transition-group(cal-list), ::view-transition-group(cal-sel) {
+  animation-duration: 300ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1);
+}
+::view-transition-old(cal-view), ::view-transition-new(cal-view) {
+  width: auto; height: auto; object-fit: none; object-position: left top; animation-duration: 300ms; animation-timing-function: linear;
+}
+::view-transition-old(cal-view) { animation-name: card-page-out; }
+::view-transition-new(cal-view) { animation-name: card-page-in; }
+::view-transition-old(cal-list), ::view-transition-new(cal-list) { width: auto; height: auto; object-fit: none; object-position: left top; animation-duration: 300ms; }
+/* 选中框：不用快照，由组自己画框；组改宽高，1px 边框不变粗。圆角取两边的中间值（日条 6px、月历 0） */
+::view-transition-group(cal-sel) { border: 1px solid var(--color-primary); background: color-mix(in oklab, var(--color-accent) 45%, transparent); border-radius: 3px; }
+::view-transition-old(cal-sel), ::view-transition-new(cal-sel) { display: none; }
+html[data-cal-nobox]::view-transition-group(cal-sel) { animation: cal-sel-gone 90ms linear both; }
+@keyframes cal-sel-gone { to { opacity: 0; } }
+@media (max-width: 1023px) {
+  ::view-transition-group(cal-view), ::view-transition-group(cal-list), ::view-transition-group(cal-sel),
+  ::view-transition-old(cal-view), ::view-transition-new(cal-view), ::view-transition-old(cal-list), ::view-transition-new(cal-list) { animation-duration: 450ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(cal-list) { animation: none !important; }
+  ::view-transition-old(cal-view), ::view-transition-new(cal-view) { animation-duration: 150ms !important; }
+  ::view-transition-old(cal-view) { animation-name: nav-xfade-out; }
+  ::view-transition-new(cal-view) { animation-name: nav-xfade-in; }
+}
