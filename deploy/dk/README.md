@@ -157,6 +157,16 @@ nginx 草案要点：`/api/` 覆盖写 `X-Forwarded-For $remote_addr`（配合 u
 
 **首页预渲染与 404（ZS-150，2026-12-02）**：`build:prod` 会多生成 `spa.html`（其他路由回退用的壳页）、`404.html`、`sitemap.xml`、`robots.txt`、`llms.txt`，`index.html` 只给首页（带静态正文、canonical、OG）。nginx 配置同时改为「前端已有的路由回退 spa.html，其余 404」。**前端和 nginx 配置要连着一次发完**：只发前端不改 nginx，所有路由都会回退到带首页 canonical 的 index.html。新加前端路由时，nginx 里那条路由正则要一起加（`verify_zs150` 会逐个核对）。
 
+**发版后旧标签页（ZS-155，2026-12-03）**：每次发版资源文件名都会变。发版前就开着的标签页再点别的页面，要去取旧的分块；旧目录不再对外，所以取不到，页面打不开。现在有两层：
+- 前端：分块取不到时整页刷新一次。正在跳转的，直接打开要去的那一页。60 秒内刷新过还不行，就显示「页面已更新，请刷新」，不会循环刷新（`web/src/lib/staleChunk.ts`）。
+- 发布：nginx 的 `/assets/` 先找 `web/current`，找不到再找归档 `/opt/dk-insight/web/archive/assets/`。**每次网页发版，在切 `web/current` 之前**跑：
+  ```bash
+  sudo sh deploy/dk/web-archive-assets.sh /opt/dk-insight/web /opt/dk-insight/web/releases/<被换下的 ts>
+  ```
+  它把被换下的那个 release 里带哈希的资源复制进归档。修改时间就是换下的时间，超过 7 天的顺手删掉。index.html、spa.html 之类不进归档。
+- 手动清理：`sudo find /opt/dk-insight/web/archive/assets -type f -mmin +$((7*1440)) -delete`。清掉也不影响当前版本，nginx 先找 current。
+- 回滚 web 时同样先跑这条，再把 current 指回去。这时被换下的是新版本，它的资源进归档，新版本开着的标签页也不会坏。
+
 **前端换成 React 版后的发布注意（2026-11-23）**：发布命令不变（`cd web && npm ci && npm run build:prod`，看到 `SCAN OK`），本地 Node 要 20.19+ 或 22.12+。
 - 先发网关，再发前端：新总览页要用网关新增的补充视图 `limit_history`、`breadth_history`；旧前端不受新网关影响。
 - 发布后标题字体会从系统字体变成设计稿的宋体（`/fonts/zx-serif.woff2` 这次随前端发出；旧版取不到，线上一直在用系统字体）。
