@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Any, Dict, List, Optional
 
 from . import security
+from .mailer import MailError
 from .store import ALL_PERMS, BUILTIN_ROLES, NUMERIC_PERMS, Store, sha256, UNASSIGNABLE_ROLES
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.@-]{3,32}$")
@@ -235,6 +236,9 @@ class AccessService:
             self.mailer.send(email, subject, body.format(code=code, minutes=CODE_TTL // 60))
         except Exception as e:
             self.store.x("DELETE FROM email_codes WHERE email=?", (email,))
+            # 只记用途和失败原因（SMTP 应答码、打码后的应答），不记收件邮箱（ZS-152）
+            logger.warning("verification email failed: purpose=%s reason=%s", purpose,
+                           e if isinstance(e, MailError) else type(e).__name__)
             raise AccessError(502, "验证码邮件发送失败，请稍后再试") from e
         self.store.audit(actor, f"{purpose}_code_sent", ip=ip)
         return {"sent": True, "expires_in": CODE_TTL}
