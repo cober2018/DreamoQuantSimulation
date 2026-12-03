@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { createBrowserRouter, Navigate, Outlet, redirect, useLocation, useMatches, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, Outlet, redirect, ScrollRestoration, useLocation, useMatches, type RouteObject } from 'react-router'
 import { can, restore, useSession } from '@/lib/auth'
 import { PAGES, type PageDef } from '@/lib/pageCatalog'
 import { AppShell } from '@/components/shell/AppShell'
@@ -45,7 +45,9 @@ function Root() {
   if (to) return <Navigate to={to} replace />
   if (user && user.terms_ok === false && !h.public) return <TermsGate />
   void user // 会话变化（登录、退出）时重新跑守卫
-  return h.bare ? <Outlet /> : <AppShell />
+  // 滚动位置（ZW-2 补充）：跳到新页从顶部开始，后退、前进恢复当时的位置。放在 AppShell 前面：
+  // 它的 useLayoutEffect 先于 AppShell 的执行，AppShell 算旧快照位移（--nav-old-dy）时读到的就是重置或恢复后的滚动位置
+  return <><ScrollRestoration />{h.bare ? <Outlet /> : <AppShell />}</>
 }
 
 export const router = createBrowserRouter([{

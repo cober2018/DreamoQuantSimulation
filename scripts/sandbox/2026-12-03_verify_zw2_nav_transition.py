@@ -4,7 +4,8 @@
 - 只给内容区命名（.nav-page → page）；root 不做动画；组不插值，旧快照按滚动差（--nav-old-dy）留在原来那一屏；
 - 新旧快照原尺寸贴左上，不缩放；5%–30% 互补交替 + plus-lighter；方向按 data-nav-dir；桌面 280ms、lg 以下 400ms；
 - 减弱动态效果：不位移，150ms 全程交叉淡化；
-- 手机抽屉开着时先收起再跳转；切页后焦点移到新页 h1（tabIndex -1，只在 :focus-visible 显示焦点框）。
+- 手机抽屉开着时先收起再跳转；切页后焦点移到新页 h1（tabIndex -1，只在 :focus-visible 显示焦点框）；
+- 滚动位置：跳到新页从顶部开始，后退、前进恢复（ScrollRestoration，先于 --nav-old-dy 计算）。
 """
 import re
 import subprocess
@@ -60,6 +61,10 @@ def main():
     red = vt[vt.index("@media (prefers-reduced-motion: reduce)"):]
     check("减弱动态效果：不位移，150ms 全程交叉淡化", "150ms !important" in red and "--nav-new-from: 0px; --nav-old-to: 0px;" in red
           and "nav-xfade-out" in red and "nav-xfade-in" in red)
+    router = src("src/router.tsx")
+    check("滚动位置：ScrollRestoration 放在 AppShell 前面（新页从顶部开始，后退前进恢复；先于 --nav-old-dy 的计算）",
+          "return <><ScrollRestoration />{h.bare ? <Outlet /> : <AppShell />}</>" in router)
+    check("管理后台切标签（只改查询参数）不回顶部", "setParams({ tab: v }, { replace: true, preventScrollReset: true })" in src("src/pages/Admin.tsx"))
     nm = WEB / "node_modules"
     if nm.exists():
         out = tempfile.mkdtemp()

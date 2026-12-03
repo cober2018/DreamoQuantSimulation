@@ -71,7 +71,8 @@ export function AppShell() {
     window.setTimeout(go, 260)
   }
 
-  // 新页 DOM 已提交、新快照还没截：算旧快照要补的位移（新滚动位置 − 旧滚动位置）
+  // 新页 DOM 已提交、新快照还没截：算旧快照要补的位移（新滚动位置 − 旧滚动位置）。
+  // 新滚动位置已经由 router.tsx 里先执行的 ScrollRestoration 重置到顶部（或后退时恢复）
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--nav-old-dy', `${window.scrollY - lastScrollY}px`)
   }, [pathname])

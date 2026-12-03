@@ -26,7 +26,7 @@ export function Component() {
       <PageHead title="管理后台" />
       <div className="-mx-1 mb-5 overflow-x-auto px-1 py-1">
         <HaloSegmented items={TABS.map(({ value, label }) => ({ value, label }))} value={tab.value}
-          onValueChange={(v) => setParams({ tab: v }, { replace: true })} translucent={false} className="w-max [&_button]:flex-none [&_button]:whitespace-nowrap" />
+          onValueChange={(v) => setParams({ tab: v }, { replace: true, preventScrollReset: true })} translucent={false} className="w-max [&_button]:flex-none [&_button]:whitespace-nowrap" />
       </div>
       <View />
     </section>
