@@ -8,6 +8,7 @@ import { BlurFade } from '@/components/fx/blur-fade'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PASSWORD_RULE } from '@/lib/auth'
 
 const MANUAL = '忘记密码请发邮件到 business@dreamotech.cn，我们核实后为你重置。'
 
@@ -81,7 +82,7 @@ export function Component() {
                     <Label htmlFor="fp-code">邮箱验证码</Label>
                     <Input id="fp-code" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" maxLength={6} required className="tnum" />
                   </div>
-                  <PasswordInput label="新密码" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="至少 10 位，含大小写与数字中至少两类" autoComplete="new-password" />
+                  <PasswordInput label="新密码" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={PASSWORD_RULE} autoComplete="new-password" />
                 </>
               )}
               {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AnimatePresence, motion } from 'motion/react'
-import { login, register, sendRegisterCode } from '@/lib/auth'
+import { login, PASSWORD_MIN_LENGTH, register, sendRegisterCode } from '@/lib/auth'
 import { BrandMark } from '@/components/shell/BrandMark'
 import { ThemeToggle } from '@/components/shell/ThemeToggle'
 import BorderBeam from '@/components/fx/border-beam'
@@ -115,7 +115,7 @@ export function Component() {
                       <label htmlFor="terms">我已阅读并同意</label>
                       <span className="-ml-1"><Link to="/terms" className="text-primary underline-offset-4 hover:underline">《用户协议》</Link>和<Link to="/privacy" className="text-primary underline-offset-4 hover:underline">《隐私政策》</Link></span>
                     </div>
-                    <p className="text-xs leading-relaxed text-ink-3">密码至少 10 位，需包含大小写字母与数字中的至少两类。</p>
+                    <p className="text-xs leading-relaxed text-ink-3">密码至少 {PASSWORD_MIN_LENGTH} 位，需包含大小写字母与数字中的至少两类。</p>
                   </motion.div>
                 )}
               </AnimatePresence>

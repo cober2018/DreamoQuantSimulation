@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { api, logout, payOn, reloadMe, trialText, useSession } from '@/lib/auth'
+import { api, logout, PASSWORD_RULE, payOn, reloadMe, trialText, useSession } from '@/lib/auth'
 import { confirmDialog } from '@/lib/dialogs'
 import { cn } from '@/lib/utils'
 import { daysLeft, dateOf, yuan } from '@/lib/format'
@@ -43,7 +43,7 @@ function PasswordPanel() {
     <Panel title="修改密码">
       <form onSubmit={submit} className="grid max-w-[420px] gap-3">
         <PasswordInput label="原密码" value={oldPw} onChange={(e) => setOldPw(e.target.value)} placeholder="原密码" autoComplete="current-password" />
-        <PasswordInput label="新密码" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="新密码（至少 10 位，含大小写与数字中至少两类）" autoComplete="new-password" />
+        <PasswordInput label="新密码" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder={`新密码（${PASSWORD_RULE}）`} autoComplete="new-password" />
         <div><Button type="submit" disabled={!oldPw || !newPw || busy}>修改并重新登录</Button></div>
       </form>
       {msg && <Notice tone="error" className="mt-3">{msg}</Notice>}

@@ -32,9 +32,13 @@ def verify_password(hashed: str, password: str) -> bool:
         return False
 
 
+# 密码最短长度（ZS-154：用户 12-03 从 10 位改成 8 位）。网页提示用 web/src/lib/auth.ts 的同名常量，两边由 verify_zs154 核对一致
+PASSWORD_MIN_LENGTH = 8
+
+
 def password_policy_error(password: str, username: str = "") -> Optional[str]:
-    if len(password) < 10:
-        return "密码至少 10 位"
+    if len(password) < PASSWORD_MIN_LENGTH:
+        return f"密码至少 {PASSWORD_MIN_LENGTH} 位"
     if password.lower() == username.lower() or len(set(password)) < 5:
         return "密码过于简单"
     classes = sum(any(f(c) for c in password) for f in (str.islower, str.isupper, str.isdigit))
