@@ -73,7 +73,7 @@ def verify_frontend():
     check("ReviewBoard：入场演示只在 sweep 时；数据换了回到最新一日；没有数据不渲染",
           "if (!sweep || !el" in rb and "useEffect(() => { setSel(N - 1) }, [days, N])" in rb and "if (!N) return null" in rb)
     check("总览放「近 N 日回看」，在首屏卡片下面；实时数据（breadth_history + limit_history，日期并集最近 60 天）",
-          "<ReviewBoard days={reviewDays}" in ov and "slice(-60)" in ov and "turnover: x?.turnover_yi ?? null" in ov
+          "<ReviewBoard days={reviewDays}" in ov and "slice(-60)" in ov and "turnover: t.get(d) ?? x?.turnover_yi ?? null" in ov
           and ov.index("<ReviewBoard days={reviewDays}") < ov.index('<div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">'))
     check("原「涨跌停与炸板」面板并进回看，不再单独出现", "LimitPanel" not in ov and not (web / "components/charts/LimitPanel.tsx").exists())
 
