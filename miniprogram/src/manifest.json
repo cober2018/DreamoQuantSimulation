@@ -1,14 +1,19 @@
 {
   "name": "知数星耀",
-  "appid": "",
   "description": "免费的市场数据工具",
   "versionName": "0.1.0",
   "versionCode": "1",
   "mp-weixin": {
-    "appid": "touristappid",
-    "setting": { "urlCheck": false, "es6": true, "minified": true },
+    "appid": "wx6ae8b1944a43d566",
+    "setting": {
+      "urlCheck": false,
+      "es6": true,
+      "minified": true
+    },
     "usingComponents": true
   },
-  "h5": { "title": "知数星耀" },
+  "h5": {
+    "title": "知数星耀"
+  },
   "vueVersion": "3"
 }
