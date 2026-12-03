@@ -21,6 +21,7 @@ import { PAGES } from '@/lib/pageCatalog'
 import { useModule, useParticipationObservation, useSupplementQuery } from '@/lib/queries'
 import { useModuleAccess } from '@/stores/moduleAccess'
 import { cn } from '@/lib/utils'
+import { markCard } from '@/lib/cardVt'
 
 const dirClass = (v: number | null | undefined) => (fmt.dir(v) === 'rise' ? 'text-up' : fmt.dir(v) === 'fall' ? 'text-down' : '')
 const PENDING = '数据待更新'
@@ -181,12 +182,14 @@ export function Component() {
               id: p.key,
               overlayElement: <div className="rounded-lg border" />,
               element: (
-                <Link to={p.path} className="group flex h-full flex-col rounded-lg border bg-card p-4 shadow-[var(--shadow-1)] transition-colors hover:border-[var(--c-line-strong)]">
+                <Link to={can(p.perm) ? p.path : `/locked/${p.key}`} viewTransition
+                  onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) markCard(e.currentTarget.querySelector<HTMLElement>('[data-card-title]'), p.key, [p.path, `/locked/${p.key}`]) }}
+                  className="group flex h-full flex-col rounded-lg border bg-card p-4 shadow-[var(--shadow-1)] transition-colors hover:border-[var(--c-line-strong)]">
                   <div className="flex items-center gap-2">
                     <span className="grid size-7 place-items-center rounded-md bg-accent text-primary"><Icon size={15} /></span>
-                    <span className="text-sm font-medium">{p.title}</span>
+                    <span data-card-title={p.key} className="text-sm font-medium">{p.title}</span>
                     {can(p.perm)
-                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none group-hover:text-primary" />
                       : <span className="ml-auto flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] text-ink-3"><Lock size={10} />{user?.perm_min_role?.[p.perm] || '会员'}</span>}
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-ink-3">{p.question}</p>

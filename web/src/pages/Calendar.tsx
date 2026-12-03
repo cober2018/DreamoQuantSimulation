@@ -1,4 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import { APPEAR_WINDOW, FADE_OUT_MS, appear } from '@/lib/expand'
+import { useReducedMotionLive } from '@/lib/motion'
+import { switchCalView } from '@/lib/calViewVt'
 import { exportQuery } from '@/lib/api'
 import { PageFrame } from '@/components/shell/PageFrame'
 import { Panel } from '@/components/shell/Panel'
@@ -39,6 +43,28 @@ export function Component() {
   const [countries, setCountries] = useState<string[]>(DEFAULT_COUNTRIES)
   const [level, setLevel] = useState('key')
   const [moreOpen, setMoreOpen] = useState(false)
+  // ZW-9：「其他 N 个国家和地区」展开时新国家从按钮原位依次淡入（25ms 错开），后面的控件和下面的内容按 moreOpen 做 FLIP；
+  // 收起时多出来的先淡出 150ms 再移除；焦点若在被移除的国家上，交回这个按钮
+  const [moreFading, setMoreFading] = useState(false)
+  const moreAt = useRef(0)
+  const moreBtn = useRef<HTMLButtonElement>(null)
+  const FOLD_C = 2
+  const reduceNow = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const toggleMore = () => {
+    if (moreFading) return
+    if (!moreOpen) { moreAt.current = performance.now(); setMoreOpen(true); return }
+    const done = () => {
+      const lost = (document.activeElement as HTMLElement | null)?.closest?.('[data-country-extra]')
+      setMoreFading(false); setMoreOpen(false)
+      if (lost) requestAnimationFrame(() => moreBtn.current?.focus({ preventScroll: true }))
+    }
+    if (reduceNow()) { done(); return }
+    setMoreFading(true)
+    window.setTimeout(done, FADE_OUT_MS)
+  }
+  const moreRecent = performance.now() - moreAt.current < APPEAR_WINDOW
+  const reduce = useReducedMotionLive()   // 实时跟随系统设置（MotionConfig 只在加载时读一次）
+  const lay = { layout: 'position' as const, layoutDependency: moreOpen, transition: { layout: { duration: reduce ? 0 : 0.25, ease: 'easeInOut' as const } } }
   const [picked, setPicked] = useState('')
   const [monthPick, setMonthPick] = useState('')
   const { env, loading, load } = useModule('calendar', { trade_date: tradeDate || undefined, days: String(DAYS) })
@@ -96,20 +122,24 @@ export function Component() {
         </BlurFade>
         <BlurFade delay={0.08} className="min-w-0">
           <Panel title="宏观事件" hint={range.length ? `${range[0]} 至 ${range[range.length - 1]}，默认只显示中国和美国的重要事件` : '默认只显示中国和美国的重要事件'}
-            action={<HaloSegmented items={VIEWS} value={view} onValueChange={setView} translucent={false} className="[&_button]:whitespace-nowrap" />}>
+            action={<HaloSegmented items={VIEWS} value={view} onValueChange={(v) => switchCalView(() => setView(v))} translucent={false} className="[&_button]:whitespace-nowrap" />}>
             {!range.length ? <p className="text-sm text-ink-3">窗口内暂无已登记事件。</p> : (
               <>
                 <div className="mb-3 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按国家或地区筛选">
                     <span className="mr-1 text-ink-3">国家或地区</span>
-                    {countryList.slice(0, moreOpen ? undefined : 2).map((c) => (
-                      <button key={c.name} type="button" aria-pressed={countries.includes(c.name)} onClick={() => toggleCountry(c.name)}
-                        className={`cursor-pointer rounded-full border px-2.5 py-1 ${countries.includes(c.name) ? 'border-primary bg-accent text-foreground' : 'text-ink-2 hover:bg-surface-hover'}`}>{c.name} <span className="tnum text-ink-3">{c.n}</span></button>
-                    ))}
-                    {countryList.length > 2 && <button type="button" onClick={() => setMoreOpen((v) => !v)} className="cursor-pointer px-1.5 py-1 text-primary hover:underline">{moreOpen ? '收起' : `其他 ${countryList.length - 2} 个国家和地区`}</button>}
-                    <button type="button" aria-pressed={allCountries} onClick={() => setCountries(allCountries ? DEFAULT_COUNTRIES : [])} className={`cursor-pointer rounded-full border px-2.5 py-1 ${allCountries ? 'border-primary bg-accent' : 'text-ink-2 hover:bg-surface-hover'}`}>全部</button>
+                    {countryList.slice(0, moreOpen ? undefined : FOLD_C).map((c, k) => {
+                      const extra = k >= FOLD_C
+                      const enter = extra && moreRecent ? appear(k - FOLD_C, 25) : null
+                      return (
+                        <button key={c.name} type="button" aria-pressed={countries.includes(c.name)} onClick={() => toggleCountry(c.name)} data-country-extra={extra || undefined} style={enter?.style}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 ${countries.includes(c.name) ? 'border-primary bg-accent text-foreground' : 'text-ink-2 hover:bg-surface-hover'} ${enter?.className || ''} ${extra && moreFading ? 'expand-out' : ''}`}>{c.name} <span className="tnum text-ink-3">{c.n}</span></button>
+                      )
+                    })}
+                    {countryList.length > FOLD_C && <motion.button {...lay} ref={moreBtn} type="button" aria-expanded={moreOpen} onClick={toggleMore} className="cursor-pointer px-1.5 py-1 text-primary hover:underline">{moreOpen ? '收起' : `其他 ${countryList.length - FOLD_C} 个国家和地区`}</motion.button>}
+                    <motion.button {...lay} type="button" aria-pressed={allCountries} onClick={() => setCountries(allCountries ? DEFAULT_COUNTRIES : [])} className={`cursor-pointer rounded-full border px-2.5 py-1 ${allCountries ? 'border-primary bg-accent' : 'text-ink-2 hover:bg-surface-hover'}`}>全部</motion.button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <motion.div {...lay} className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <label className="flex items-center gap-2 text-ink-3">重要程度
                       <select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="重要程度" className="h-8 rounded-md border bg-background px-2 text-xs text-foreground">
                         {IMPORTANCE.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -124,23 +154,25 @@ export function Component() {
                       </label>
                     )}
                     <span className="text-ink-3">显示 {events.length} / {all.length} 条{hidden > 0 && `，${hidden} 条被筛选隐藏`}</span>
-                  </div>
-                  <p className="text-[11px] leading-relaxed text-ink-3">「重要事件」指数据源评为 3 星及以上的事件，加上没有星级的中国事件（国内数据源多数不评星级）。星级是数据源自己的评级。</p>
+                  </motion.div>
+                  <motion.p {...lay} className="text-[11px] leading-relaxed text-ink-3">「重要事件」指数据源评为 3 星及以上的事件，加上没有星级的中国事件（国内数据源多数不评星级）。星级是数据源自己的评级。</motion.p>
                 </div>
-                {view === 'month'
+                <motion.div {...lay}>
+                <div data-cal-view>{view === 'month'
                   ? <MonthGrid month={month} onMonth={setMonthPick} months={months} inRange={inRange} eventsOf={(x) => byDate[x] || []} unlockCount={unlockCount} pageDate={pageDate} selected={selected} onSelect={pick} />
-                  : <DayStrip dates={range} count={(x) => (byDate[x] || []).length} pageDate={pageDate} selected={selected} onSelect={pick} />}
-                <div className="mt-4 space-y-3 border-t pt-4">
+                  : <DayStrip dates={range} count={(x) => (byDate[x] || []).length} pageDate={pageDate} selected={selected} onSelect={pick} />}</div>
+                <div data-cal-list className="mt-4 space-y-3 border-t pt-4">
                   <DayEvents date={selected} events={byDate[selected] || []} hiddenCount={all.filter((e) => e.event_date === selected).length - (byDate[selected] || []).length} />
                   {unlockOn(selected).map((u) => <UnlockCard key={u.event_date + u.display_title} u={u} defaultOpen />)}
                 </div>
+                </motion.div>
               </>
             )}
             {undated.length > 0 && (
-              <div className="mt-4 border-t pt-4"><DayEvents date="日期未定" events={undated} /></div>
+              <motion.div {...lay} className="mt-4 border-t pt-4"><DayEvents date="日期未定" events={undated} /></motion.div>
             )}
-            <p className="mt-4 text-[11px] text-ink-3">* {d?.consensus_label}；来源重要性为数据源自身评级。</p>
-            {hasAi && d?.ai_curated_label && <p className="mt-1 text-[11px] text-ink-3">{d.ai_curated_label}</p>}
+            <motion.p {...lay} className="mt-4 text-[11px] text-ink-3">* {d?.consensus_label}；来源重要性为数据源自身评级。</motion.p>
+            {hasAi && d?.ai_curated_label && <motion.p {...lay} className="mt-1 text-[11px] text-ink-3">{d.ai_curated_label}</motion.p>}
           </Panel>
         </BlurFade>
       </div>

@@ -40,7 +40,8 @@ def make_releases(tmp: Path):
     for f in sorted((b / "assets").iterdir()):
         m = HASHED.match(f.name)
         h = m.group(2)
-        new = f"{m.group(1)}-{'Z' if h[0] != 'Z' else 'Y'}{h[1:]}{m.group(3)}"
+        # 换掉哈希首字符；新旧不区分大小写也要不同（macOS 文件系统不分大小写，z → Z 会撞成同一个文件）
+        new = f"{m.group(1)}-{'Z' if h[0].upper() != 'Z' else 'Y'}{h[1:]}{m.group(3)}"
         f.rename(f.with_name(new))
         renamed[f.name] = new
     (b / "spa.html").write_text("".join(renamed.get(p, p) for p in re.split(r"(?<=/assets/)|(?=\")", (b / "spa.html").read_text())),

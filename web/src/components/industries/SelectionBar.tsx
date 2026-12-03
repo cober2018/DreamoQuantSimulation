@@ -32,8 +32,8 @@ export function SelectionBar({ row, day, flowKey, flowLabel, rrgRef, rsOk, canDe
         <motion.div key="selection-bar" role="region" aria-label="已选行业"
           initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
           className="pointer-events-none fixed inset-x-3 bottom-3 z-40 flex justify-center lg:pl-[232px]">
-          <div className="pointer-events-auto flex w-full max-w-[960px] flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-4 py-2.5 text-sm shadow-lg">
-            <span className="font-semibold">已选　{row.sector_name}<span className="tnum ml-1.5 text-xs font-normal text-ink-3">{row.sector_code}</span></span>
+          <div data-sel-bar className="pointer-events-auto flex w-full max-w-[960px] flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-4 py-2.5 text-sm shadow-lg">
+            <span className="font-semibold">已选　<span data-sel-name>{row.sector_name}</span><span className="tnum ml-1.5 text-xs font-normal text-ink-3">{row.sector_code}</span></span>
             <Item label="涨跌幅"><span className={cn(signed('sector_return') === 'rise' && 'text-up', signed('sector_return') === 'fall' && 'text-down')}>{val('sector_return', (v) => fmt.pct(v))}</span></Item>
             <Item label="成交额">{val('amount', (v) => `${fmt.num(v, 1)} 亿元`)}</Item>
             <Item label={`净流入（${flowLabel}）`}><span className={cn(signed(flowKey) === 'rise' && 'text-up', signed(flowKey) === 'fall' && 'text-down')}>{val(flowKey, (v) => `${fmt.num(v)} 亿元`)}</span></Item>

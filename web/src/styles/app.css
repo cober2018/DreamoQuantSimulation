@@ -120,3 +120,138 @@
 
 input[type="date"] { color-scheme: light; }
 [data-theme="dark"] input[type="date"] { color-scheme: dark; }
+
+/* ZW-2：侧栏切页的转场（同文档 View Transitions，React Router 的 viewTransition 触发）。
+   只给内容区命名；侧栏和底色不进快照（root 不做动画，选中底色由 motion 自己滑）。
+   新页从选中项那一侧进来（data-nav-dir），新旧在 5%–30% 窗口里互补交替（plus-lighter，透明度之和恒为 1），快照贴顶不拉伸。 */
+.nav-page { view-transition-name: page; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+/* 组不在新旧位置之间插值（旧页滚到中间时会整块滑几百像素）：组直接在新位置，旧快照用 --nav-old-dy 留在原来那一屏 */
+::view-transition-group(page) { animation: none; }
+::view-transition-old(page), ::view-transition-new(page) {
+  /* 按快照原尺寸贴左上角，不随组的宽高插值缩放（两页高度、有无滚动条都可能不同） */
+  width: auto; height: auto; object-fit: none; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 280ms;
+}
+::view-transition-old(page) { animation-name: nav-fade-out, nav-old-move; animation-timing-function: linear, cubic-bezier(.32, .72, 0, 1); animation-fill-mode: both; }
+::view-transition-new(page) { animation-name: nav-fade-in, nav-new-move; animation-timing-function: linear, cubic-bezier(.32, .72, 0, 1); animation-fill-mode: both; }
+@keyframes nav-fade-out { 0%, 5% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@keyframes nav-fade-in { 0%, 5% { opacity: 0; } 30%, 100% { opacity: 1; } }
+@keyframes nav-xfade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes nav-xfade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nav-old-move { from { transform: translateY(var(--nav-old-dy, 0px)); } to { transform: translateY(calc(var(--nav-old-dy, 0px) + var(--nav-old-to, 0px))); } }
+@keyframes nav-new-move { from { transform: translateY(var(--nav-new-from, 0)); } to { transform: none; } }
+html[data-nav-dir="down"] { --nav-new-from: 14px; --nav-old-to: -6px; }
+html[data-nav-dir="up"] { --nav-new-from: -14px; --nav-old-to: 6px; }
+@media (max-width: 1023px) {
+  ::view-transition-old(page), ::view-transition-new(page) { animation-duration: 400ms; }
+}
+/* 减弱动态效果（ZW-1）：不位移，只留 150ms 交叉淡化 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page), ::view-transition-new(page) { animation-duration: 150ms !important; --nav-new-from: 0px; --nav-old-to: 0px; }
+  /* 互补交替铺满整个 150ms（不用 5%–30% 窗口，否则实际只淡 40ms） */
+  ::view-transition-old(page) { animation-name: nav-xfade-out, nav-old-move; }
+  ::view-transition-new(page) { animation-name: nav-xfade-in, nav-new-move; }
+  html[data-nav-dir] { --nav-new-from: 0px; --nav-old-to: 0px; }
+}
+
+/* ZW-3：总览「更多数据」卡片标题延续成目标页 h1（返回时原路退回）。名字由 lib/cardVt.ts 只给被点的那张卡，
+   新页 h1 在 html[data-vt-card] 时取同名。标题按原比例缩放、贴左上（字体不同，宽高比不完全一样，不拉伸）；
+   新旧标题在 7.5%–27.5% 互补交替；内容区旧页 30% 前淡出，新页 50% 起淡入，中间由标题负责延续。 */
+html[data-vt-card] [data-page-title] { view-transition-name: card-title; }
+::view-transition-group(card-title) { animation-duration: 350ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(card-title), ::view-transition-new(card-title) {
+  height: 100%; width: auto; object-fit: contain; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 350ms; animation-timing-function: linear; animation-fill-mode: both;
+}
+::view-transition-old(card-title) { animation-name: card-title-out; }
+::view-transition-new(card-title) { animation-name: card-title-in; }
+@keyframes card-title-out { 0%, 7.5% { opacity: 1; } 27.5%, 100% { opacity: 0; } }
+@keyframes card-title-in { 0%, 7.5% { opacity: 0; } 27.5%, 100% { opacity: 1; } }
+html[data-vt-card-anim]::view-transition-old(page) { animation-name: card-page-out, nav-old-move; animation-duration: 350ms; }
+html[data-vt-card-anim]::view-transition-new(page) { animation-name: card-page-in; animation-duration: 350ms; }
+@keyframes card-page-out { 0% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@keyframes card-page-in { 0%, 50% { opacity: 0; } 80%, 100% { opacity: 1; } }
+@media (max-width: 1023px) {
+  ::view-transition-group(card-title), ::view-transition-old(card-title), ::view-transition-new(card-title),
+  html[data-vt-card-anim]::view-transition-old(page), html[data-vt-card-anim]::view-transition-new(page) { animation-duration: 500ms; }
+}
+
+/* ZW-4：行业页「近期序列与成分股 ↓」——「已选」条里的行业名飞到明细标题（lib/jumpVt.ts）。
+   名字按原比例缩放贴左上，互补交替；旧屏用 --nav-old-dy 留在原处 30% 前淡出，新屏 50%–80% 淡入；「已选」条单独成组不动。 */
+::view-transition-group(sel-name) { animation-duration: 300ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1); }
+::view-transition-old(sel-name), ::view-transition-new(sel-name) {
+  height: 100%; width: auto; object-fit: contain; object-position: left top;
+  mix-blend-mode: plus-lighter; animation-duration: 300ms; animation-timing-function: linear; animation-fill-mode: both;
+}
+::view-transition-old(sel-name) { animation-name: card-title-out; }
+::view-transition-new(sel-name) { animation-name: card-title-in; }
+::view-transition-group(sel-bar), ::view-transition-old(sel-bar), ::view-transition-new(sel-bar) { animation: none; }
+::view-transition-old(sel-bar) { display: none; }
+html[data-vt-jump]::view-transition-old(page) { animation-name: card-page-out, nav-old-move; animation-duration: 300ms; }
+html[data-vt-jump]::view-transition-new(page) { animation-name: card-page-in; animation-duration: 300ms; }
+@media (max-width: 1023px) {
+  ::view-transition-group(sel-name), ::view-transition-old(sel-name), ::view-transition-new(sel-name),
+  html[data-vt-jump]::view-transition-old(page), html[data-vt-jump]::view-transition-new(page) { animation-duration: 450ms; }
+}
+
+/* ZW-5：对话框从触发按钮长出来（lib/dialogOrigin.ts 写变量、打 data-dlg-origin）。
+   按最终尺寸渲染，clip-path 从按钮矩形（按钮圆角）展开到整个对话框（再外扩 32px 留出阴影），同时从按钮位置平移回正中；不缩放。
+   内容过半再淡入；关闭时反过来裁回按钮、内容前 30% 淡出。没有标记时（找不到按钮、不在视口内、减弱动态效果）沿用原来的淡入淡出。 */
+[data-dlg-origin][data-state="open"] { animation: dlg-grow 280ms cubic-bezier(.32, .72, 0, 1) both; }
+[data-dlg-origin][data-state="open"] > * { animation: dlg-content-in 280ms linear both; }
+[data-dlg-origin][data-state="closed"] { animation: dlg-shrink 240ms cubic-bezier(.32, .72, 0, 1) both; }
+[data-dlg-origin][data-state="closed"] > * { animation: dlg-content-out 240ms linear both; }
+@keyframes dlg-grow {
+  from { clip-path: inset(var(--dlg-iy) var(--dlg-ix) round var(--dlg-r0)); transform: translate(var(--dlg-dx), var(--dlg-dy)); }
+  to { clip-path: inset(-32px round calc(var(--dlg-r1) + 32px)); transform: none; }
+}
+@keyframes dlg-shrink {
+  from { clip-path: inset(-32px round calc(var(--dlg-r1) + 32px)); transform: none; }
+  to { clip-path: inset(var(--dlg-iy) var(--dlg-ix) round var(--dlg-r0)); transform: translate(var(--dlg-dx), var(--dlg-dy)); }
+}
+@keyframes dlg-content-in { 0%, 50% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes dlg-content-out { 0% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@media (max-width: 1023px) {
+  [data-dlg-origin][data-state="open"], [data-dlg-origin][data-state="open"] > * { animation-duration: 400ms; }
+  [data-dlg-origin][data-state="closed"], [data-dlg-origin][data-state="closed"] > * { animation-duration: 340ms; }
+}
+/* 关闭动画期间遮罩和对话框不接收点击：不锁输入，收起途中马上再点按钮也能打开（规范第 3 节） */
+[data-slot$="dialog-overlay"][data-state="closed"], [data-slot$="dialog-content"][data-state="closed"] { pointer-events: none !important; }
+
+/* ZW-7：展开后新条目的入场（只在点展开后的一小段时间内加类名）。fill 用 backwards：放完回到正常样式，不压住关键词高亮的透明度 */
+.expand-in { animation: expand-in 200ms ease-out backwards; }
+@keyframes expand-in { from { opacity: 0; transform: translateY(4px); } }
+.expand-out { opacity: 0; transition: opacity 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .expand-in { animation: expand-fade 150ms ease-out backwards; animation-delay: 0ms !important; }
+  @keyframes expand-fade { from { opacity: 0; } }
+}
+
+/* ZW-8：日历「日 / 月」切换（lib/calViewVt.ts）。视图区、事件区、选中框各自成组；页面其余部分仍在 ZW-2 的 page 组里互补交替（新旧相同的地方看不出变化） */
+html[data-vt-cal] [data-cal-view] { view-transition-name: cal-view; }
+html[data-vt-cal] [data-cal-list] { view-transition-name: cal-list; }
+::view-transition-group(cal-view), ::view-transition-group(cal-list), ::view-transition-group(cal-sel) {
+  animation-duration: 300ms; animation-timing-function: cubic-bezier(.32, .72, 0, 1);
+}
+::view-transition-old(cal-view), ::view-transition-new(cal-view) {
+  width: auto; height: auto; object-fit: none; object-position: left top; animation-duration: 300ms; animation-timing-function: linear;
+}
+::view-transition-old(cal-view) { animation-name: card-page-out; }
+::view-transition-new(cal-view) { animation-name: card-page-in; }
+::view-transition-old(cal-list), ::view-transition-new(cal-list) { width: auto; height: auto; object-fit: none; object-position: left top; animation-duration: 300ms; }
+/* 选中框：不用快照，由组自己画框；组改宽高，1px 边框不变粗。圆角取两边的中间值（日条 6px、月历 0） */
+::view-transition-group(cal-sel) { border: 1px solid var(--color-primary); background: color-mix(in oklab, var(--color-accent) 45%, transparent); border-radius: 3px; }
+::view-transition-old(cal-sel), ::view-transition-new(cal-sel) { display: none; }
+html[data-cal-nobox]::view-transition-group(cal-sel) { animation: cal-sel-gone 90ms linear both; }
+@keyframes cal-sel-gone { to { opacity: 0; } }
+@media (max-width: 1023px) {
+  ::view-transition-group(cal-view), ::view-transition-group(cal-list), ::view-transition-group(cal-sel),
+  ::view-transition-old(cal-view), ::view-transition-new(cal-view), ::view-transition-old(cal-list), ::view-transition-new(cal-list) { animation-duration: 450ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(cal-list) { animation: none !important; }
+  ::view-transition-old(cal-view), ::view-transition-new(cal-view) { animation-duration: 150ms !important; }
+  ::view-transition-old(cal-view) { animation-name: nav-xfade-out; }
+  ::view-transition-new(cal-view) { animation-name: nav-xfade-in; }
+}
