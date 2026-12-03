@@ -49,6 +49,8 @@
         <view class="cn-cell"><view class="cn-cell-name">跌停</view><view class="cn-cell-pct" :class="{ fall: st.limit_down_count != null }">{{ dash(st.limit_down_count) }}</view></view>
         <view class="cn-cell"><view class="cn-cell-name">炸板</view><view class="cn-cell-pct">{{ dash(st.broken_board_count) }}</view></view>
       </view>
+      <!-- 涨跌停口径（用户 12-03 定，中台已重算历史）：不含 ST、*ST 和北交所；涨跌家数、成交额是全市场，不加这句 -->
+      <view v-if="st" class="muted cn-note">涨停、跌停、炸板不含 ST、北交所</view>
       <view v-if="cn.state.value !== 'ready' && cn.state.value !== 'loading'" class="muted sub">A 股数据暂时取不到</view>
     </view>
 
@@ -179,6 +181,7 @@ const arrow = (x) => (x.prev == null || x.value == null || Number(x.value) === N
 .cn-cell { width: 20%; text-align: center; padding: 8rpx 0; }
 .cn-grid.three .cn-cell { width: 33.33%; }
 .cn-cell-name { font-size: 20rpx; color: #6b7484; }
+.cn-note { font-size: 18rpx; margin-top: 4rpx; }
 .cn-cell-pct { font-size: 26rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar-head { display: flex; justify-content: space-between; font-size: 20rpx; margin-top: 10rpx; }
 .bar { display: flex; height: 10rpx; border-radius: 5rpx; overflow: hidden; margin-top: 6rpx; background: #1a8f4c; }
