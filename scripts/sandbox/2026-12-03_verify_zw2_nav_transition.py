@@ -30,6 +30,7 @@ def main():
     shell = src("src/components/shell/AppShell.tsx")
     css = src("src/styles/app.css")
     vt = css[css.index("/* ZW-2"):]
+    vt = vt[:vt.index("/* ZW-3")] if "/* ZW-3" in vt else vt      # 只看 ZW-2 这一段（ZW-3 另有自己的命名）
     check("侧栏项带 viewTransition", "<Link to={to} viewTransition" in shell)
     check("选中底色按正在进行的跳转目标（useNavigation().location）",
           "navigation.location?.pathname ?? pathname" in shell and "useNavigation()" in shell)
