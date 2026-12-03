@@ -194,3 +194,27 @@ html[data-vt-jump]::view-transition-new(page) { animation-name: card-page-in; an
   ::view-transition-group(sel-name), ::view-transition-old(sel-name), ::view-transition-new(sel-name),
   html[data-vt-jump]::view-transition-old(page), html[data-vt-jump]::view-transition-new(page) { animation-duration: 450ms; }
 }
+
+/* ZW-5：对话框从触发按钮长出来（lib/dialogOrigin.ts 写变量、打 data-dlg-origin）。
+   按最终尺寸渲染，clip-path 从按钮矩形（按钮圆角）展开到整个对话框（再外扩 32px 留出阴影），同时从按钮位置平移回正中；不缩放。
+   内容过半再淡入；关闭时反过来裁回按钮、内容前 30% 淡出。没有标记时（找不到按钮、不在视口内、减弱动态效果）沿用原来的淡入淡出。 */
+[data-dlg-origin][data-state="open"] { animation: dlg-grow 280ms cubic-bezier(.32, .72, 0, 1) both; }
+[data-dlg-origin][data-state="open"] > * { animation: dlg-content-in 280ms linear both; }
+[data-dlg-origin][data-state="closed"] { animation: dlg-shrink 240ms cubic-bezier(.32, .72, 0, 1) both; }
+[data-dlg-origin][data-state="closed"] > * { animation: dlg-content-out 240ms linear both; }
+@keyframes dlg-grow {
+  from { clip-path: inset(var(--dlg-iy) var(--dlg-ix) round var(--dlg-r0)); transform: translate(var(--dlg-dx), var(--dlg-dy)); }
+  to { clip-path: inset(-32px round calc(var(--dlg-r1) + 32px)); transform: none; }
+}
+@keyframes dlg-shrink {
+  from { clip-path: inset(-32px round calc(var(--dlg-r1) + 32px)); transform: none; }
+  to { clip-path: inset(var(--dlg-iy) var(--dlg-ix) round var(--dlg-r0)); transform: translate(var(--dlg-dx), var(--dlg-dy)); }
+}
+@keyframes dlg-content-in { 0%, 50% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes dlg-content-out { 0% { opacity: 1; } 30%, 100% { opacity: 0; } }
+@media (max-width: 1023px) {
+  [data-dlg-origin][data-state="open"], [data-dlg-origin][data-state="open"] > * { animation-duration: 400ms; }
+  [data-dlg-origin][data-state="closed"], [data-dlg-origin][data-state="closed"] > * { animation-duration: 340ms; }
+}
+/* 关闭动画期间遮罩和对话框不接收点击：不锁输入，收起途中马上再点按钮也能打开（规范第 3 节） */
+[data-slot$="dialog-overlay"][data-state="closed"], [data-slot$="dialog-content"][data-state="closed"] { pointer-events: none !important; }
