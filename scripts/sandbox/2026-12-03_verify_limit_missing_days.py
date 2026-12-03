@@ -79,13 +79,13 @@ def verify_frontend():
     web = ROOT / "web"
     g = (web / "src/lib/gaps.ts").read_text(encoding="utf-8")
     mb = (web / "src/components/charts/MiniBars.tsx").read_text(encoding="utf-8")
-    lp = (web / "src/components/charts/LimitPanel.tsx").read_text(encoding="utf-8")
+    lp = (web / "src/components/charts/ReviewBoard.tsx").read_text(encoding="utf-8")   # 12-03 起涨跌停面板并进「近 60 日回看」
     th = (web / "src/pages/Themes.tsx").read_text(encoding="utf-8")
     check("文案：当日数据暂缺 / 该日暂无数据（不出现「股票池数据待补」）", "当日数据暂缺" in g and "该日暂无数据" in g
           and "待补" not in g + lp + th)
     check("迷你柱：缺数不画成 0，留虚线占位", "(v != null && Number.isFinite(v) ? v : null)" in mb and "border-dashed" in mb and "? v : 0)" not in mb)
-    check("涨跌停面板：缺数写「当日数据暂缺」、图下注明缺口、所选日没有数据写「该日暂无数据」",
-          "sub={v == null ? DAY_GAP" in lp and "{note}" in lp and "{noData && <p role=\"status\"" in lp)
+    check("近 60 日回看（原涨跌停面板）：缺数写「当日数据暂缺」、图下注明缺口、所选日没有数据写「该日暂无数据」",
+          "cur == null ? DAY_GAP" in lp and "day.seal == null ? DAY_GAP" in lp and "{note && <p>{note}</p>}" in lp and "{noData && <p role=\"status\"" in lp)
     check("题材页：缺数写「当日数据暂缺」、数字「—」、图下注明缺口；所选日没有股票池数据时整块写「该日暂无数据」，不藏起来",
           "if (cur == null) return DAY_GAP" in th and "{gapNote(recent)}" in th and "(!loading && !!data && !st)" in th
           and "{!st ? <p role=\"status\" className=\"text-sm text-ink-3\">{NO_DATA}</p>" in th and "!st ? NO_DATA : '当日暂无连板数据。'" in th)

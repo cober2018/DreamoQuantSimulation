@@ -8,6 +8,7 @@ history 视图按 sessions 取序列；index_history 对每个指数分别取一
 from __future__ import annotations
 
 import asyncio
+from datetime import date, timedelta
 import logging
 from typing import Any, Dict, List, Optional
 
@@ -37,10 +38,11 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
         "fields": ["pool", "window_days", "count", "status", "reason", "latest_date", "lag_days"],
     },
     "limit_history": {
-        # 涨停、炸板、跌停的当日值与近 20 个交易日序列（中台该视图 sessions 上限 20）。最后一行是所选交易日。
+        # 涨停、炸板、跌停的当日值与近 60 个交易日序列（总览「近 60 日回看」，12-03）。中台该视图 sessions 上限 20，
+        # 按 pages 往前翻 3 页（每页以上一页最早一天的前一天为截止日）拼成 60 天。最后一行是所选交易日。
         # 涨停数 = 各连板梯队个股数之和，炸板率 = 炸板数 / (涨停数 + 炸板数)，与题材页同一套计算（_board_counts）
         "service": "public-limit-pool-structure", "view": "history", "perm": "page.overview",
-        "params": {"sessions": "20"}, "board_counts": True,
+        "params": {"sessions": "20"}, "pages": 3, "board_counts": True,
         "fields": ["trade_date", "tier_counts", "broken_board_count", "limit_down_count"],
     },
     "breadth_history": {
@@ -97,6 +99,21 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
         if all(p is None for p in parts):
             return {"rows": None, "reason": "暂不可用"}
         rows = [r for p in parts if p for r in p]
+    elif spec.get("pages"):
+        rows, end = [], trade_date
+        for i in range(spec["pages"]):
+            got = await _one(up, name, spec, end, {})
+            if got is None:
+                if i == 0:
+                    return {"rows": None, "reason": "暂不可用"}
+                break                       # 后面的页取不到：用已有的，前面缺的日子由下面补缺口标出
+            days = sorted(str(r.get("trade_date"))[:10] for r in got if r.get("trade_date"))
+            if not days:
+                break
+            rows = got + rows
+            end = (date.fromisoformat(days[0]) - timedelta(days=1)).isoformat()
+        seen = set()
+        rows = [r for r in rows if not (str(r.get("trade_date"))[:10] in seen or seen.add(str(r.get("trade_date"))[:10]))]
     else:
         got = await _one(up, name, spec, trade_date, {})
         if got is None:
@@ -108,7 +125,7 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
         rows = _limit_rows(rows)
         # 整天缺的交易日补一行（全 None、missing）：总览的涨跌停曲线保留这一天并标出缺口
         from . import trade_days
-        n = int(spec["params"].get("sessions", "20"))
+        n = int(spec["params"].get("sessions", "20")) * int(spec.get("pages", 1))
         rows = trade_days.fill_missing_days(rows, await trade_days.calendar(up, trade_date, n), n,
                                             ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate"))
     if spec.get("up_ratio"):

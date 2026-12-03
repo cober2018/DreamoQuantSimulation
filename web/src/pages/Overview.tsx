@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import NumberFlow from '@number-flow/react'
 import { motion } from 'motion/react'
@@ -10,7 +10,8 @@ import { PAGE_ICONS } from '@/components/shell/pageIcons'
 import { FluidSparkline, Sparkline } from '@/components/charts/Sparkline'
 import { MiniBars } from '@/components/charts/MiniBars'
 import { TurnoverChart } from '@/components/charts/TurnoverChart'
-import { LimitPanel, type LimitRow } from '@/components/charts/LimitPanel'
+import { ReviewBoard, type ReviewDay } from '@/components/charts/ReviewBoard'
+import { sealRate } from '@/lib/limitStructure'
 import { BreadthCard, type BreadthRow } from '@/components/charts/BreadthCard'
 import BorderBeam from '@/components/fx/border-beam'
 import { BlurFade } from '@/components/fx/blur-fade'
@@ -54,7 +55,7 @@ export function Component() {
   const bench = idxRows.find((r) => r.index_code === d.index_code)
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
-  const limitRows = (limitHist?.rows || []) as LimitRow[]
+  const limitRows = (limitHist?.rows || []) as { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null }[]
   const breadthRows = (breadthHist?.rows || []) as BreadthRow[]
   const maxDrawdown = Math.max(...idxRows.map((r) => Math.abs(r.drawdown_pct ?? 0)), 0.0001)
 
@@ -108,15 +109,39 @@ export function Component() {
 
   const more = PAGES.filter((p) => p.key !== 'overview')
 
+  // 近 60 日回看（12-03 用户要求，和首页演示同一块）：成交额、涨跌家数取涨跌家数序列，涨停、跌停、炸板取涨停序列；
+  // 日期取两边的并集，最近 60 个交易日。缺数留空：涨停序列里补出来的整天缺口（missing）照样标出
+  const reviewDays: ReviewDay[] = useMemo(() => {
+    const b = new Map(breadthRows.map((r) => [r.trade_date, r]))
+    const l = new Map(limitRows.map((r) => [r.trade_date, r]))
+    const ds = [...new Set([...b.keys(), ...l.keys()])].filter(Boolean).sort().slice(-60)
+    return ds.map((d) => {
+      const x = b.get(d) as (BreadthRow & { turnover_yi?: number | null }) | undefined, y = l.get(d)
+      const up = x?.up_count ?? null, down = x?.down_count ?? null
+      const lu = y?.limit_up_count ?? null, br = y?.broken_board_count ?? null
+      return { d, turnover: x?.turnover_yi ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
+        broken: br, seal: sealRate(lu, br), missing: !!y?.missing || (!x && !y) }
+    })
+  }, [breadthRows, limitRows])
+
   return (
     <PageFrame exportQuery={exportQuery('overview', { trade_date: tradeDate })} title="市场总览" question="今天市场发生了什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
       <GlowHover className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" maskSize={520} glowIntensity={0.08}
         items={hero.map((h, i) => ({ id: h.id, element: <div><BlurFade delay={i * 0.07} className="h-full">{h.el}</BlurFade></div>, overlayElement: <div className="rounded-lg border" /> }))} />
 
+      {reviewDays.length > 1 && (
+        <BlurFade delay={0.18} className="mt-4">
+          <section aria-labelledby="review-h">
+            <h2 id="review-h" className="mb-2 text-[15px] font-medium">近 {reviewDays.length} 日回看 <small className="ml-2 text-xs font-normal text-ink-3">拖动日期，四个数字和两张图一起切到那一天</small></h2>
+            <ReviewBoard days={reviewDays} className="bg-card p-5 shadow-[var(--shadow-1)] sm:p-6" />
+          </section>
+        </BlurFade>
+      )}
+
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
         {idxRows.length > 0 && (
-          <BlurFade delay={0.2} className="xl:col-span-8">
+          <BlurFade delay={0.2} className="xl:col-span-12">
             <Panel title="主要指数一览" hint="今天各主要指数怎么样，离一年高点多远" className="h-full">
               <p className="mb-1 text-[11px] text-ink-3 sm:hidden">左右滑动查看全部列 →</p>
               <div className="-mx-2 overflow-x-auto">
@@ -153,13 +178,8 @@ export function Component() {
           </BlurFade>
         )}
         {idxRows.length === 0 && idxOverview !== undefined && (
-          <BlurFade delay={0.2} className="xl:col-span-8">
+          <BlurFade delay={0.2} className="xl:col-span-12">
             <Panel title="主要指数一览" hint="今天各主要指数怎么样，离一年高点多远" className="h-full"><p className="text-sm text-ink-3">{PENDING}，请稍后刷新。</p></Panel>
-          </BlurFade>
-        )}
-        {limitRows.length > 0 && (
-          <BlurFade delay={0.26} className={idxRows.length || idxOverview !== undefined ? 'xl:col-span-4' : 'xl:col-span-12'}>
-            <LimitPanel rows={limitRows} className="h-full" />
           </BlurFade>
         )}
       </div>
