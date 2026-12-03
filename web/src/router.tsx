@@ -4,12 +4,16 @@ import { can, restore, useSession } from '@/lib/auth'
 import { PAGES, type PageDef } from '@/lib/pageCatalog'
 import { AppShell } from '@/components/shell/AppShell'
 import { TermsGate } from '@/components/shell/TermsGate'
+import { RouteError } from '@/components/shell/RouteError'
+import { loadChunk } from '@/lib/staleChunk'
 
 // 路由元信息：对应旧版 main.js 里的 meta
 interface Handle { title?: string; public?: boolean; bare?: boolean; perm?: string; page?: PageDef }
 
 const page = (path: string) => PAGES.find((p) => p.path === path)
-const lazyPage = (load: () => Promise<{ Component: React.ComponentType }>) => ({ lazy: async () => ({ Component: (await load()).Component }) })
+// 发版后旧分块取不到时自动刷新一次（ZS-155，见 lib/staleChunk）：点链接时还没跳过去，所以直接整页打开要去的那一页
+export const pendingHref = () => { const n = router.state.navigation.location; return n ? n.pathname + n.search + n.hash : null }
+const lazyPage = (load: () => Promise<{ Component: React.ComponentType }>) => ({ lazy: async () => ({ Component: (await loadChunk(load, undefined, pendingHref)).Component }) })
 
 const dataPage = (path: string): RouteObject => ({ path, handle: { title: page(path)!.title, page: page(path) } satisfies Handle })
 const stub = (path: string, title: string): RouteObject => ({ path, ...lazyPage(() => import('./pages/Stub')), handle: { title, public: true, bare: true } satisfies Handle })
@@ -46,6 +50,7 @@ function Root() {
 
 export const router = createBrowserRouter([{
   element: <Root />,
+  errorElement: <RouteError />,
   children: [
     { path: '/', ...lazyPage(() => import('./pages/Landing')), handle: { title: '知数星耀', public: true, bare: true } satisfies Handle },
     { path: '/follow', ...lazyPage(() => import('./pages/Follow')), handle: { title: '关注知数Talk 主理人', public: true, bare: true } satisfies Handle },
