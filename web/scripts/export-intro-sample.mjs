@@ -1,15 +1,16 @@
 // 首页演示数据导出（12-03）：从数据中台对外接口取最近 60 个交易日，写 src/intro/data/sample.json。
 // 任何一天任何一项是空值就拒绝写入，列出缺的日期和字段（缺数留空、不补 0；演示数据要完整才换）。
 // 用法（在有中台地址和 Key 的环境里跑，脚本只从环境变量读，不打印）：
-//   INSIGHT_UPSTREAM_BASE_URL=... INSIGHT_UPSTREAM_API_KEY=... node scripts/export-intro-sample.mjs
+//   INSIGHT_UPSTREAM_BASE_URL=... INSIGHT_UPSTREAM_API_KEY_FREE=... node scripts/export-intro-sample.mjs
 //   加 --stdout：不写文件，把 JSON 打到标准输出（服务器上用服务自己的环境跑、结果拿回本地，见 web/src/intro/data/README.md）。
 // 输出只有：标准输出 = sample.json 内容（--stdout）或一行结果；标准错误 = 缺数清单或一句出错原因。
 // 不打印环境变量、请求地址、请求头；出错时只写服务名和 HTTP 状态或错误类型。
 import { writeFileSync } from 'node:fs'
 
 const BASE = (process.env.INSIGHT_UPSTREAM_BASE_URL || '').replace(/\/$/, '')
-const KEY = process.env.INSIGHT_UPSTREAM_API_KEY || ''
-if (!BASE || !KEY) { console.error('需要环境变量 INSIGHT_UPSTREAM_BASE_URL、INSIGHT_UPSTREAM_API_KEY'); process.exit(2) }
+// 用 insight-free 账号的 Key：生产路由（规则 v1）四个等级都走这个账号，确定可用；INSIGHT_UPSTREAM_API_KEY 是旧 svip/review-* 的 Key，可能已失效（12-03）
+const KEY = process.env.INSIGHT_UPSTREAM_API_KEY_FREE || ''
+if (!BASE || !KEY) { console.error('需要环境变量 INSIGHT_UPSTREAM_BASE_URL、INSIGHT_UPSTREAM_API_KEY_FREE'); process.exit(2) }
 const TO_STDOUT = process.argv.includes('--stdout')
 const OUT = TO_STDOUT ? null : new URL('../src/intro/data/sample.json', import.meta.url).pathname
 const N = 60
