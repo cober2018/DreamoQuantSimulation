@@ -13,9 +13,10 @@
     <view class="card" v-if="st">
       <view class="card-title">涨停跌停</view>
       <view class="grid">
-        <view class="stat" v-if="st.limit_up_count != null"><view class="label">涨停</view><view class="value rise">{{ st.limit_up_count }}</view></view>
-        <view class="stat" v-if="st.limit_down_count != null"><view class="label">跌停</view><view class="value fall">{{ st.limit_down_count }}</view></view>
-        <view class="stat" v-if="st.broken_board_count != null"><view class="label">炸板</view><view class="value">{{ st.broken_board_count }}</view></view>
+        <!-- 缺数据时显示「—」，不显示 0，也不藏起来（ZS-156） -->
+        <view class="stat"><view class="label">涨停</view><view class="value" :class="{ rise: st.limit_up_count != null }">{{ dash(st.limit_up_count) }}</view></view>
+        <view class="stat"><view class="label">跌停</view><view class="value" :class="{ fall: st.limit_down_count != null }">{{ dash(st.limit_down_count) }}</view></view>
+        <view class="stat"><view class="label">炸板</view><view class="value">{{ dash(st.broken_board_count) }}</view></view>
       </view>
     </view>
     <Foot />
@@ -37,4 +38,5 @@ const d = computed(() => env.value?.data || null)
 const themes = ref(null)
 onShow(async () => { const r = await pubGet('themes'); themes.value = r.ok ? r.data : null })
 const st = computed(() => themes.value?.data?.structure || null)
+const dash = (v) => (v == null ? '—' : v)   // 缺数据显示「—」，不显示 0（ZS-156）
 </script>

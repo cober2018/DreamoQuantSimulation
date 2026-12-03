@@ -14,6 +14,7 @@ from .projection import (
     is_bad,
     issue_gaps,
     missing_list,
+    null_missing_counts,
     parse_json,
     pick,
     source_entry,
@@ -464,7 +465,7 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
         pool = await up.fetch(POOLS, {"trade_date": td}, max_rows=1)
         prow = first(pool.rows)
         summary = parse_json(prow.get("pool_summary_json")) if prow else None
-        counts = _board_counts(summary)
+        counts = null_missing_counts(_board_counts(summary), missing_list(prow.get("missing_sources_json")) if prow else [])   # ZS-156
         if counts is None:
             gaps.append(gap("CNT-025", "股票池 ADS 当日缺行或 pool_summary 无法解析"))
         else:
