@@ -50,7 +50,8 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
         # 上涨占比 = 上涨 ÷（上涨 + 下跌），与总览当日值同一算法
         "service": "public-market-participation", "view": "breadth-history", "perm": "page.overview",
         "params": {"sessions": "60"}, "up_ratio": True,
-        "fields": ["trade_date", "index_code", "index_change_pct", "up_count", "down_count", "turnover_yi", "data_status"],
+        # up_turnover_share：上涨个股成交额占比（0–1），总览回看的成交额柱子里标出上涨部分（12-03）
+        "fields": ["trade_date", "index_code", "index_change_pct", "up_count", "down_count", "turnover_yi", "up_turnover_share", "data_status"],
     },
     "participation_history": {
         "service": "public-market-participation", "view": "history", "perm": "page.participation",
