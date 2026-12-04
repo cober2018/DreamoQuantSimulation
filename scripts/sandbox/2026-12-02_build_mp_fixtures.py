@@ -3,8 +3,10 @@
 
 故意放进去的情况：
 - 港股、日韩和美股的日期不同；同一个指数、同一个宏观指标各有一条更早的旧行（要被丢掉）；
-- 合同多给、页面不显示的字段（change_20d_pct、exchange、previous_value、consensus_value、influential），返回里不能出现；
-- 白名单以外的品种（LME 铝、COMEX 铜、COMEX 白银、EIA 现货、联邦基金有效利率），返回里不能出现；
+- 合同多给、页面不显示的字段（exchange、consensus_value、influential），返回里不能出现；
+  change_20d_pct 和宏观的 previous_value 自小程序改版（12-03）起显示；
+- 白名单以外的品种（EIA 现货、联邦基金有效利率），返回里不能出现（LME 铝、COMEX 铜和白银自改版起显示）；
+- 全球指数近 20 个交易日走势（index-history，每个指数一份）；HSI 多给一条白名单外的 FTSE，要被丢掉；
 - 日历里有「其他」类别的事件，小程序不显示；有一条标题带股票代码的行业事件，网关整条丢掉。
 不做个股（用户 12-02）：没有个股行情和财务数据；日历里有一条头部公司财报的「行业事件」（用户 12-02 定可以显示，只给日期和事件名）。
 
@@ -38,7 +40,8 @@ def build(out: Path) -> None:
 
     # public-global-markets
     gi = [("DJI", "道琼斯", "US", "2026-12-01", 44120.3, -0.21), ("SPX", "标普500", "US", "2026-12-01", 6012.7, 0.12),
-          ("IXIC", "纳斯达克", "US", "2026-12-01", 19340.1, 0.48), ("HSI", "恒生指数", "HK", "2026-12-02", 20210.5, 0.86),
+          ("IXIC", "纳斯达克", "US", "2026-12-01", 19340.1, 0.48), ("NDX", "纳斯达克100", "US", "2026-12-01", 27367.55, 0.52),
+          ("SOX", "费城半导体", "US", "2026-12-01", 9626.80, 1.31), ("NBI", "纳斯达克生物科技", "US", "2026-12-01", 7696.66, -0.44), ("HSI", "恒生指数", "HK", "2026-12-02", 20210.5, 0.86),
           ("HSTECH", "恒生科技", "HK", "2026-12-02", 4501.2, 1.42), ("HSCEI", "国企指数", "HK", "2026-12-02", 7302.8, 0.77),
           ("N225", "日经225", "JP", "2026-12-02", 38650.0, -0.33), ("KS11", "韩国综合", "KR", "2026-12-02", 2510.4, 0.05)]
     indices = [{"index_code": c, "index_name": n, "market": m, "date": d, "close": v, "change_pct": p, "change_20d_pct": 2.1}
@@ -56,7 +59,16 @@ def build(out: Path) -> None:
            ("WTI_SPOT", "WTI原油现货（EIA）", "EIA", "美元/桶", "2026-11-24", 69.1, 0.2)]
     commodities = [{"commodity_code": c, "commodity_name": n, "exchange": x, "unit": u, "date": d, "close": v, "change_pct": p,
                     "change_20d_pct": None if c == "WTI_SPOT" else 3.0} for c, n, x, u, d, v, p in fut]
-    files["public-global-markets"] = {"indices|2026-12-02|": page(indices, "2026-12-02"),
+    import math
+    hist = {}
+    for k, (c, _, _, d, v, _) in enumerate(gi):
+        rows = [{"index_code": c, "date": f"2026-11-{i + 3:02d}", "close": round(v * (1 + 0.02 * math.sin(i / 3 + k)), 2)}
+                for i in range(20)]
+        rows[-1]["date"] = d
+        if c == "HSI":
+            rows.append({"index_code": "FTSE", "date": d, "close": 8100.0})
+        hist[f"index-history|2026-12-02|index_code={c}|sessions=20"] = page(rows, d)   # 中台按查询日往前取，美股最后一天是 12-01
+    files["public-global-markets"] = {**hist, "indices|2026-12-02|": page(indices, "2026-12-02"),
                                       "us-sectors|2026-12-01|": page(sectors, "2026-12-01"),
                                       "commodities|2026-12-01|": page(commodities, "2026-12-01")}
 

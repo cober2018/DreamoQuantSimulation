@@ -136,8 +136,8 @@ def verify_legacy_and_ui():
           out["limit_down_count"] is None and out["limit_up_count"] == 35)
     src = (ROOT / "backend/insight_api/modules.py").read_text(encoding="utf-8")
     check("旧路径的当日家数确实经过 null_missing_counts", "null_missing_counts(_board_counts(summary), missing_list(prow.get(\"missing_sources_json\"))" in src)
-    vue = (ROOT / "miniprogram/src/pages/index/index.vue").read_text(encoding="utf-8")
-    check("小程序首页：三个家数缺数据时显示「—」，不再藏起来",
+    vue = (ROOT / "miniprogram/src/pages/global/index.vue").read_text(encoding="utf-8")   # 改版（12-03）后在全球页的 A 股抽屉里
+    check("小程序 A 股抽屉：三个家数缺数据时显示「—」，不再藏起来",
           all(f"dash(st.{k})" in vue for k in ("limit_up_count", "limit_down_count", "broken_board_count"))
           and "v-if=\"st.limit_down_count != null\"" not in vue and "const dash = (v) => (v == null ? '—' : v)" in vue)
     tile = (ROOT / "web/src/components/charts/TrendTile.tsx").read_text(encoding="utf-8")

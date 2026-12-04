@@ -7,21 +7,15 @@
       }
     },
     {
-      "path": "pages/index/index",
-      "style": {
-        "navigationBarTitleText": "A 股情绪"
-      }
-    },
-    {
       "path": "pages/industry/index",
       "style": {
-        "navigationBarTitleText": "板块涨跌"
+        "navigationBarTitleText": "板块"
       }
     },
     {
-      "path": "pages/macro/index",
+      "path": "pages/calendar/index",
       "style": {
-        "navigationBarTitleText": "宏观与商品"
+        "navigationBarTitleText": "日历"
       }
     },
     {
@@ -44,19 +38,15 @@
     "list": [
       {
         "pagePath": "pages/global/index",
-        "text": "全球市场"
-      },
-      {
-        "pagePath": "pages/index/index",
-        "text": "A股情绪"
+        "text": "全球"
       },
       {
         "pagePath": "pages/industry/index",
         "text": "板块"
       },
       {
-        "pagePath": "pages/macro/index",
-        "text": "宏观"
+        "pagePath": "pages/calendar/index",
+        "text": "日历"
       },
       {
         "pagePath": "pages/about/index",

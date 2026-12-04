@@ -453,8 +453,12 @@ def create_app() -> FastAPI:
 
             async def produce():
                 try:
-                    got = [(await up(request).fetch(part.service, {"view": part.view, "fields": ",".join(part.fields)},
-                                                    visible_cap=ds.a_share)).rows for part in ds.parts]
+                    got = []
+                    for part in ds.parts:
+                        base = {"view": part.view, "fields": ",".join(part.fields), **part.params}
+                        reqs = [{**base, part.each[0]: v} for v in part.each[1]] if part.each else [base]
+                        res = await asyncio.gather(*[up(request).fetch(part.service, q, visible_cap=ds.a_share) for q in reqs])
+                        got.append([r for x in res for r in x.rows])
                 except (UpstreamError, RouteRejected):
                     return {"status": "upstream_error", "dataset": dataset, "rows": []}     # 不进缓存
                 rows = normalize(ds, got)
