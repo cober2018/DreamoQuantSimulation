@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { AnimatePresence, motion } from 'motion/react'
 import { login, PASSWORD_MIN_LENGTH, register, sendRegisterCode } from '@/lib/auth'
 import { BrandMark } from '@/components/shell/BrandMark'
 import { ThemeToggle } from '@/components/shell/ThemeToggle'
@@ -89,9 +88,10 @@ export function Component() {
                 <Label htmlFor="password">密码</Label>
                 <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={isReg ? 'new-password' : 'current-password'} required />
               </div>
-              <AnimatePresence initial={false}>
+              {/* 12-04 用户反馈 iPhone 微信里进注册页时「邮箱以下闪一下」：这块原来从高度 0、透明展开 0.28 秒，
+                  微信内置浏览器里展开时会先空白再出现。改成直接显示 */}
                 {isReg && (
-                  <motion.div key="reg" className="grid gap-4 overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
+                  <div className="grid gap-4">
                     {emailVerify && (
                       <>
                         <div className="grid gap-1.5">
@@ -117,9 +117,8 @@ export function Component() {
                       <span className="-ml-1"><Link to="/terms" className="text-primary underline-offset-4 hover:underline">《用户协议》</Link>和<Link to="/privacy" className="text-primary underline-offset-4 hover:underline">《隐私政策》</Link></span>
                     </div>
                     <p className="text-xs leading-relaxed text-ink-3">密码至少 {PASSWORD_MIN_LENGTH} 位，需包含大小写字母与数字中的至少两类。</p>
-                  </motion.div>
+                  </div>
                 )}
-              </AnimatePresence>
               {!isReg && params.get('reset') && <p role="status" className="rounded-md border bg-secondary px-3 py-2 text-sm">密码已重置，请用新密码登录。</p>}
               {!isReg && <p className="text-xs leading-relaxed text-ink-3"><Link to="/forgot-password" className="text-primary underline-offset-4 hover:underline">忘记密码？</Link></p>}
               {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{error}</p>}
