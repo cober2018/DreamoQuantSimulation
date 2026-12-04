@@ -120,7 +120,7 @@ export function Component() {
 
   // 近 60 日回看（12-03 用户要求，和首页演示同一块）：成交额、涨跌家数取涨跌家数序列，涨停、跌停、炸板取涨停序列；
   // 日期取两边的并集，最近 60 个交易日。缺数留空：涨停序列里补出来的整天缺口（missing）照样标出
-  // 成交额底数统一用参与度序列的精确值（和成交额卡片、60 日小柱同一个数）；那天没有再用涨跌家数序列里取整到百亿的 turnover_yi（12-04 总控复核）
+  // 成交额底数：先取涨跌家数序列的 turnover_yi（中台 12-04 起为精确值，和卡片 total_amount 同一个数），那天没有再用参与度序列（该视图中台下次发布前仍取整到百亿）
   const reviewDays: ReviewDay[] = useMemo(() => {
     const t = new Map(turnoverRows.map((r) => [String(r.date).slice(0, 10), r.turnover as number | null | undefined]))
     const b = new Map(breadthRows.map((r) => [r.trade_date, r]))
@@ -130,7 +130,7 @@ export function Component() {
       const x = b.get(d), y = l.get(d)
       const up = x?.up_count ?? null, down = x?.down_count ?? null
       const lu = y?.limit_up_count ?? null, br = y?.broken_board_count ?? null
-      return { d, turnover: t.get(d) ?? x?.turnover_yi ?? null, up_share: x?.up_turnover_share ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
+      return { d, turnover: x?.turnover_yi ?? t.get(d) ?? null, up_share: x?.up_turnover_share ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
         broken: br, seal: sealRate(lu, br), missing: !!y?.missing || (!x && !y) }
     })
   }, [breadthRows, limitRows, turnoverRows])
