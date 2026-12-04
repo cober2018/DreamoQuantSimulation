@@ -184,6 +184,9 @@ def main():
     home_file = (DIST / "index.html").read_text(encoding="utf-8")
     nf = (DIST / "404.html").read_text(encoding="utf-8")
     routes = router_routes()
+    SEO_FILES = {f"/{n}": (DIST / "seo" / f"{n}.html").read_text(encoding="utf-8")
+                 for n in ("pricing", "follow", "terms", "privacy", "login") if (DIST / "seo" / f"{n}.html").exists()}
+    check("（SEO2）构建产出 5 个预渲染页（dist/seo/）", len(SEO_FILES) == 5, sorted(SEO_FILES))
     public = {p for p, pub in routes if pub}
 
     check("spa.html 是 vite 原样产物（没有首页静态正文、没有 canonical），给其他路由回退",
@@ -202,6 +205,7 @@ def main():
     shutil.copytree(DIST, old_dist, dirs_exist_ok=True)
     for f in ("spa.html", "404.html", "sitemap.xml", "llms.txt"):
         (old_dist / f).unlink()
+    shutil.rmtree(old_dist / "seo", ignore_errors=True)
     (old_dist / "index.html").write_text(spa, encoding="utf-8")
     (old_dist / "robots.txt").write_text("User-agent: *\nAllow: /\n", encoding="utf-8")
     old = Nginx(old_text, gw_port, old_dist, "old")
@@ -264,6 +268,70 @@ def main():
               and all(s["p"] in body for s in S["SECTIONS"]) and S["COMPANY_PAGE"] in body and "<html" not in body,
               (st, hdr(h, "Content-Type")))
 
+        # SEO2（12-04）：sitemap 里每个地址的初始 HTML（不执行 JS）都要有独立 title、指向自身的 canonical、一个 H1 和正文
+        def root_text(html):
+            m = re.search(r'<div id="root">(.*?)</div>\s*</body>', html, re.S)
+            return re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", m.group(1))) if m else ""
+        titles, bad = {}, []
+        for u in locs:
+            path = u.replace("https://dk.dreamotech.cn", "")
+            s2, h2, b2 = new.get(path)
+            t = re.search(r"<title>([^<]*)</title>", b2)
+            titles[path] = t.group(1) if t else None
+            canon = re.search(r'<link rel="canonical" href="([^"]+)"', b2)
+            h1s = re.findall(r"<h1[^>]*>([^<]+)</h1>", b2)
+            if not (s2 == 200 and canon and canon.group(1) == u and len(h1s) == 1 and len(root_text(b2)) >= 60
+                    and 'name="robots"' not in b2 and hdr(h2, "Cache-Control") == "no-cache"):
+                bad.append((path, s2, canon and canon.group(1), h1s, len(root_text(b2)), hdr(h2, "Cache-Control")))
+        check("（SEO2）sitemap 每个地址：200、canonical 指向自身、恰好一个 H1、正文不少于 60 字、no-cache、没有 noindex", locs and not bad, bad)
+        check("（SEO2）sitemap 里每个地址的 title 都不一样", len(set(titles.values())) == len(titles) and None not in titles.values(), titles)
+        # 挂载前后 H1 不跳字：静态 H1 和页面组件用的是同一份文字
+        terms_src = (ROOT / "web/src/legal/terms.ts").read_text(encoding="utf-8")
+        priv_src = (ROOT / "web/src/legal/privacy.ts").read_text(encoding="utf-8")
+        types_src = (ROOT / "web/src/legal/types.ts").read_text(encoding="utf-8")
+        content_src = (ROOT / "web/src/intro/content.ts").read_text(encoding="utf-8")
+        want_h1 = {"/terms": re.search(r"title: '([^']+)'", terms_src).group(1),
+                   "/privacy": re.search(r"title: '([^']+)'", priv_src).group(1),
+                   "/follow": re.search(r"export const FOLLOW = \{[^}]*title: '([^']+)'", content_src, re.S).group(1),
+                   "/pricing": "会员与价格"}
+        pricing_tsx = (ROOT / "web/src/pages/Pricing.tsx").read_text(encoding="utf-8")
+        got_h1 = {k: (re.findall(r"<h1[^>]*>([^<]+)</h1>", new.get(k)[2]) or [None])[0] for k in want_h1}
+        check("（SEO2）静态 H1 和挂载后页面的 H1 文字一致（协议、隐私、关注取同一份源，价格页对照 Pricing.tsx）",
+              got_h1 == want_h1 and ">会员与价格</h1>" in pricing_tsx, (got_h1, want_h1))
+        eff = dict(re.findall(r"export const (TERMS|PRIVACY)_EFFECTIVE_DATE = '([^']+)'", types_src))
+        tb, pb = new.get("/terms")[2], new.get("/privacy")[2]
+        check("（SEO2）协议、隐私静态全文和页面同一版本（生效日期一致），各节标题齐全",
+              f"生效日期：{eff['TERMS']}" in tb and f"生效日期：{eff['PRIVACY']}" in pb
+              and all(f">{h}</h2>" in tb for h in re.findall(r"\{ h: '([^']+)'", terms_src))
+              and all(f">{h}</h2>" in pb for h in re.findall(r"\{ h: '([^']+)'", priv_src)), eff)
+        snap = json.loads((ROOT / "web/seo/pricing.json").read_text(encoding="utf-8"))
+        pb2 = new.get("/pricing")[2]
+        def yuan(c):
+            return f"¥{c // 100:,}.{c % 100:02d}"
+        check("（SEO2）价格页静态正文按快照：等级名、各等级历史范围都在；有套餐时每条名称和金额都在（12-04 公布价格），"
+              "没有套餐时写「价格还没公布」；不写促销话术",
+              all(t["label"] in pb2 and f"近 {t['history_days']} 个交易日" in pb2 for t in snap["tiers"])
+              and (all(f"{p['name']}：{yuan(p['price_cents'])}" in pb2 for p in snap["plans"]) if snap["plans"] else "价格还没公布" in pb2)
+              and (not snap["plans"] or "价格还没公布" not in pb2)
+              and not any(w in pb2 for w in ("限时", "优惠", "抢购", "立即购买")), [p["name"] for p in snap["plans"]])
+        # 快照和线上：只提醒，不算失败（离线构建不受影响）
+        try:
+            import urllib.request
+            live = json.loads(urllib.request.urlopen("https://dk.dreamotech.cn/api/v1/meta/pricing", timeout=8).read())
+            same = all(live.get(k) == snap.get(k) for k in ("plans", "tiers", "payment_enabled", "service_wechat"))
+            print("提醒：价格快照和线上 /api/v1/meta/pricing " + ("一致" if same else "不一致，发网页前请重跑 node web/scripts/export-pricing-snapshot.mjs"))
+        except Exception as e:  # noqa: BLE001
+            print(f"提醒：没能读线上价格做对照（{type(e).__name__}），跳过")
+        for q in ("/login", "/login?mode=register", "/login/"):
+            s3, h3, b3 = new.get(q)
+            t3 = re.search(r"<title>([^<]*)</title>", b3)
+            if not (s3 == 200 and t3 and t3.group(1) == "登录 / 注册 · 知数星耀" and '<meta name="robots" content="noindex"' in b3
+                    and hdr(h3, "X-Robots-Tag") == "noindex" and '<div id="root"></div>' in b3):
+                bad.append(q)
+        check("（SEO2）/login（含 ?mode=register）：独立 title「登录 / 注册 · 知数星耀」、meta 和响应头都 noindex、表单仍由 React 渲染", not bad, bad)
+        bad = {q: new.get(q)[0] for q in ("/seo/pricing.html", "/seo/login.html", "/seo/") if new.get(q)[:3:2] != (404, nf)}
+        check("（SEO2）预渲染文件不能直接访问：/seo/… 一律 404 页", not bad, bad)
+
         # 前端全部路由：仍 200、内容和改之前一样；公开页不加 noindex，其余加
         sample = {":key": "overview"}
         miss, wrong_robots, diff_body = [], [], []
@@ -276,14 +344,15 @@ def main():
                 ost, _, obody = old.get(q)
                 if st != 200:
                     miss.append((q, st))
-                elif body != spa or obody != spa or ost != 200:
+                elif body != SEO_FILES.get(path, spa) or obody != spa or ost != 200:
                     diff_body.append(q)
                 robots = hdr(h, "X-Robots-Tag")
                 want = None if path in {pp["path"] for pp in S["PUBLIC_PAGES"]} else "noindex"
                 if robots != want:
                     wrong_robots.append((q, robots))
         check(f"前端 {len(routes) - 1} 个路由（含末尾斜杠、带参数）仍 200（路由覆盖：router.tsx 的每个路由 nginx 都回退）", not miss, miss)
-        check("这些路由返回的页面和改之前一字不差（壳页），未登录时照旧由前端跳 /login?next=…", not diff_body, diff_body[:5])
+        check("这些路由返回的页面和改之前一字不差（壳页）；只有价格、关注、协议、隐私、登录 5 个换成预渲染页（SEO2），未登录时照旧由前端跳 /login?next=…",
+              not diff_body, diff_body[:5])
         check("公开页（价格、关注、协议、隐私）没有 noindex；登录后的页面、登录页、占位页都有 X-Robots-Tag: noindex",
               not wrong_robots, wrong_robots[:5])
         st, h, _ = new.get("/pay/result?order_no=X1&channel=alipay")
