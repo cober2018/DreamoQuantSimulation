@@ -9,7 +9,7 @@
 ### 支付宝
 1. 杭州梦氧科技有限公司的企业支付宝账号。
 2. 在开放平台创建「网页/移动应用」，并提交上线。
-3. 签约「电脑网站支付」「手机网站支付」。签约审核会看网站：dk.dreamotech.cn 要能访问，并且能看到套餐和价格。
+3. 签约「电脑网站支付」「手机网站支付」。签约审核会看网站能否访问、有没有套餐和价格：价格页 12-04 已上线，审核时直接给 https://dk.dreamotech.cn/pricing 。
 4. 接口加签方式选「公钥」模式。
    - 应用密钥对在服务器上生成，私钥不要离开服务器。
    - 上传应用公钥，然后下载支付宝公钥。
@@ -29,11 +29,11 @@
    - 老商户同时有平台证书和公钥时，要在商户平台「API 安全 → 微信支付公钥」里**打开切换开关**。网关的每个请求都会带 `Wechatpay-Serial: <公钥 ID>`，微信据此用公钥给应答签名；不打开开关，微信仍用平台证书签名，网关会拒绝应答。
    - 切换期间（官方说 7 天内按比例灰度），回调可能仍用平台证书签名，网关会拒收，微信会重发。所以切换完成前不要打开付费开关。
 7. Native 支付不需要配置「JSAPI 支付授权目录」。
-8. 小程序支付这一轮不做。小程序里只提示用户到网页端购买。
+8. 小程序支付这一轮不做。小程序里不放价格、不提购买（用户 12-04 定；也避开小程序引导外部支付的审核风险）。商户号关联小程序 AppID（wx6ae8b1944a43d566，同一主体），只为网页扫码付用。
 
 ### 其他
 - 微信服务号的名称，作为客服渠道显示在页面和协议里。
-- 一个价格很低、**不上架**的测试套餐，比如 0.01 元，用于第 4 节的实付测试。
+- 一个价格很低、**不上架**的测试套餐，比如 0.01 元，用于第 4 节的实付测试。另建，勾「门槛测试套餐」；不要改 12-04 已上架的 6 条正式套餐。
 
 ## 2. 回调地址
 
@@ -71,7 +71,7 @@ sudo chmod 0640 /etc/dk-insight/pay/*
 | `INSIGHT_WXPAY_CERT_SERIAL` / `INSIGHT_WXPAY_PRIVATE_KEY_FILE` | 商户证书序列号 / `apiclient_key.pem` 的路径 |
 | `INSIGHT_WXPAY_APIV3_KEY_FILE` | 存放 APIv3 密钥的文件路径（文件里只有这 32 个字符） |
 | `INSIGHT_WXPAY_PUBLIC_KEY_ID` / `INSIGHT_WXPAY_PUBLIC_KEY_FILE` | 微信支付公钥 ID / 公钥文件路径 |
-| `INSIGHT_SERVICE_WECHAT` | 服务号名称。不填时页面上只显示邮箱 |
+| `INSIGHT_SERVICE_WECHAT` | 服务号名称。不填时页面上只显示邮箱。用哪个服务号待用户定。设置后要重导 `web/seo/pricing.json`（`node web/scripts/export-pricing-snapshot.mjs`）并发一次网页，价格页、协议页给搜索引擎看的静态正文才会带上服务号名 |
 
 - 填完后重启：`systemctl restart dk-insight-api`。
 - 配置不全、文件不存在、权限过宽，网关都会拒绝启动。看 `journalctl -u dk-insight-api -n 50`，报错里只有变量名，没有任何值。
@@ -104,7 +104,7 @@ sudo chmod 0640 /etc/dk-insight/pay/*
 
 | 项目 | 做法 |
 |---|---|
-| 机器 | 开发机（本机已装 `cloudflared`），在 `DreamoQuantSimulation-wt/zs-140-pay` 里运行 |
+| 机器 | 开发机（本机已装 `cloudflared`）。从 main 新建一个临时 worktree 运行，测完删除（`git worktree remove`） |
 | 域名 | cloudflared 快速隧道分配的随机 `https://<随机>.trycloudflare.com`。不用改 DNS，不用申请证书，也不碰 dreamotech.cn 的任何解析 |
 | 环境 | `INSIGHT_ENV=test`（允许沙箱网关，不允许 mock）、`INSIGHT_DATA_MODE=fixture`（夹具数据，不连中台） |
 | 库 | 单独的临时库：`INSIGHT_DB_PATH=<临时目录>/paytest.sqlite3`。不用生产库，也不用生产库的副本 |
@@ -132,7 +132,7 @@ sudo chmod 0640 /etc/dk-insight/pay/*
    - 4 节表格里要顺带确认的几项，特别是对已过期交易再调关单的返回。
 5. **拆除**：
    - Ctrl-C 停掉 cloudflared 和网关，随机域名随即失效；
-   - 删除整个临时目录（库和沙箱密钥）；
+   - 删除整个临时目录（库和沙箱密钥）和这次新建的临时 worktree；
    - 确认 `lsof -i :8090` 没有残留进程。
 
 风险：
@@ -166,7 +166,7 @@ sudo chmod 0640 /etc/dk-insight/pay/*
 
 门槛通过后，再走正式开启的流程：
 1. 确认协议文字已按用户确认的版本更新：退款条款、客服、发票、隐私政策里的支付机构和订单保存期限。
-2. 套餐上架。
+2. 套餐：6 条正式套餐（VIP、SVIP 各月、季、年）12-04 已上架，开通当天只确认价格没变。门槛测试用的 0.01 元套餐另建一条，勾「门槛测试套餐」（test_only=1），不动正式套餐。
 3. 设置 `INSIGHT_PAYMENT_ENABLED=1`，重启网关。
 
 ## 5. 日常处理
