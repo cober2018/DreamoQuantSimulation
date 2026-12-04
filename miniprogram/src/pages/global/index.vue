@@ -122,7 +122,9 @@ const open = ref(false)
 const cn = useData('mp/cn_index')
 const cnRows = computed(() => cn.env.value?.rows || [])
 const cnList = computed(() => CN.map(([code, name]) => ({ code, name, row: cnRows.value.find((r) => r.code === code) })))
-const cnBrief = computed(() => cnList.value.filter((x) => x.row).slice(0, 2).map((x) => ({ code: x.code, name: x.name, change_pct: x.row.change_pct })))
+// 摘要一行放上证、深成、创业（用户 12-04 加创业板），用短名
+const BRIEF = { '000001.SH': '上证', '399001.SZ': '深成', '399006.SZ': '创业' }
+const cnBrief = computed(() => cnList.value.filter((x) => x.row && BRIEF[x.code]).map((x) => ({ code: x.code, name: BRIEF[x.code], change_pct: x.row.change_pct })))
 const cnDay = computed(() => { const d = [...new Set(cnRows.value.map((r) => r.date))].sort(); return d.length ? `数据日期 ${d.join('、')}` : '' })
 const overview = useData('overview')
 const ov = computed(() => overview.env.value?.data || null)
