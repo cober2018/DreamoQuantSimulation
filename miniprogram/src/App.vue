@@ -36,5 +36,7 @@ page { background: #f6f7f9; color: #1c2330; font-size: 28rpx; }
 .heat-f1 { background: #cdebd9; color: #157a40; }
 .heat-f2 { background: #6cc191; color: #fff; }
 .heat-f3 { background: #1a8f4c; color: #fff; }
+/* ZM-2：可点处按下反馈，只加在被点的那一层 */
+.press { opacity: 0.6; }
 .ellipsis { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 </style>

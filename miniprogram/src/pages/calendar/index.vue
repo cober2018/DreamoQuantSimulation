@@ -4,7 +4,7 @@
       <!-- 日期条：每天一格，带当天事件数；点一天只看那天，再点一次看全部 -->
       <scroll-view scroll-x class="days" :show-scrollbar="false">
         <view class="days-in">
-          <view v-for="g in grouped" :key="g.day" :class="['dchip', g.day === pickDay ? 'on' : '']" @click="pickDay = pickDay === g.day ? '' : g.day">
+          <view v-for="g in grouped" :key="g.day" :class="['dchip', g.day === pickDay ? 'on' : '']" hover-class="press" :hover-start-time="20" :hover-stay-time="70" @click="pickDay = pickDay === g.day ? '' : g.day">
             <view class="dweek">{{ week(g.day) }}</view>
             <view class="dnum">{{ g.day.slice(8) || '—' }}</view>
             <view class="dcount">{{ g.list.length }} 项</view>

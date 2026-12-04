@@ -19,7 +19,7 @@
     </view>
 
     <!-- A 股：不显眼的一行，点开是抽屉（用户 12-03：A 股收进全球市场，不放最上面） -->
-    <view class="cn-row" @click="open = !open">
+    <view class="cn-row" hover-class="press" :hover-start-time="20" :hover-stay-time="70" @click="open = !open">
       <text class="cn-label">A 股</text>
       <view class="cn-brief ellipsis">
         <text v-for="x in cnBrief" :key="x.code" class="cn-item">{{ x.name }} <text :class="dir(x.change_pct)">{{ spct(x.change_pct) }}</text></text>

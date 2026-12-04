@@ -1,11 +1,14 @@
 <template>
   <view>
+    <!-- ZM-1：三个分段共用一个选中块，平移过去；内容等数据到了从切换的同一侧进来 -->
     <view class="seg">
-      <view v-for="t in TYPES" :key="t" :class="['seg-item', t === idx ? 'on' : '']" @click="pick(t)">{{ LABEL[t] }}</view>
+      <view class="seg-thumb" :class="{ moving: picked }" :style="{ transform: `translateX(${TYPES.indexOf(idx) * 100}%)` }" />
+      <view v-for="t in TYPES" :key="t" :class="['seg-item', t === idx ? 'on' : '']" hover-class="press" :hover-start-time="20" :hover-stay-time="70" @click="pick(t)">{{ LABEL[t] }}</view>
     </view>
 
     <!-- 美股行业：11 只行业 ETF，热力格子 -->
     <StateView v-if="idx === US" :state="us.state.value" :env="us.env.value" :saved-at="us.savedAt.value" @retry="us.load">
+      <view :class="enter" @animationend="enter = ''">
       <view class="sec">
         <view class="sec-head"><text class="sec-title">美股行业</text><text class="sec-sub">{{ usDays }} · 行业 ETF 涨跌</text></view>
         <view class="heat">
@@ -17,9 +20,11 @@
         </view>
       </view>
       <Foot />
+      </view>
     </StateView>
 
     <StateView v-else :state="state" :env="env" :saved-at="savedAt" @retry="load">
+      <view :class="enter" @animationend="enter = ''">
       <!-- 概况：上涨、下跌板块数和比例条 -->
       <view class="sec">
         <view class="sum">
@@ -57,12 +62,14 @@
         </view>
       </view>
       <Foot />
+      </view>
     </StateView>
   </view>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
+import { onHide } from '@dcloudio/uni-app'
 import StateView from '../../utils/StateView.vue'
 import Foot from '../../utils/Foot.vue'
 import { useData } from '../../utils/useData'
@@ -91,13 +98,38 @@ const downN = computed(() => items.value.filter((i) => i.sector_return < 0).leng
 const upW = computed(() => (upN.value + downN.value ? `${(upN.value / (upN.value + downN.value)) * 100}%` : '50%'))
 const maxAbs = computed(() => Math.max(1e-9, ...[...top.value, ...bottom.value].map((i) => Math.abs(i.sector_return))))
 const barW = (v) => `${Math.max(4, (Math.abs(v) / maxAbs.value) * 100)}%`
-function pick(t) { idx.value = t; if (t === US) us.load(); else load() }
+// 第一次进入、从别的页返回都不出动画：只在点了分段之后才挂进场类，播完或离开页面就清掉
+const picked = ref(false)
+const enter = ref('')
+onHide(() => { enter.value = '' })
+function pick(t) {
+  if (t === idx.value) return
+  const from = TYPES.indexOf(idx.value)
+  picked.value = true
+  enter.value = TYPES.indexOf(t) > from ? 'enter enter-r' : 'enter enter-l'
+  idx.value = t
+  if (t === US) us.load(); else load()
+}
 </script>
 
 <style>
-.seg { display: flex; margin: 16rpx 16rpx 0; padding: 6rpx; background: #e9ecf1; border-radius: 14rpx; }
-.seg-item { flex: 1; text-align: center; padding: 12rpx 0; border-radius: 10rpx; color: #6b7484; font-size: 26rpx; transition: background 200ms, color 200ms; }
-.seg-item.on { background: #fff; color: #2f5d9b; font-weight: 600; box-shadow: 0 2rpx 6rpx rgba(28, 35, 48, 0.08); }
+.seg { position: relative; display: flex; margin: 16rpx 16rpx 0; padding: 6rpx; background: #e9ecf1; border-radius: 14rpx; }
+.seg-thumb { position: absolute; top: 6rpx; bottom: 6rpx; left: 6rpx; width: calc((100% - 12rpx) / 3); background: #fff; border-radius: 10rpx; box-shadow: 0 2rpx 6rpx rgba(28, 35, 48, 0.08); }
+/* 动画中途再点，transition 会从当前位置接着走 */
+.seg-thumb.moving { transition: transform 400ms cubic-bezier(.32, .72, 0, 1); }
+.seg-item { position: relative; flex: 1; text-align: center; padding: 12rpx 0; border-radius: 10rpx; color: #6b7484; font-size: 26rpx; transition: color 200ms; }
+.seg-item.on { color: #2f5d9b; font-weight: 600; }
+.enter { animation: 300ms cubic-bezier(.32, .72, 0, 1) both; }
+.enter-r { animation-name: enter-r; }
+.enter-l { animation-name: enter-l; }
+@keyframes enter-r { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes enter-l { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
+/* 减弱动态效果：选中块直接落位，内容只留约 150ms 淡入 */
+@media (prefers-reduced-motion: reduce) {
+  .seg-thumb.moving { transition: none; }
+  .enter-r, .enter-l { animation-name: enter-fade; animation-duration: 150ms; }
+}
 .sum { display: flex; justify-content: space-between; font-size: 22rpx; }
 .bar { height: 10rpx; border-radius: 5rpx; overflow: hidden; margin-top: 8rpx; background: #1a8f4c; }
 .bar-up { height: 100%; background: #d0342c; }
