@@ -113,7 +113,7 @@ def verify_scan_rules():
 
 def verify_table():
     from insight_api.mp_datasets import DATASETS, banned_field
-    check("数据集表：二期六个数据集加全球指数走势、美股概念（主题 ETF，没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
+    check("数据集表：二期六个数据集加全球指数走势、美股 ETF（主题 ETF，没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
     bad = [(d.key, ours) for d in DATASETS.values() for ours in d.fields.values() if banned_field(ours) or ours in STOCK_FIELDS]
     check("数据集表：返回字段里没有价格、市值、估值、个股、财务类名字", not bad, bad)
     check("（自检）判定规则能抓到 close_price、market_cap、pe_ratio，不会误伤 operating_cash_flow",

@@ -61,16 +61,16 @@ import { dir, spct } from '../../utils/fmt'
 import { heat } from '../../utils/spark'
 
 const US_S = '美股行业'
-const US_T = '美股概念'
+const US_T = '美股ETF'   // 12-05 用户：主题 ETF 就叫 ETF，不叫概念
 const TYPES = ['行业板块', '概念板块', US_S, US_T]
-const LABEL = { 行业板块: '行业', 概念板块: '概念', [US_S]: '美股行业', [US_T]: '美股概念' }
+const LABEL = { 行业板块: '行业', 概念板块: '概念', [US_S]: '美股行业', [US_T]: '美股 ETF' }
 const UNIT = { 行业板块: '个行业板块', 概念板块: '个概念板块', [US_S]: '只行业 ETF', [US_T]: '只主题 ETF' }
 const COLS = [{ k: 'top', t: '领涨' }, { k: 'bottom', t: '领跌' }]
 const N = 20
 const HEAT_MAX = 120
 const idx = ref(TYPES[0])
 const isUS = computed(() => idx.value === US_S || idx.value === US_T)
-// A 股两段共用一个取数（按 idx_type）；美股行业 11 只行业 ETF，美股概念 25 只主题 ETF（中台 DA-226，涨跌按复权价）
+// A 股两段共用一个取数（按 idx_type）；美股行业 11 只行业 ETF，美股 ETF 25 只主题 ETF（中台 DA-226，涨跌按复权价）
 const cn = useData('industries', () => ({ idx_type: isUS.value ? '行业板块' : idx.value }))
 const usS = useData('mp/us_sector_etf')
 const usT = useData('mp/us_theme_etf')

@@ -144,7 +144,7 @@ def verify_http():
                                                     and x["unit"] == "%"
                                                     for x in rows["us_sector_etf"]), rows["us_sector_etf"][:1])
 
-        check("美股概念：25 只主题 ETF（用户 12-04 清单），字段同美股行业，代码带 .US，单位 %",
+        check("美股 ETF：25 只主题 ETF（用户 12-04 清单），字段同美股行业，代码带 .US，单位 %",
               len(rows["us_theme_etf"]) == 25 and all(set(x) == {"date", "code", "name", "change_pct", "change_20d_pct", "unit"}
                                                    and x["unit"] == "%" and x["code"].endswith(".US") for x in rows["us_theme_etf"]),
               rows["us_theme_etf"][:1])
