@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'motion/react'
 import { login, PASSWORD_MIN_LENGTH, register, sendRegisterCode } from '@/lib/auth'
 import { BrandMark } from '@/components/shell/BrandMark'
 import { ThemeToggle } from '@/components/shell/ThemeToggle'
-import BorderBeam from '@/components/fx/border-beam'
 import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -74,7 +73,8 @@ export function Component() {
           <BrandMark size={34} />
           <span className="text-2xl" style={{ fontFamily: 'var(--font-display)' }}>知数星耀</span>
         </div>
-        <BorderBeam radius={20} duration={9} size={72}>
+        {/* 12-04 用户反馈 iPhone 微信里输入框闪：卡片四周原来有一直转的光带（BorderBeam，带模糊滤镜的 SVG 动画），
+            停不下来的重绘会带着输入框一起闪。登录页是表单，去掉光带，只留静态卡片 */}
           <div className="rounded-xl border bg-card p-6 shadow-[var(--shadow-2)] sm:p-8">
             <HaloSegmented items={MODES} value={mode} onValueChange={(v) => { setMode(v as Mode); setError('') }} translucent={false} className="flex w-full [&>div:last-child]:w-full" />
             <h1 className="mt-6 text-[26px] font-normal leading-tight" style={{ fontFamily: 'var(--font-display)' }}>{isReg ? '创建账号' : '欢迎回来'}</h1>
@@ -126,7 +126,6 @@ export function Component() {
               <Button type="submit" size="lg" disabled={busy} className="mt-1 w-full">{isReg ? '注册并登录' : '登录'}</Button>
             </form>
           </div>
-        </BorderBeam>
         <p className="mt-6 text-center text-xs text-ink-3">知数星耀量化平台 · <Link to="/" className="hover:text-foreground">返回首页</Link></p>
       </div>
     </div>
