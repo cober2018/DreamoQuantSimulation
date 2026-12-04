@@ -46,8 +46,9 @@ def main():
                                            for p in out.rglob("*.json")))
     h = subprocess.run(["npm", "run", "build:h5"], cwd=MP, capture_output=True, text=True)
     h5 = MP / "dist/build/h5"
+    # 只认带协议的网关地址：关于页有一行纯文字「dk.dreamotech.cn」（网页版入口，用户 12-04），不算请求地址
     check("H5 预览构建不带正式网关默认值（走同源代理）", h.returncode == 0 and not any(
-        "dk.dreamotech.cn" in p.read_text(encoding="utf-8", errors="replace") for p in h5.rglob("*.js")))
+        "https://dk.dreamotech.cn" in p.read_text(encoding="utf-8", errors="replace") for p in h5.rglob("*.js")))
     finish()
 
 
