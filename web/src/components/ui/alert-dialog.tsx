@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
+import { attachOrigin, returnFocus } from "@/lib/dialogOrigin"
 
 import { Button } from "@/components/ui/button"
 
@@ -45,14 +46,18 @@ function AlertDialogOverlay({
 function AlertDialogContent({
   className,
   size = "default",
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
   size?: "default" | "sm"
 }) {
+  const box = React.useRef<HTMLDivElement | null>(null)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
+        ref={(el) => { if (el) box.current = el; attachOrigin(el) }}
+        onCloseAutoFocus={(e) => { onCloseAutoFocus?.(e); if (!e.defaultPrevented) returnFocus(box.current, e) }}
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(

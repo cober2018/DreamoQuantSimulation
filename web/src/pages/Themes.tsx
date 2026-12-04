@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { PageFrame } from '@/components/shell/PageFrame'
 import { Panel } from '@/components/shell/Panel'
@@ -10,11 +10,13 @@ import { Input } from '@/components/ui/input'
 import { RankBars } from '@/components/charts/RankBars'
 import { TrendTile } from '@/components/charts/TrendTile'
 import { BlurFade } from '@/components/fx/blur-fade'
+import { APPEAR_WINDOW, collapseKeeping } from '@/lib/expand'
+import { DAY_GAP, NO_DATA, gapNote } from '@/lib/gaps'
 import { fmt, exportQuery } from '@/lib/api'
 import { HIGH_TIER, sealRate, tierHeight } from '@/lib/limitStructure'
 import { useModule } from '@/lib/queries'
 
-type Hist = { trade_date: string; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null; max_ladder?: string | null }
+type Hist = { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null; max_ladder?: string | null }
 type Kind = 'count' | 'rate' | 'board'
 
 export function Component() {
@@ -28,10 +30,20 @@ export function Component() {
   const downTiers: Tier[] | null = Array.isArray(data?.limit_down_tiers) ? data.limit_down_tiers : null
   const [kw, setKw] = useState('')
   const [allThemes, setAllThemes] = useState(false)
+  // ZW-7：只在「展开」时加一，作为下方面板 layout 的 layoutDependency（数据刷新、悬停时不测量、不做 FLIP）
+  const [layoutRev, setLayoutRev] = useState(0)
+  const bump = () => setLayoutRev((n) => n + 1)
+  const [themesFading, setThemesFading] = useState(false)
+  const themesAt = useRef(0)
+  const toggleThemes = (btn: HTMLElement) => {
+    if (themesFading) return
+    if (!allThemes) { themesAt.current = performance.now(); bump(); setAllThemes(true); return }
+    collapseKeeping(btn, setThemesFading, () => setAllThemes(false))
+  }
   const matchN = [...tiers, ...(downTiers || [])].reduce((n, t) => n + (kw.trim() ? (t.stocks || []).filter((s) => s.stock_name?.includes(kw.trim())).length : 0), 0)
   const hasNames = [...tiers, ...(downTiers || [])].some((t) => (t.stocks || []).length > 0)
   const themes: any[] = data?.themes || []
-  const scopeNote = `${data?.stock_list_scope || '个股名单和上方的计数都只统计沪深 A 股，不含北交所'}。`
+  const scopeNote = `${data?.stock_list_scope || '个股名单和上方的计数都只统计沪深 A 股，不含 ST、*ST 股票和北交所'}。`
 
   // 历史按交易日升序；前一日取当前交易日的前一条，缺当日记录时不做对比
   const hist: Hist[] = [...(data?.history || [])].sort((a: Hist, b: Hist) => a.trade_date.localeCompare(b.trade_date))
@@ -58,8 +70,9 @@ export function Component() {
   const counts = defs.filter((k) => k.kind === 'count')
   const tiles = defs.filter((k) => k.kind !== 'count')
   const subOf = (k: (typeof defs)[number], cur: number | null, prev: number | null) => {
-    // 前一日没有数据时只写「—」；没有变化时写「与前一日相同」，不写「0 板」「+0」
-    if (cur == null || prev == null) return '—'
+    // 当日缺数写「当日数据暂缺」；前一日没有数据时只写「—」；没有变化时写「与前一日相同」，不写「0 板」「+0」
+    if (cur == null) return DAY_GAP
+    if (prev == null) return '—'
     const d = k.kind === 'rate' ? (cur - prev) * 100 : cur - prev
     if (Number(d.toFixed(k.kind === 'rate' ? 1 : 0)) === 0) return '与前一日相同'
     const unit = k.kind === 'rate' ? ' 个百分点' : k.kind === 'board' ? ' 板' : ''
@@ -73,23 +86,24 @@ export function Component() {
     <PageFrame exportQuery={exportQuery('themes', { trade_date: tradeDate })} title="题材与涨跌结构" question="当日涨停、跌停、炸板如何分布，连板和涨停集中在哪些行业？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {defs.length > 0 && (
+        {/* 所选日期股票池没有数据（structure 为空）时整块照样显示，写「该日暂无数据」，不显示 0、也不悄悄藏起来 */}
+        {(defs.length > 0 || (!loading && !!data && !st)) && (
           <ModuleGate module="structure">
             <BlurFade className="lg:col-span-2">
               <Panel title="涨停结构" hint="当日涨停、跌停、炸板家数，以及封板率和最高连板的近 10 日走势" action={recent.length > 1 ? <DayChip hover={hover} date={shownDate} /> : undefined}>
-                <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                {!st ? <p role="status" className="text-sm text-ink-3">{NO_DATA}</p> : <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
                   {/* 涨停、跌停、炸板的家数和走势在市场总览已有，这里只留一行数字 */}
                   <dl className="grid grid-cols-3 gap-3 rounded-md border bg-background/50 p-3 lg:col-span-5">
                     {counts.map((k) => (
                       <IndGate key={k.key} ind={k.ind}>
                         <div>
                           <dt className="text-xs text-ink-3">{k.label}</dt>
-                          <dd className={`num-display mt-1 text-[26px] leading-none ${k.tone === 'up' ? 'text-up' : k.tone === 'down' ? 'text-down' : ''}`}>{curOf(k) ?? <span className="text-sm text-ink-3">数据待更新</span>}</dd>
+                          <dd className={`num-display mt-1 text-[26px] leading-none ${k.tone === 'up' ? 'text-up' : k.tone === 'down' ? 'text-down' : ''}`}>{curOf(k) ?? <span className="text-ink-3">—</span>}</dd>
                           <dd className="tnum mt-1 text-[11px] text-ink-3">{subOf(k, curOf(k), prevOf(k))}</dd>
                         </div>
                       </IndGate>
                     ))}
-                    <p className="col-span-3 text-[11px] text-ink-3">单位：只。三项的近 20 日走势见<Link to="/overview" className="mx-0.5 text-primary underline">市场总览</Link>。</p>
+                    <p className="col-span-3 text-[11px] text-ink-3">单位：只；不含 ST、北交所。三项的近 20 日走势见<Link to="/overview" className="mx-0.5 text-primary underline">市场总览</Link>。</p>
                   </dl>
                   <div className="grid grid-cols-2 gap-3 lg:col-span-7">
                     {tiles.map((k, i) => {
@@ -105,27 +119,27 @@ export function Component() {
                       )
                     })}
                   </div>
-                </div>
-                {recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。封板率 = 涨停 ÷（涨停 + 炸板）。最高连板按梯队取，梯队最高一档是「高板」（4 板及以上），所以最多显示到「4 板及以上」。</p>}
+                </div>}
+                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率 = 涨停 ÷（涨停 + 炸板）。最高连板按梯队取，梯队最高一档是「高板」（4 板及以上），所以最多显示到「4 板及以上」。</p>}
               </Panel>
             </BlurFade>
           </ModuleGate>
         )}
 
         <ModuleGate module="structure">
-          <BlurFade delay={0.08} className="lg:col-span-2">
-            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '1 板到最高板各有多少家，每档列出个股的名称、代码、当日涨跌幅和首次封板时间' : '1 板到最高板各有多少家'}
+          <BlurFade delay={0.08} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
+            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '1 板到最高板各有多少家（不含 ST、北交所），每档列出个股的名称、代码、当日涨跌幅和首次封板时间' : '1 板到最高板各有多少家（不含 ST、北交所）'}
               action={hasNames ? <Input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="按名称高亮，如 东方" aria-label="按名称高亮" className="h-8 w-44 text-xs" /> : undefined}>
-              {tiers.length ? <TierBoard tiers={tiers} kind="up" keyword={kw} label="涨停梯队" /> : <p className="text-sm text-ink-3">当日暂无连板数据。</p>}
+              {tiers.length ? <TierBoard tiers={tiers} kind="up" keyword={kw} label="涨停梯队" onExpand={bump} /> : <p className="text-sm text-ink-3">{!st ? NO_DATA : '当日暂无连板数据。'}</p>}
               {tiers.length > 0 && !tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] text-ink-3">涨停个股名单（代码、名称、涨幅、首封时间）：数据待更新。</p>}
               {tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日涨跌幅从高到低排列。名单是交易所涨跌停的事实记录。</p>}
             </Panel>
           </BlurFade>
-          <BlurFade delay={0.11} className="lg:col-span-2">
-            <Panel title="跌停梯队" hint={downTiers ? '首次跌停到连续跌停各有多少家，每档列出个股的名称、代码和当日涨跌幅' : '首次跌停到连续跌停各有多少家'}>
+          <BlurFade delay={0.11} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
+            <Panel title="跌停梯队" hint={downTiers ? '首次跌停到连续跌停各有多少家（不含 ST、北交所），每档列出个股的名称、代码和当日涨跌幅' : '首次跌停到连续跌停各有多少家（不含 ST、北交所）'}>
               {downTiers === null ? <p className="text-sm text-ink-3">{st?.limit_down_count != null && <>当日跌停 <b className="tnum font-medium text-down">{st.limit_down_count}</b> 只。</>}连续跌停天数和跌停个股名单：数据待更新。</p>
                 : downTiers.length === 0 ? <p className="text-sm text-ink-3">当日没有跌停个股。</p>
-                : <TierBoard tiers={downTiers} kind="down" keyword={kw} label="跌停梯队" />}
+                : <TierBoard tiers={downTiers} kind="down" keyword={kw} label="跌停梯队" onExpand={bump} />}
               {downTiers !== null && downTiers.length > 0 && (
                 <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日跌幅从大到小排列。首次封板时间数据源给出时显示在涨跌幅后面，没给的留空。
                   {st?.limit_down_count != null && downTiers.reduce((n, t) => n + (t.count ?? 0), 0) !== st.limit_down_count && '数据源修订中，名单与计数暂不一致。'}</p>
@@ -135,14 +149,15 @@ export function Component() {
         </ModuleGate>
 
         <ModuleGate module="themes">
-          <BlurFade delay={0.14} className="lg:col-span-2">
+          <BlurFade delay={0.14} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
             <Panel title="涨停个股的行业分布" className="h-full"
               hint={coverage?.total ? `按涨停个股所属行业归类，共 ${rankedThemes.length} 个行业，覆盖当日 ${coverage.classified ?? '—'} / ${coverage.total} 只涨停股` : `按涨停个股所属行业归类，共 ${rankedThemes.length} 个行业`}>
               {topThemes.length
-                ? <RankBars rows={topThemes.map((t) => ({ name: t.industry, value: t.up_count }))} label="各行业涨停只数" />
+                ? <RankBars rows={topThemes.map((t) => ({ name: t.industry, value: t.up_count }))} label="各行业涨停只数"
+                  appearFrom={performance.now() - themesAt.current < APPEAR_WINDOW ? 15 : undefined} fadingFrom={themesFading ? 15 : undefined} />
                 : <p className="text-sm text-ink-3">当日没有涨停个股的行业归类数据。</p>}
               {rankedThemes.length > 15 && (
-                <button type="button" onClick={() => setAllThemes((v) => !v)} className="mt-3 cursor-pointer text-xs text-primary hover:underline">
+                <button type="button" aria-expanded={allThemes} onClick={(e) => toggleThemes(e.currentTarget)} className="mt-3 cursor-pointer text-xs text-primary hover:underline">
                   {allThemes ? '只看前 15 个行业' : `展开全部 ${rankedThemes.length} 个行业（其余 ${rankedThemes.length - 15} 个合计 ${rankedThemes.slice(15).reduce((n, t) => n + t.up_count, 0)} 只）`}
                 </button>
               )}

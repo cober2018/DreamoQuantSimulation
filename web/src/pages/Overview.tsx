@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import NumberFlow from '@number-flow/react'
 import { motion } from 'motion/react'
@@ -10,7 +10,8 @@ import { PAGE_ICONS } from '@/components/shell/pageIcons'
 import { FluidSparkline, Sparkline } from '@/components/charts/Sparkline'
 import { MiniBars } from '@/components/charts/MiniBars'
 import { TurnoverChart } from '@/components/charts/TurnoverChart'
-import { LimitPanel, type LimitRow } from '@/components/charts/LimitPanel'
+import { ReviewBoard, type ReviewDay } from '@/components/charts/ReviewBoard'
+import { sealRate } from '@/lib/limitStructure'
 import { BreadthCard, type BreadthRow } from '@/components/charts/BreadthCard'
 import BorderBeam from '@/components/fx/border-beam'
 import { BlurFade } from '@/components/fx/blur-fade'
@@ -21,6 +22,7 @@ import { PAGES } from '@/lib/pageCatalog'
 import { useModule, useParticipationObservation, useSupplementQuery } from '@/lib/queries'
 import { useModuleAccess } from '@/stores/moduleAccess'
 import { cn } from '@/lib/utils'
+import { markCard } from '@/lib/cardVt'
 
 const dirClass = (v: number | null | undefined) => (fmt.dir(v) === 'rise' ? 'text-up' : fmt.dir(v) === 'fall' ? 'text-down' : '')
 const PENDING = '数据待更新'
@@ -53,8 +55,12 @@ export function Component() {
   const bench = idxRows.find((r) => r.index_code === d.index_code)
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
-  const limitRows = (limitHist?.rows || []) as LimitRow[]
-  const breadthRows = (breadthHist?.rows || []) as BreadthRow[]
+  const limitRows = (limitHist?.rows || []) as { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null }[]
+  const breadthRows = (breadthHist?.rows || []) as (BreadthRow & { turnover_yi?: number | null; up_turnover_share?: number | null })[]
+  // 上涨个股成交额占比（0–1）按日期取，给成交额柱子标出上涨部分（12-03）
+  const shareOf = new Map(breadthRows.map((r) => [r.trade_date, r.up_turnover_share ?? null]))
+  const todayShare: number | null = d.up_turnover_share ?? null
+  const todayTurnover: number | null = turnoverBillion ?? d.turnover_yi ?? null
   const maxDrawdown = Math.max(...idxRows.map((r) => Math.abs(r.drawdown_pct ?? 0)), 0.0001)
 
   // 首屏三张卡：每张卡受各自指标权限控制，被裁掉的不渲染
@@ -101,11 +107,33 @@ export function Component() {
         <span className="text-sm text-ink-3">亿元</span>
       </div>
       <div className="mt-2 text-xs text-ink-3">与参与度页同一口径</div>
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></div></div>}
+      {show('up_turnover_share') && todayTurnover != null && (
+        <div className="mt-1 text-xs">{todayShare != null
+          ? <><span className="text-up">上涨股成交 {Math.round(todayTurnover * todayShare).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{(todayShare * 100).toFixed(1)}%）</span></>
+          : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
+      )}
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></div></div>}
     </div>
   ) })
 
   const more = PAGES.filter((p) => p.key !== 'overview')
+
+  // 近 60 日回看（12-03 用户要求，和首页演示同一块）：成交额、涨跌家数取涨跌家数序列，涨停、跌停、炸板取涨停序列；
+  // 日期取两边的并集，最近 60 个交易日。缺数留空：涨停序列里补出来的整天缺口（missing）照样标出
+  // 成交额底数：先取涨跌家数序列的 turnover_yi（中台 12-04 起为精确值，和卡片 total_amount 同一个数），那天没有再用参与度序列（该视图中台下次发布前仍取整到百亿）
+  const reviewDays: ReviewDay[] = useMemo(() => {
+    const t = new Map(turnoverRows.map((r) => [String(r.date).slice(0, 10), r.turnover as number | null | undefined]))
+    const b = new Map(breadthRows.map((r) => [r.trade_date, r]))
+    const l = new Map(limitRows.map((r) => [r.trade_date, r]))
+    const ds = [...new Set([...b.keys(), ...l.keys()])].filter(Boolean).sort().slice(-60)
+    return ds.map((d) => {
+      const x = b.get(d), y = l.get(d)
+      const up = x?.up_count ?? null, down = x?.down_count ?? null
+      const lu = y?.limit_up_count ?? null, br = y?.broken_board_count ?? null
+      return { d, turnover: x?.turnover_yi ?? t.get(d) ?? null, up_share: x?.up_turnover_share ?? null, up, down, ratio: x?.up_ratio ?? null, limit_up: lu, limit_down: y?.limit_down_count ?? null,
+        broken: br, seal: sealRate(lu, br), missing: !!y?.missing || (!x && !y) }
+    })
+  }, [breadthRows, limitRows, turnoverRows])
 
   return (
     <PageFrame exportQuery={exportQuery('overview', { trade_date: tradeDate })} title="市场总览" question="今天市场发生了什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
@@ -113,9 +141,18 @@ export function Component() {
       <GlowHover className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" maskSize={520} glowIntensity={0.08}
         items={hero.map((h, i) => ({ id: h.id, element: <div><BlurFade delay={i * 0.07} className="h-full">{h.el}</BlurFade></div>, overlayElement: <div className="rounded-lg border" /> }))} />
 
+      {reviewDays.length > 1 && (
+        <BlurFade delay={0.18} className="mt-4">
+          <section aria-labelledby="review-h">
+            <h2 id="review-h" className="mb-2 text-[15px] font-medium">近 {reviewDays.length} 日回看 <small className="ml-2 text-xs font-normal text-ink-3">拖动日期，四个数字和两张图一起切到那一天</small></h2>
+            <ReviewBoard days={reviewDays} className="bg-card p-5 shadow-[var(--shadow-1)] sm:p-6" />
+          </section>
+        </BlurFade>
+      )}
+
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
         {idxRows.length > 0 && (
-          <BlurFade delay={0.2} className="xl:col-span-8">
+          <BlurFade delay={0.2} className="xl:col-span-12">
             <Panel title="主要指数一览" hint="今天各主要指数怎么样，离一年高点多远" className="h-full">
               <p className="mb-1 text-[11px] text-ink-3 sm:hidden">左右滑动查看全部列 →</p>
               <div className="-mx-2 overflow-x-auto">
@@ -152,13 +189,8 @@ export function Component() {
           </BlurFade>
         )}
         {idxRows.length === 0 && idxOverview !== undefined && (
-          <BlurFade delay={0.2} className="xl:col-span-8">
+          <BlurFade delay={0.2} className="xl:col-span-12">
             <Panel title="主要指数一览" hint="今天各主要指数怎么样，离一年高点多远" className="h-full"><p className="text-sm text-ink-3">{PENDING}，请稍后刷新。</p></Panel>
-          </BlurFade>
-        )}
-        {limitRows.length > 0 && (
-          <BlurFade delay={0.26} className={idxRows.length || idxOverview !== undefined ? 'xl:col-span-4' : 'xl:col-span-12'}>
-            <LimitPanel rows={limitRows} className="h-full" />
           </BlurFade>
         )}
       </div>
@@ -181,12 +213,14 @@ export function Component() {
               id: p.key,
               overlayElement: <div className="rounded-lg border" />,
               element: (
-                <Link to={p.path} className="group flex h-full flex-col rounded-lg border bg-card p-4 shadow-[var(--shadow-1)] transition-colors hover:border-[var(--c-line-strong)]">
+                <Link to={can(p.perm) ? p.path : `/locked/${p.key}`} viewTransition
+                  onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) markCard(e.currentTarget.querySelector<HTMLElement>('[data-card-title]'), p.key, [p.path, `/locked/${p.key}`]) }}
+                  className="group flex h-full flex-col rounded-lg border bg-card p-4 shadow-[var(--shadow-1)] transition-colors hover:border-[var(--c-line-strong)]">
                   <div className="flex items-center gap-2">
                     <span className="grid size-7 place-items-center rounded-md bg-accent text-primary"><Icon size={15} /></span>
-                    <span className="text-sm font-medium">{p.title}</span>
+                    <span data-card-title={p.key} className="text-sm font-medium">{p.title}</span>
                     {can(p.perm)
-                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-primary" />
+                      ? <ArrowUpRight size={14} className="ml-auto text-ink-3 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none group-hover:text-primary" />
                       : <span className="ml-auto flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] text-ink-3"><Lock size={10} />{user?.perm_min_role?.[p.perm] || '会员'}</span>}
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-ink-3">{p.question}</p>

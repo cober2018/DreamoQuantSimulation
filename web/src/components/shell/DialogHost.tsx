@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -8,17 +8,27 @@ import { Label } from '@/components/ui/label'
 import { Toaster } from '@/components/ui/sonner'
 import { useDialogs, useSecret } from '@/lib/dialogs'
 
+// ZW-5：关掉时先把 open 设成 false、内容留到退出动画放完（Radix 再卸载、把焦点还给触发按钮），
+// 不再直接整个卸掉（那样没有退出动画，焦点也回不到按钮）
+function useLast<T>(v: T | null): T | null {
+  const r = useRef<T | null>(v)
+  if (v) r.current = v
+  return r.current
+}
+
 function PromptForm() {
-  const req = useDialogs((s) => s.req)
+  const cur = useDialogs((s) => s.req)
   const set = useDialogs((s) => s.set)
   const [vals, setVals] = useState<Record<string, string>>({})
-  useEffect(() => { setVals({}) }, [req])
+  const req = useLast(cur?.kind === 'prompt' ? cur : null)
+  useEffect(() => { if (cur) setVals({}) }, [cur])
   if (!req || req.kind !== 'prompt') return null
+  const open = cur === req
   const { opts, resolve } = req
-  const done = (v: Record<string, string> | null) => { resolve(v); set(null) }
+  const done = (v: Record<string, string> | null) => { if (!open) return; resolve(v); set(null) }
   const ok = opts.fields.every((f) => !f.required || (vals[f.key] || '').trim())
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) done(null) }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) done(null) }}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={(e) => { e.preventDefault(); if (ok) done(vals) }} className="grid gap-4">
           <DialogHeader>
@@ -42,13 +52,15 @@ function PromptForm() {
 }
 
 function ConfirmBox() {
-  const req = useDialogs((s) => s.req)
+  const cur = useDialogs((s) => s.req)
   const set = useDialogs((s) => s.set)
+  const req = useLast(cur?.kind === 'confirm' ? cur : null)
   if (!req || req.kind !== 'confirm') return null
+  const open = cur === req
   const { opts, resolve } = req
-  const done = (v: boolean) => { resolve(v); set(null) }
+  const done = (v: boolean) => { if (!open) return; resolve(v); set(null) }
   return (
-    <AlertDialog open onOpenChange={(o) => { if (!o) done(false) }}>
+    <AlertDialog open={open} onOpenChange={(o) => { if (!o) done(false) }}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{opts.title}</AlertDialogTitle>
@@ -64,17 +76,18 @@ function ConfirmBox() {
 }
 
 function SecretBox() {
-  const opts = useSecret((s) => s.opts)
+  const cur = useSecret((s) => s.opts)
   const set = useSecret((s) => s.set)
   const [copied, setCopied] = useState(false)
-  useEffect(() => { setCopied(false) }, [opts])
+  const opts = useLast(cur)
+  useEffect(() => { setCopied(false) }, [cur])
   if (!opts) return null
   const copy = async () => {
     try { await navigator.clipboard.writeText(opts.secret); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { toast.error('复制失败，请手动选中复制') }
   }
   // 点遮罩、按 Esc、点右上角 × 都不关闭：必须点「我已保存」
   return (
-    <Dialog open onOpenChange={() => {}}>
+    <Dialog open={cur === opts} onOpenChange={() => {}}>
       <DialogContent className="sm:max-w-lg" showCloseButton={false} onInteractOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>{opts.title}</DialogTitle>

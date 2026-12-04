@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'motion/react'
 import { RouterProvider } from 'react-router/dom'
 import './stores/theme'
 import './styles/app.css'
@@ -13,6 +14,9 @@ window.addEventListener('vite:preloadError', (e) => { if (recoverStaleChunk(unde
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>
+    {/* ZW-1：系统开了「减弱动态效果」时，motion 组件去掉位移和缩放，只留透明度变化 */}
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>
+    </MotionConfig>
   </StrictMode>,
 )

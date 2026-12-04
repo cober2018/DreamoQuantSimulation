@@ -13,6 +13,8 @@ export interface SeriesDef {
   /** 聚焦时其余线调淡、聚焦线加粗 */
   opacity?: number
   width?: number
+  /** 同一个 stackId 的柱叠在一起（如成交额里「上涨股成交」+「其余」） */
+  stackId?: string
 }
 interface Props {
   data: Record<string, any>[]
@@ -71,7 +73,7 @@ export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDo
           const id = s.yAxisId ?? 'left'
           if (s.type === 'bar') {
             return (
-              <Bar key={s.key} dataKey={s.key} yAxisId={id} fill={`var(--color-${s.key})`} radius={[2, 2, 0, 0]} animationDuration={700}>
+              <Bar key={s.key} dataKey={s.key} yAxisId={id} stackId={s.stackId} fill={`var(--color-${s.key})`} radius={s.stackId ? 0 : [2, 2, 0, 0]} animationDuration={700}>
                 {s.signColor && data.map((d, i) => <Cell key={i} fill={Number(d[s.key]) >= 0 ? 'var(--c-up)' : 'var(--c-down)'} />)}
               </Bar>
             )
@@ -79,7 +81,14 @@ export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDo
           if (s.type === 'area') {
             return <Area key={s.key} dataKey={s.key} yAxisId={id} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={1.5} fill={`var(--color-${s.key})`} fillOpacity={0.12} dot={false} connectNulls={false} animationDuration={900} />
           }
-          return <Line key={s.key} dataKey={s.key} yAxisId={id} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={s.width ?? 1.5} strokeOpacity={s.opacity ?? 1} dot={false} connectNulls={false} animationDuration={900} />
+          // 前后两天都缺数的孤立一天连不成线，画一个小点，不让它在图上消失（12-03 缺数显示）
+          const lone = (p: { index: number; cx?: number; cy?: number; key?: string | number | bigint | null }) => {
+            const v = (i: number) => (data[i] as Record<string, unknown> | undefined)?.[s.key]
+            return v(p.index) != null && v(p.index - 1) == null && v(p.index + 1) == null
+              ? <circle key={p.key ?? p.index} cx={p.cx} cy={p.cy} r={2.5} fill={`var(--color-${s.key})`} />
+              : <g key={p.key ?? p.index} />
+          }
+          return <Line key={s.key} dataKey={s.key} yAxisId={id} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={s.width ?? 1.5} strokeOpacity={s.opacity ?? 1} dot={lone} activeDot={{ r: 3 }} connectNulls={false} animationDuration={900} />
         })}
       </ComposedChart>
     </ChartContainer>

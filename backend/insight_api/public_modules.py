@@ -18,6 +18,7 @@ from .modules import (
     VALUATION_FIELDS, _bottom_conditions, _ratio, structure_stats,
 )
 from .projection import clean, envelope, first, issue_gaps, null_missing_counts, pick, status_from, to_float, to_int
+from . import trade_days
 from .upstream import FetchResult, Upstream, UpstreamError
 
 BREADTH = ("public-market-participation", "breadth")
@@ -96,7 +97,7 @@ FACTOR_PUBLIC_KEYS["uncrowded_liquidity"] = "uncongested_liquidity"
 
 # 每个视图只请求本平台用到的字段（field-inventory.md 第五节）；上游多返回的字段由投影丢弃
 REQUEST_FIELDS = {
-    BREADTH: ["index_code", "index_change_pct", "up_count", "down_count", "turnover_yi"],
+    BREADTH: ["index_code", "index_change_pct", "up_count", "down_count", "turnover_yi", "up_turnover_share"],
     OBSERVATION: ["trade_date", "source_trade_date", "total_amount_yi", "count_stocks", "amount_ratio_20d",
                   "participation_pctile_60d", "participation_pctile_250d", "low_participation_streak",
                   "active_sell_ratio", "sell_pressure_change_1d", "sell_pressure_change_3d", "order_imbalance",
@@ -209,7 +210,9 @@ async def overview(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
         "down_count": down_n,
         "up_ratio": clean(up_n / total) if total and up_n is not None else None,
         "turnover_yi": clean(to_float(row.get("turnover_yi"))),  # 上游已换算为亿元，不再 ×1000
-        "units": {"turnover_yi": "亿元", "index_change_pct": "%"},
+        # 上涨个股成交额占比（中台 market_ctx_up_amount_share，0–1；12-03 用户要在成交额柱子里标出上涨部分）
+        "up_turnover_share": clean(to_float(row.get("up_turnover_share"))),
+        "units": {"turnover_yi": "亿元", "index_change_pct": "%", "up_turnover_share": "比例"},
     }
     td = _date(res)
     sources = [_source(BREADTH[0], res)]
@@ -500,20 +503,22 @@ async def industry_members(up: Upstream, sector_code: str, trade_date: Optional[
 def _board_counts(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not isinstance(row, dict):
         return None
-    ladder = {t.get("tier"): to_int(t.get("count")) for t in row.get("tier_counts") or [] if isinstance(t, dict)}
-    limit_up = sum(v for v in ladder.values() if v is not None)
+    raw = row.get("tier_counts")
+    ladder = {t.get("tier"): to_int(t.get("count")) for t in raw or [] if isinstance(t, dict)}
+    # 梯队整个没给（不是数组）就是缺数：涨停数给 None，不把空和当成 0（12-03 用户看到涨停、封板率为 0）
+    limit_up = sum(v for v in ladder.values() if v is not None) if isinstance(raw, list) else None
     broken = to_int(row.get("broken_board_count"))
     limit_down = to_int(row.get("limit_down_count"))
-    touched = limit_up + (broken or 0)
+    touched = (limit_up or 0) + (broken or 0)
     return {
         "limit_up_count": limit_up,
         "broken_board_count": broken,
         "limit_down_count": limit_down,
         "ladder": ladder,
-        "broken_board_rate": {"value": clean(broken / touched) if touched and broken is not None else None,
+        "broken_board_rate": {"value": clean(broken / touched) if touched and broken is not None and limit_up is not None else None,
                               "numerator": broken, "denominator": touched,
                               "definition": "炸板数 / (涨停数 + 炸板数)"},
-        "limit_up_down_ratio": {"value": clean(limit_up / limit_down) if limit_down else None,
+        "limit_up_down_ratio": {"value": clean(limit_up / limit_down) if limit_down and limit_up is not None else None,
                                 "numerator": limit_up, "denominator": limit_down},
     }
 
@@ -634,6 +639,9 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
                                 "broken_board_count": c["broken_board_count"], "limit_down_count": c["limit_down_count"],
                                 "broken_board_rate": c["broken_board_rate"]["value"],
                                 "max_ladder": max((k for k, v in c["ladder"].items() if v and k), key=_tier_rank, default=None)})
+        # 整天缺的交易日补一行（全 None、missing），页面保留这一天并标出缺口
+        history = trade_days.fill_missing_days(history, await trade_days.calendar(up, td, 10), 10,
+                                               ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate", "max_ladder"))
     except UpstreamError as e:
         gaps.append(gap("CNT-025", f"股票池 ADS 不可用: {e}"))
     if structure is not None and len(history) < 2:
@@ -647,7 +655,7 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
         "seal_time_buckets": [b[0] for b in SEAL_BUCKETS],
         "board_tiers": tiers,
         "limit_down_tiers": down_tiers,
-        "stock_list_scope": "个股名单和上方的涨停数、跌停数、炸板数、各梯队家数都只统计沪深 A 股，不含北交所；名单来自交易所涨跌停明细，每档最多列 300 只",
+        "stock_list_scope": "个股名单和上方的涨停数、跌停数、炸板数、各梯队家数都只统计沪深 A 股，不含 ST、*ST 股票和北交所；名单来自交易所涨跌停明细，每档最多列 300 只",
         "structure": structure,
         "pools": pools_counts,
         "history": history,

@@ -397,21 +397,22 @@ def _board_counts(summary: Any) -> Optional[Dict[str, Any]]:
     """从股票池 ADS 的 pool_summary 取当日涨停/炸板/跌停计数；未知梯队即炸板，不计入涨停。"""
     if not isinstance(summary, dict):
         return None
-    tiers = summary.get("board_tier_counts") or {}
-    ladder = {k: to_int(v) for k, v in tiers.items() if k != "unknown"}
-    limit_up = sum(v for v in ladder.values() if v is not None)
+    raw = summary.get("board_tier_counts")
+    ladder = {k: to_int(v) for k, v in (raw or {}).items() if k != "unknown"} if isinstance(raw, dict) else {}
+    # 梯队整个没给就是缺数：涨停数给 None，不把空和当成 0
+    limit_up = sum(v for v in ladder.values() if v is not None) if isinstance(raw, dict) else None
     broken = to_int(summary.get("broken_board_count"))
     limit_down = to_int(summary.get("limit_down_count"))
-    touched = limit_up + (broken or 0)
+    touched = (limit_up or 0) + (broken or 0)
     return {
         "limit_up_count": limit_up,
         "broken_board_count": broken,
         "limit_down_count": limit_down,
         "ladder": ladder,
-        "broken_board_rate": {"value": clean(broken / touched) if touched and broken is not None else None,
+        "broken_board_rate": {"value": clean(broken / touched) if touched and broken is not None and limit_up is not None else None,
                               "numerator": broken, "denominator": touched,
                               "definition": "炸板数 / (涨停数 + 炸板数)"},
-        "limit_up_down_ratio": {"value": clean(limit_up / limit_down) if limit_down else None,
+        "limit_up_down_ratio": {"value": clean(limit_up / limit_down) if limit_down and limit_up is not None else None,
                                 "numerator": limit_up, "denominator": limit_down},
     }
 
@@ -476,7 +477,7 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
             gaps.append(gap("CNT-027", "高标/动量极端等池计数当日不可用"))
         series = await up.fetch_range(POOLS, td, 10)
         for r in sorted(series.rows, key=lambda x: str(x.get("trade_date"))):
-            c = _board_counts(parse_json(r.get("pool_summary_json")))
+            c = null_missing_counts(_board_counts(parse_json(r.get("pool_summary_json"))), missing_list(r.get("missing_sources_json")))
             if c:
                 history.append({"trade_date": str(r.get("trade_date"))[:10], "limit_up_count": c["limit_up_count"],
                                 "broken_board_count": c["broken_board_count"], "limit_down_count": c["limit_down_count"],

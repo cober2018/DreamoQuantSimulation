@@ -54,6 +54,7 @@ _add("overview", "market", "大盘与成交", "CNT-004", [
     ("down_count", "下跌家数", "家", None, "down_count"),
     ("up_ratio", "上涨占比", "比例", None, ("up_count", "down_count")),
     ("turnover_yi", "全市场成交额", "亿元", None, "turnover_yi"),
+    ("up_turnover_share", "上涨个股成交额占比", "比例", None, "up_turnover_share"),
 ], "public-market-participation", "breadth", base="data")
 
 # ---- 参与度与资金环境 ----
