@@ -83,6 +83,12 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
                                      {"date": "date", "sector_code": "code", "sector_name": "name", "change_pct": "change_pct",
                                       "change_20d_pct": "change_20d_pct"}),),
               unit="%"),
+    # 美股概念：25 只主题 ETF（用户 12-04 定的清单，中台 DA-226 的 us-themes 视图，字段和 us-sectors 一致）；
+    # 涨跌按复权价算，领涨领跌由前端排序，中台不给 rank
+    MpDataset("us_theme_etf", (Part(GM, "us-themes",
+                                    {"date": "date", "sector_code": "code", "sector_name": "name", "change_pct": "change_pct",
+                                     "change_20d_pct": "change_20d_pct"}),),
+              unit="%"),
     # 商品和汇率：外盘放 COMEX 金银铜、LME 铜铝、NYMEX 原油（改版 12-03 加银、铝、COMEX 铜和近 20 日涨跌）；
     # 上海金和美元兑人民币取宏观 markets 视图，涨跌幅按上期值现算；近 20 日涨跌中台 12-04 起直接给（DA-225）
     MpDataset("commodity_fx", (

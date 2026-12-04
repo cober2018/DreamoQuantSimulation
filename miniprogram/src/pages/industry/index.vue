@@ -1,63 +1,47 @@
 <template>
   <view>
-    <!-- ZM-1：三个分段共用一个选中块，平移过去；内容等数据到了从切换的同一侧进来 -->
+    <!-- ZM-1：分段共用一个选中块，平移过去；内容等数据到了从切换的同一侧进来。12-04 起四段：A 股行业、概念，美股行业、概念 -->
     <view class="seg">
       <view class="seg-thumb" :class="{ moving: picked }" :style="{ transform: `translateX(${TYPES.indexOf(idx) * 100}%)` }" />
       <view v-for="t in TYPES" :key="t" :class="['seg-item', t === idx ? 'on' : '']" hover-class="press" :hover-start-time="20" :hover-stay-time="70" @click="pick(t)">{{ LABEL[t] }}</view>
     </view>
 
-    <!-- 美股行业：11 只行业 ETF，热力格子 -->
-    <StateView v-if="idx === US" :state="us.state.value" :env="us.env.value" :saved-at="us.savedAt.value" @retry="us.load">
+    <!-- 四段同一套排版（用户 12-04：美股和 A 股统一）：概况比例条、领涨领跌两列、全部热力格 -->
+    <StateView :state="cur.state.value" :env="cur.env.value" :saved-at="cur.savedAt.value" @retry="cur.load">
       <view :class="enter" @animationend="enter = ''">
-      <view class="sec">
-        <view class="sec-head"><text class="sec-title">美股行业</text><text class="sec-sub">{{ usDays }} · 行业 ETF 涨跌</text></view>
-        <view class="heat">
-          <view v-for="i in usRows" :key="i.code" :class="['hcell', 'wide', heat(i.change_pct)]">
-            <view class="hname ellipsis">{{ i.name }}</view>
-            <view class="hpct">{{ spct(i.change_pct) }}</view>
-            <view class="hsub">{{ i.code.replace('.US', '') }} · 20日 {{ spct(i.change_20d_pct, 1) }}</view>
-          </view>
-        </view>
-      </view>
-      <Foot />
-      </view>
-    </StateView>
-
-    <StateView v-else :state="state" :env="env" :saved-at="savedAt" @retry="load">
-      <view :class="enter" @animationend="enter = ''">
-      <!-- 概况：上涨、下跌板块数和比例条 -->
       <view class="sec">
         <view class="sum">
           <text class="rise">▲ {{ upN }}</text>
-          <text class="muted">{{ env?.trade_date }} · 共 {{ items.length }} 个{{ LABEL[idx] }}板块</text>
+          <text class="muted">{{ dayText }} · 共 {{ items.length }} {{ UNIT[idx] }}</text>
           <text class="fall">▼ {{ downN }}</text>
         </view>
         <view class="bar"><view class="bar-up" :style="{ width: upW }" /></view>
       </view>
 
-      <!-- 领涨、领跌并排，各 20 条，涨跌幅做成底部的长度条 -->
+      <!-- 领涨、领跌并排，各最多 20 条，涨跌幅做成底部的长度条；领涨只放上涨的、领跌只放下跌的 -->
       <view class="sec">
         <view class="cols">
           <view class="col" v-for="c in COLS" :key="c.k">
             <view class="col-head" :class="c.k === 'top' ? 'rise' : 'fall'">{{ c.t }}</view>
-            <view v-if="!(c.k === 'top' ? top : bottom).length" class="muted lname">今天没有{{ c.k === 'top' ? '上涨' : '下跌' }}的板块</view>
-            <view class="lrow" v-for="(i, n) in (c.k === 'top' ? top : bottom)" :key="i.sector_code">
-              <view class="lbar" :class="c.k === 'top' ? 'lbar-r' : 'lbar-f'" :style="{ width: barW(i.sector_return) }" />
+            <view v-if="!(c.k === 'top' ? top : bottom).length" class="muted lname">今天没有{{ c.k === 'top' ? '上涨' : '下跌' }}的{{ isUS ? '' : '板块' }}</view>
+            <view class="lrow" v-for="(i, n) in (c.k === 'top' ? top : bottom)" :key="i.key">
+              <view class="lbar" :class="c.k === 'top' ? 'lbar-r' : 'lbar-f'" :style="{ width: barW(i.r) }" />
               <text :class="['rank', n < 3 ? 'rank-hot ' + (c.k === 'top' ? 'rank-r' : 'rank-f') : '']">{{ n + 1 }}</text>
-              <text class="lname ellipsis">{{ i.sector_name }}</text>
-              <text class="lpct" :class="dir(i.sector_return)">{{ pct(i.sector_return) }}</text>
+              <text class="lname ellipsis">{{ i.name }}</text>
+              <text class="lpct" :class="dir(i.r)">{{ spct(i.r) }}</text>
             </view>
           </view>
         </view>
       </view>
 
-      <!-- 全部板块热力图（板块不多时）：按涨跌幅从高到低 -->
+      <!-- 全部（板块不多时）：按涨跌幅从高到低；美股带 ETF 代码和近 20 日涨跌 -->
       <view class="sec" v-if="items.length && items.length <= HEAT_MAX">
-        <view class="sec-head"><text class="sec-title">全部{{ LABEL[idx] }}</text><text class="sec-sub">颜色越深涨跌越大</text></view>
+        <view class="sec-head"><text class="sec-title">全部{{ LABEL[idx] }}</text><text class="sec-sub">{{ isUS ? 'ETF 涨跌 · 颜色越深涨跌越大' : '颜色越深涨跌越大' }}</text></view>
         <view class="heat">
-          <view v-for="i in items" :key="i.sector_code" :class="['hcell', heat(i.sector_return * 100)]">
-            <view class="hname ellipsis">{{ i.sector_name }}</view>
-            <view class="hpct">{{ pct(i.sector_return) }}</view>
+          <view v-for="i in items" :key="i.key" :class="['hcell', isUS ? 'wide' : '', heat(i.r)]">
+            <view class="hname ellipsis">{{ i.name }}</view>
+            <view class="hpct">{{ spct(i.r) }}</view>
+            <view v-if="isUS" class="hsub">{{ i.code }} · 20日 {{ spct(i.r20, 1) }}</view>
           </view>
         </view>
       </view>
@@ -73,30 +57,44 @@ import { onHide } from '@dcloudio/uni-app'
 import StateView from '../../utils/StateView.vue'
 import Foot from '../../utils/Foot.vue'
 import { useData } from '../../utils/useData'
-import { pct, dir, spct } from '../../utils/fmt'
+import { dir, spct } from '../../utils/fmt'
 import { heat } from '../../utils/spark'
 
-const US = '美股行业'
-const TYPES = ['行业板块', '概念板块', US]
-const LABEL = { 行业板块: '行业', 概念板块: '概念', [US]: '美股' }
+const US_S = '美股行业'
+const US_T = '美股概念'
+const TYPES = ['行业板块', '概念板块', US_S, US_T]
+const LABEL = { 行业板块: '行业', 概念板块: '概念', [US_S]: '美股行业', [US_T]: '美股概念' }
+const UNIT = { 行业板块: '个行业板块', 概念板块: '个概念板块', [US_S]: '只行业 ETF', [US_T]: '只主题 ETF' }
 const COLS = [{ k: 'top', t: '领涨' }, { k: 'bottom', t: '领跌' }]
 const N = 20
 const HEAT_MAX = 120
 const idx = ref(TYPES[0])
-const { env, state, savedAt, load } = useData('industries', () => ({ idx_type: idx.value === US ? '行业板块' : idx.value }))
-const us = useData('mp/us_sector_etf')
-const usRows = computed(() => [...(us.env.value?.rows || [])].sort((a, b) => (b.change_pct ?? -1e9) - (a.change_pct ?? -1e9)))
-const usDays = computed(() => { const d = [...new Set(usRows.value.map((r) => r.date))].sort(); return d.length ? `数据日期 ${d.join('、')}` : '' })
-// sector_return 是小数（0.0123 = 1.23%）
-const items = computed(() => (env.value?.data?.items || []).filter((i) => i.sector_return != null)
-  .sort((a, b) => b.sector_return - a.sector_return))
-// 领涨只放上涨的、领跌只放下跌的，板块少时两列不重复
-const top = computed(() => items.value.filter((i) => i.sector_return > 0).slice(0, N))
-const bottom = computed(() => items.value.filter((i) => i.sector_return < 0).reverse().slice(0, N))
-const upN = computed(() => items.value.filter((i) => i.sector_return > 0).length)
-const downN = computed(() => items.value.filter((i) => i.sector_return < 0).length)
+const isUS = computed(() => idx.value === US_S || idx.value === US_T)
+// A 股两段共用一个取数（按 idx_type）；美股行业 11 只行业 ETF，美股概念 25 只主题 ETF（中台 DA-226，涨跌按复权价）
+const cn = useData('industries', () => ({ idx_type: isUS.value ? '行业板块' : idx.value }))
+const usS = useData('mp/us_sector_etf')
+const usT = useData('mp/us_theme_etf')
+const cur = computed(() => (idx.value === US_S ? usS : idx.value === US_T ? usT : cn))
+// 统一成百分数：A 股 sector_return 是小数（0.0123 = 1.23%），美股 change_pct 已是 %
+const items = computed(() => {
+  const rows = isUS.value
+    ? (cur.value.env.value?.rows || []).filter((r) => r.change_pct != null)
+      .map((r) => ({ key: r.code, name: r.name, r: Number(r.change_pct), code: String(r.code).replace('.US', ''), r20: r.change_20d_pct, date: r.date }))
+    : (cn.env.value?.data?.items || []).filter((i) => i.sector_return != null)
+      .map((i) => ({ key: i.sector_code, name: i.sector_name, r: i.sector_return * 100 }))
+  return rows.sort((a, b) => b.r - a.r)
+})
+const dayText = computed(() => {
+  if (!isUS.value) return cn.env.value?.trade_date || ''
+  const d = [...new Set(items.value.map((i) => i.date).filter(Boolean))].sort()
+  return d.length ? `数据日期 ${d.join('、')}` : ''
+})
+const top = computed(() => items.value.filter((i) => i.r > 0).slice(0, N))
+const bottom = computed(() => items.value.filter((i) => i.r < 0).reverse().slice(0, N))
+const upN = computed(() => items.value.filter((i) => i.r > 0).length)
+const downN = computed(() => items.value.filter((i) => i.r < 0).length)
 const upW = computed(() => (upN.value + downN.value ? `${(upN.value / (upN.value + downN.value)) * 100}%` : '50%'))
-const maxAbs = computed(() => Math.max(1e-9, ...[...top.value, ...bottom.value].map((i) => Math.abs(i.sector_return))))
+const maxAbs = computed(() => Math.max(1e-9, ...[...top.value, ...bottom.value].map((i) => Math.abs(i.r))))
 const barW = (v) => `${Math.max(4, (Math.abs(v) / maxAbs.value) * 100)}%`
 // 第一次进入、从别的页返回都不出动画：只在点了分段之后才挂进场类，播完或离开页面就清掉
 const picked = ref(false)
@@ -108,13 +106,13 @@ function pick(t) {
   picked.value = true
   enter.value = TYPES.indexOf(t) > from ? 'enter enter-r' : 'enter enter-l'
   idx.value = t
-  if (t === US) us.load(); else load()
+  cur.value.load()
 }
 </script>
 
 <style>
 .seg { position: relative; display: flex; margin: 16rpx 16rpx 0; padding: 6rpx; background: #e9ecf1; border-radius: 14rpx; }
-.seg-thumb { position: absolute; top: 6rpx; bottom: 6rpx; left: 6rpx; width: calc((100% - 12rpx) / 3); background: #fff; border-radius: 10rpx; box-shadow: 0 2rpx 6rpx rgba(28, 35, 48, 0.08); }
+.seg-thumb { position: absolute; top: 6rpx; bottom: 6rpx; left: 6rpx; width: calc((100% - 12rpx) / 4); background: #fff; border-radius: 10rpx; box-shadow: 0 2rpx 6rpx rgba(28, 35, 48, 0.08); }
 /* 动画中途再点，transition 会从当前位置接着走 */
 .seg-thumb.moving { transition: transform 400ms cubic-bezier(.32, .72, 0, 1); }
 .seg-item { position: relative; flex: 1; text-align: center; padding: 12rpx 0; border-radius: 10rpx; color: #6b7484; font-size: 26rpx; transition: color 200ms; }

@@ -34,6 +34,7 @@ EXPECT_FIELDS = {
                                                            "change_20d_pct"},
     ("global_trend", "public-global-markets", "index-history"): {"date", "index_code", "close"},
     ("us_sector_etf", "public-global-markets", "us-sectors"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
+    ("us_theme_etf", "public-global-markets", "us-themes"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
     ("commodity_fx", "public-global-markets", "commodities"): {"date", "commodity_code", "commodity_name", "unit", "close", "change_pct",
                                                                "change_20d_pct"},
     ("commodity_fx", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "unit", "value", "previous_value",
@@ -65,7 +66,7 @@ def verify_static():
     out += [f"calendar/{f}" for f in M.CALENDAR.fields if f not in set(g["public-macro-overview"]["calendar"])]
     check("请求字段全部在 miniprogram-v1 里（upstream-scope.json 按中台 b1d52f0d9）", not out, out)
     check("upstream-scope.json：两个新服务的全部视图都在小程序套餐里",
-          set(g.get("public-global-markets") or {}) == {"indices", "index-history", "us-sectors", "commodities"}
+          set(g.get("public-global-markets") or {}) == {"indices", "index-history", "us-sectors", "us-themes", "commodities"}
           and set(g.get("public-macro-overview") or {}) == {"china", "us", "markets", "calendar"})
     only = {(d.key, p.view): set(p.only or ()) for d in M.DATASETS.values() for p in d.parts}
     check("商品白名单：COMEX 金银铜、LME 铜铝、NYMEX 原油（改版 12-03）；上海金、美元兑人民币",
@@ -115,7 +116,7 @@ def verify_http():
             return r.json() if r.status_code == 200 else {"_code": r.status_code}
 
         n0 = len(calls)
-        body = {d: get(d) for d in ("global_index", "us_sector_etf", "commodity_fx", "cn_macro", "us_macro")}
+        body = {d: get(d) for d in ("global_index", "us_sector_etf", "us_theme_etf", "commodity_fx", "cn_macro", "us_macro")}
         check("五个境外和宏观数据集按中台规则取数都成功（没有 403）",
               all(b.get("status") == "ok" for b in body.values()), {k: b.get("status", b.get("_code")) for k, b in body.items()})
         check("取数只带小程序的 Key", {c["key"] for c in calls[n0:]} == {MP_KEY})
@@ -143,6 +144,10 @@ def verify_http():
                                                     and x["unit"] == "%"
                                                     for x in rows["us_sector_etf"]), rows["us_sector_etf"][:1])
 
+        check("美股概念：25 只主题 ETF（用户 12-04 清单），字段同美股行业，代码带 .US，单位 %",
+              len(rows["us_theme_etf"]) == 25 and all(set(x) == {"date", "code", "name", "change_pct", "change_20d_pct", "unit"}
+                                                   and x["unit"] == "%" and x["code"].endswith(".US") for x in rows["us_theme_etf"]),
+              rows["us_theme_etf"][:1])
         cf = {x["code"]: x for x in rows["commodity_fx"]}
         check("商品和汇率：外盘 6 个（金银、两种铜、铝、原油）、上海金、美元兑人民币（EIA 现货被过滤）",
               sorted(cf) == sorted(["CAD", "AHD", "HG", "GC", "SI", "CL", "USDCNY", "SGE_GOLD"]), list(cf))

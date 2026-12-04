@@ -33,7 +33,7 @@ RESULTS = []
 MP_KEY, FREE_KEY = "k-mp-test", "k-free-test"
 DAY = "2026-09-09"
 PAGES = ("overview", "industries", "industries?idx_type=概念板块", "themes", "calendar")
-MP_DATASETS = ("cn_index", "global_index", "us_sector_etf", "commodity_fx", "cn_macro", "us_macro")
+MP_DATASETS = ("cn_index", "global_index", "us_sector_etf", "us_theme_etf", "commodity_fx", "cn_macro", "us_macro")
 # 带个股名单或网页才用的字段：不能向小程序账号要
 NEVER_ASK = {"tier_counts", "limit_down_tiers", "stocks", "event_ref", "ai_curated", "stock_code", "stock_name"}
 

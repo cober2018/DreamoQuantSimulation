@@ -33,7 +33,7 @@ _fx.loader.exec_module(FX)
 RESULTS = []
 SKIPPED = []
 SH = timezone(timedelta(hours=8))
-DATASET_KEYS = ("cn_index", "global_index", "global_trend", "us_sector_etf", "commodity_fx", "cn_macro", "us_macro")
+DATASET_KEYS = ("cn_index", "global_index", "global_trend", "us_sector_etf", "us_theme_etf", "commodity_fx", "cn_macro", "us_macro")
 
 # 个股相关：财务字段名、个股代码/名称字段名、常见个股代码和名称（样例）
 STOCK_FIELDS = {"stock_code", "stock_name", "ts_code", "symbol_name", "revenue", "net_income", "eps", "operating_cash_flow",
@@ -113,7 +113,7 @@ def verify_scan_rules():
 
 def verify_table():
     from insight_api.mp_datasets import DATASETS, banned_field
-    check("数据集表：二期六个数据集加全球指数走势（没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
+    check("数据集表：二期六个数据集加全球指数走势、美股概念（主题 ETF，没有美股公司和财报）", set(DATASETS) == set(DATASET_KEYS), sorted(DATASETS))
     bad = [(d.key, ours) for d in DATASETS.values() for ours in d.fields.values() if banned_field(ours) or ours in STOCK_FIELDS]
     check("数据集表：返回字段里没有价格、市值、估值、个股、财务类名字", not bad, bad)
     check("（自检）判定规则能抓到 close_price、market_cap、pe_ratio，不会误伤 operating_cash_flow",

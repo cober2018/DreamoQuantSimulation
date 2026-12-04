@@ -516,6 +516,14 @@
     "date",
     "exchange",
     "unit"
+   ],
+   "us-themes": [
+    "change_20d_pct",
+    "change_pct",
+    "close",
+    "date",
+    "sector_code",
+    "sector_name"
    ]
   },
   "public-macro-overview": {
