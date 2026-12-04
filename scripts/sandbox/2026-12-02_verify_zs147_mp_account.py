@@ -190,8 +190,8 @@ def verify_static():
     readme = (ROOT / "deploy/dk/README.md").read_text(encoding="utf-8")
     check("部署说明的变量表里有 INSIGHT_MP_UPSTREAM_API_KEY", "`INSIGHT_MP_UPSTREAM_API_KEY`" in readme)
     docs = (ROOT / "miniprogram/src/utils/docs.js").read_text(encoding="utf-8")
-    check("数据来源表：宏观日历一行写「根据公开来源整理」「每个交易日」（用户 12-02：AI 整理的事件不逐条标注）",
-          "['宏观与行业日历', '根据公开来源整理', '每个交易日']" in docs)
+    check("数据说明不再列来源表（用户 12-05：不用写这么细），也不再说「见下表」",
+          "table:" not in docs and "见下表" not in docs)
 
 
 # ------------------------------------------------------------------ 未配置
