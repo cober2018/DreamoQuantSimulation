@@ -5,7 +5,6 @@ import { login, PASSWORD_MIN_LENGTH, register, sendRegisterCode } from '@/lib/au
 import { BrandMark } from '@/components/shell/BrandMark'
 import { ThemeToggle } from '@/components/shell/ThemeToggle'
 import BorderBeam from '@/components/fx/border-beam'
-import { BlurFade } from '@/components/fx/blur-fade'
 import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -68,7 +67,9 @@ export function Component() {
   return (
     <div className="dot-field grid min-h-screen place-items-center bg-background px-4 py-10">
       <ThemeToggle className="!fixed right-4 top-4 !z-10 bg-card" />
-      <BlurFade className="w-full max-w-[400px]" duration={0.5}>
+      {/* 用户反馈（12-04，iPhone 微信内打开）：进登录页闪屏。卡片原来从完全透明加模糊淡入 0.5 秒，
+          微信里这段进场会重播，每次都整块消失再出现。改成直接显示，不做进场动画（数据和工具页以静为主） */}
+      <div className="w-full max-w-[400px]">
         <div className="mb-6 flex items-center justify-center gap-2.5">
           <BrandMark size={34} />
           <span className="text-2xl" style={{ fontFamily: 'var(--font-display)' }}>知数星耀</span>
@@ -127,7 +128,7 @@ export function Component() {
           </div>
         </BorderBeam>
         <p className="mt-6 text-center text-xs text-ink-3">知数星耀量化平台 · <Link to="/" className="hover:text-foreground">返回首页</Link></p>
-      </BlurFade>
+      </div>
     </div>
   )
 }
