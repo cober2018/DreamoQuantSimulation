@@ -87,7 +87,9 @@ def build(out: Path) -> None:
           ("US_EFFR", "联邦基金有效利率", "2026-11-28", 4.58, 4.58, "%"), ("US_FED_TARGET_HIGH", "联储目标利率上限", "2026-11-28", 4.75, 4.75, "%"),
           ("USDCNY", "美元兑人民币（中间价）", "2026-12-02", 7.1032, 7.1011, "元"), ("SGE_GOLD", "上海金基准价（早盘）", "2026-12-02", 612.5, 610.8, "元/克"),
           ("WTI_SPOT", "WTI原油现货（EIA）", "2026-11-24", 69.1, 68.95, "美元/桶")]
-    markets = [{"indicator_code": c, "indicator_name": n, "date": d, "value": v, "previous_value": pv, "unit": u} for c, n, d, v, pv, u in mk]
+    d20 = {"USDCNY": -0.15, "SGE_GOLD": -9.35}      # DA-225：只有这两项有近 20 日涨跌，其余为 null
+    markets = [{"indicator_code": c, "indicator_name": n, "date": d, "value": v, "previous_value": pv, "unit": u,
+                "change_20d_pct": d20.get(c)} for c, n, d, v, pv, u in mk]
     ev = [("2026-12-03", "21:15", "美国", "宏观事件", "美国 ADP 就业人数变动(十一月)", True, "4.2万", "5.0万", None),
           ("2026-12-04", "盘后", "美国", "行业事件", "英特尔三季度财报", True, None, None, None),   # 头部公司财报：用户 12-02 定可以显示
           ("2026-12-05", "21:30", "美国", "宏观事件", "美国 美国季调后非农就业人口变动(十一月)", True, "12.0万", "15.0万", None),

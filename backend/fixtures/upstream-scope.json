@@ -536,6 +536,7 @@
     "value"
    ],
    "markets": [
+    "change_20d_pct",
     "date",
     "indicator_code",
     "indicator_name",
