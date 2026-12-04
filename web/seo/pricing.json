@@ -1,0 +1,58 @@
+{
+ "fetched_at": "2026-12-04",
+ "source": "https://dk.dreamotech.cn/api/v1/meta/pricing",
+ "plans": [],
+ "tiers": [
+  {
+   "role": "free",
+   "label": "免费用户",
+   "pages": [
+    "市场总览",
+    "事件日历"
+   ],
+   "history_days": 5,
+   "max_sessions": 2,
+   "detail": false,
+   "members": false,
+   "export": false,
+   "mcp": false
+  },
+  {
+   "role": "vip",
+   "label": "VIP",
+   "pages": [
+    "市场总览",
+    "参与度与资金环境",
+    "行业比较与轮动",
+    "题材与涨跌结构",
+    "事件日历"
+   ],
+   "history_days": 30,
+   "max_sessions": 2,
+   "detail": false,
+   "members": false,
+   "export": false,
+   "mcp": false
+  },
+  {
+   "role": "svip",
+   "label": "SVIP",
+   "pages": [
+    "市场总览",
+    "参与度与资金环境",
+    "行业比较与轮动",
+    "题材与涨跌结构",
+    "开盘五分钟与板块统计",
+    "事件日历"
+   ],
+   "history_days": 250,
+   "max_sessions": 3,
+   "detail": true,
+   "members": true,
+   "export": true,
+   "mcp": false
+  }
+ ],
+ "payment_enabled": false,
+ "service_wechat": null
+}

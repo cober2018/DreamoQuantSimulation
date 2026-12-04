@@ -17,11 +17,12 @@ export const SECTIONS = [
 
 export const ENTRY = { text: '免费注册试用', href: '/login?mode=register' }
 
-// 公开、有实际内容、愿意被收录的页面：sitemap 只列这些；nginx 对它们不加 noindex
+// 公开、有实际内容、愿意被收录的页面：sitemap 只列这些；nginx 对它们不加 noindex。
+// 除首页外每页的初始 HTML 由 scripts/prerender-pages.mjs 生成（SEO2）；desc 同时用作页面 description 和 llms.txt 的说明
 export const PUBLIC_PAGES = [
   { path: '/', title: '知数星耀' },
-  { path: '/pricing', title: '会员与价格' },
-  { path: '/follow', title: '关注知数Talk 主理人' },
-  { path: '/terms', title: '用户协议' },
-  { path: '/privacy', title: '隐私政策' },
+  { path: '/pricing', title: '会员与价格', desc: '各会员等级能看的看板、历史范围、明细和导出，以及价格' },
+  { path: '/follow', title: '关注知数Talk 主理人', desc: '公众号、抖音、小红书账号，分享市场数据的口径和读法' },
+  { path: '/terms', title: '用户协议', desc: '服务内容、账号、免费试用、会员购买与退款、数据使用、免责声明的全文' },
+  { path: '/privacy', title: '隐私政策', desc: '收集哪些信息、怎么使用和保存、你的权利的全文' },
 ]

@@ -78,7 +78,7 @@ ${SECTIONS.map((s) => `## ${s.h}\n\n${s.p}`).join('\n\n')}
 
 ## 公开页面
 
-${PUBLIC_PAGES.map((p) => `- ${p.title}：${ORIGIN}${p.path}`).join('\n')}
+${PUBLIC_PAGES.map((p) => `- ${p.title}：${ORIGIN}${p.path}${p.desc ? `（${p.desc}）` : ''}`).join('\n')}
 
 ## 免责声明
 
