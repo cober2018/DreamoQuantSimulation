@@ -69,7 +69,7 @@ function TierCard({ t, plan, unit, action, highlight }: { t: Tier; plan: Plan | 
       <p className="tnum mt-2 min-h-[1.5em] text-[length:var(--fs-sm)] text-ink-3">
         {free ? '免费使用' : plan && plan.duration_days !== 30 && plan.per_month_cents != null ? `${plan.duration_days} 天 · 折合每月 ${yuan(plan.per_month_cents)}` : plan ? `${plan.duration_days} 天` : ''}
       </p>
-      <div className="mt-4 h-9">{action}</div>
+      <div className={action ? 'mt-4 h-9' : 'mt-4 h-9 max-[899px]:hidden'}>{action}</div>
       <ul className="mt-5 grid gap-2.5 border-t border-[var(--c-line)] pt-5 text-[length:var(--fs-sm)] text-ink-2">
         {features(t).map((f) => (
           <li key={f} className="flex items-start gap-2"><Check aria-hidden className="mt-[3px] size-4 shrink-0 text-[var(--c-accent)]" />{f}</li>

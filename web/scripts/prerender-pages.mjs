@@ -60,7 +60,7 @@ const features = (t) => [
 const tierHtml = (t) => {
   const ps = pricing.plans.filter((p) => p.role === t.role)
   const prices = t.role === 'free' ? '<li>¥0</li>'
-    : ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}${p.save_cents ? ` · 比月卡省 ${yuan(p.save_cents)}` : ''}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')
+    : ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')
   return `<section><h2 style="${H2}">${esc(t.label)}</h2>${prices ? `<ul>${prices}</ul>` : ''}<p>包含：</p><ul>${features(t).map((f) => `<li>${esc(f)}</li>`).join('')}</ul></section>`
 }
 const pricingBody = `<h1 style="${H1}">会员与价格</h1>
