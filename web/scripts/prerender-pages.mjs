@@ -45,31 +45,28 @@ ${doc.sections.map((s) => `      <section><h2 style="${H2}">${esc(s.h)}</h2>${s.
 // 价格页：和 src/pages/Pricing.tsx 同样的内容和顺序（套餐、各等级能看什么、三条说明），金额用整数分拼
 const yuan = (c) => `¥${Math.floor(c / 100).toLocaleString('zh-CN')}.${String(c % 100).padStart(2, '0')}`
 const period = (d) => (d === 30 ? '/ 月（30 天）' : `/ ${d} 天`)
-const yes = (b) => (b ? '有' : '—')
 const tiers = pricing.tiers
-const rows = [
-  ['可看看板', (t) => t.pages.join('、') || '—'],
-  ['历史范围', (t) => `近 ${t.history_days} 个交易日`],
-  ['下钻明细', (t) => yes(t.detail)],
-  ['行业成分股统计', (t) => yes(t.members)],
-  ['数据导出（CSV）', (t) => yes(t.export)],
-  ...(tiers.some((t) => t.mcp) ? [['MCP 数据服务', (t) => yes(t.mcp)]] : []),
-  ['同时在线', (t) => `${t.max_sessions} 处`],
-  ...(tiers.some((t) => content.PRICING_EXTRAS[t.role]) ? [['其他', (t) => content.PRICING_EXTRAS[t.role] || '—']] : []),
+// 12-04 改版：和 Pricing.tsx 一样按等级分卡片（免费、VIP、SVIP），每级先列各时长价格，再列权益清单；不放登录、注册
+const features = (t) => [
+  ...t.pages,
+  `近 ${t.history_days} 个交易日历史`,
+  ...(t.detail ? ['下钻明细'] : []),
+  ...(t.members ? ['行业成分股统计'] : []),
+  ...(t.export ? ['数据导出（CSV）'] : []),
+  ...(t.mcp ? ['MCP 数据服务'] : []),
+  `同时在线 ${t.max_sessions} 处`,
+  ...(content.PRICING_EXTRAS[t.role] ? [content.PRICING_EXTRAS[t.role]] : []),
 ]
-const roles = [...new Set(pricing.plans.map((p) => p.role))]
-const plansHtml = roles.length === 0
-  ? `<section><h2 style="${H2}">价格还没公布</h2><p>下面是各等级能看什么。</p></section>`
-  : roles.map((role) => {
-    const ps = pricing.plans.filter((p) => p.role === role)
-    return `<section><h2 style="${H2}">${esc(ps[0].role_label)}</h2><ul>${ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}${p.save_cents ? ` · 比月卡省 ${yuan(p.save_cents)}` : ''}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')}</ul></section>`
-  }).join('\n      ')
+const tierHtml = (t) => {
+  const ps = pricing.plans.filter((p) => p.role === t.role)
+  const prices = t.role === 'free' ? '<li>¥0</li>'
+    : ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}${p.save_cents ? ` · 比月卡省 ${yuan(p.save_cents)}` : ''}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')
+  return `<section><h2 style="${H2}">${esc(t.label)}</h2>${prices ? `<ul>${prices}</ul>` : ''}<p>包含：</p><ul>${features(t).map((f) => `<li>${esc(f)}</li>`).join('')}</ul></section>`
+}
 const pricingBody = `<h1 style="${H1}">会员与价格</h1>
       <p>不同等级能看的数据不同。价格以本页为准。</p>
-      ${plansHtml}
-      <section><h2 style="${H2}">各等级能看什么</h2>
-      <table style="border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left;padding:4px 8px">权益</th>${tiers.map((t) => `<th style="text-align:left;padding:4px 8px">${esc(t.label)}</th>`).join('')}</tr></thead>
-      <tbody>${rows.map(([label, f]) => `<tr><th style="text-align:left;font-weight:400;padding:4px 8px;vertical-align:top">${esc(label)}</th>${tiers.map((t) => `<td style="padding:4px 8px;vertical-align:top">${esc(f(t))}</td>`).join('')}</tr>`).join('')}</tbody></table></section>
+      ${pricing.plans.length === 0 ? `<p>价格还没公布，下面是各等级能看什么。</p>` : ''}
+      ${tiers.map(tierHtml).join('\n      ')}
       <ul>
         <li>这里只提供市场数据和历史统计，不构成投资建议。</li>
         <li>购买和退款规则见<a href="/terms">《用户协议》</a>。</li>

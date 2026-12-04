@@ -65,7 +65,7 @@ export const STUBS: Record<string, { title: string; desc: string }> = {
 export const NOT_FOUND = { title: '没有这个页面', box: '地址可能输错了', desc: '或者页面已经移走。' }
 
 // 公开价格页（ZS-141）。按钮文案待用户定
-export const PRICING_BUTTONS = { login: '登录 / 注册', soon: '即将开放', buy: '去购买' }
+export const PRICING_BUTTONS = { soon: '即将开放购买', buy: '去购买' }
 // 权益表里权限推不出来的服务项，按等级写一句（只列上线时已经能提供的）。响应时间待用户定，定之前不写数字
 export const PRICING_EXTRAS: Record<string, string> = { svip: '优先答复（工作日 9:00–24:00）' }
 
