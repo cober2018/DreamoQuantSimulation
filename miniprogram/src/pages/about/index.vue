@@ -9,7 +9,8 @@
     </view>
     <view class="card">
       <view class="card-title">关注公众号</view>
-      <view class="card-sub">微信搜索「知数Talk」，看每天的市场解读。</view>
+      <view class="card-sub">微信搜索「知数Talk」</view>
+      <view class="card-sub">网页版有更多数据统计和分析工具：dk.dreamotech.cn</view>
     </view>
     <view class="foot">联系我们：business@dreamotech.cn</view>
   </view>
