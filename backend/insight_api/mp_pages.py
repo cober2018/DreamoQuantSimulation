@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 # 服务/视图 → 向 miniprogram 账号请求的字段（只列小程序页面显示或算显示值要用的）
 MP_FIELDS: Dict[tuple, List[str]] = {
     BREADTH: ["up_count", "down_count", "turnover_yi"],                     # 上涨、下跌家数，上涨占比，成交额
-    FACTS: ["industry_code", "industry_name", "sector_return"],             # 板块名、当日涨跌幅
+    FACTS: ["industry_code", "industry_name", "sector_return", "level"],    # 板块名、当日涨跌幅；level 只用来筛一级行业，不返回
     LADDER: ["tier", "count"],                                              # 各梯队家数相加 = 涨停家数
     POOL_CURRENT: ["trade_date", "broken_board_count", "limit_down_count"],  # 炸板、跌停家数
 }
@@ -70,10 +70,20 @@ async def industries(up: Upstream, trade_date: Optional[str], idx_type: str) -> 
     if not res.rows:
         return envelope("industries", ids, up.data_mode, status="empty", latest_available_date=_latest(res))
     out_names = {v: k for k, v in INDUSTRY_RENAME.items()}            # 中台字段名 → 本平台输出名（industry_code → sector_code）
-    items = [pick(r, {out_names.get(f, f): f for f in MP_FIELDS[FACTS]}) for r in res.rows if isinstance(r, dict)]
+    rows = [r for r in res.rows if isinstance(r, dict)]
+    gaps = issue_gaps("CNT-014", res.issues)
+    # ZS-152（用户 12-04 定「一级 31 个」）：行业板块是东财一、二、三级混在一起（31 + 128 + 337），公开接口只给一级。
+    # level 是中台原值（DA-227：11-20 起行业板块没有空值）；万一整批都没有 level，照旧全给并注明，不按名称推算
+    if idx_type == "行业板块":
+        lv1 = [r for r in rows if to_int(r.get("level")) == 1]
+        if lv1:
+            rows = lv1
+        else:
+            gaps = [*gaps, gap("CNT-014", "行业层级暂缺，显示的是全部层级的行业板块")]
+    items = [pick(r, {out_names.get(f, f): f for f in MP_FIELDS[FACTS] if f != "level"}) for r in rows]
     items.sort(key=lambda x: (x["sector_return"] is None, -(x["sector_return"] or 0)))
     return envelope("industries", ids, up.data_mode, trade_date=_date(res), status=status_from([], res.issues),
-                    sources=[_source(FACTS[0], res)], gaps=issue_gaps("CNT-014", res.issues),
+                    sources=[_source(FACTS[0], res)], gaps=gaps,
                     data={"idx_type": idx_type, "idx_types": list(IDX_TYPES), "items": items})
 
 

@@ -58,9 +58,10 @@ def mp_fixture_dir() -> Path:
             "down_count": int(1900 / k), "turnover_yi": round(9800.5 * k, 1), "up_turnover_share": 0.61, "data_status": "ok"}]}
     (fx / "public-market-participation.json").write_text(json.dumps(p, ensure_ascii=False))
 
-    def facts(idx_type, names):
+    def facts(idx_type, names, levels=None):
         return {"trade_date": DAY, "rows": [{
-            "industry_code": f"BK{900 + i}", "industry_name": n, "idx_type": idx_type, "level": 1,
+            "industry_code": f"BK{900 + i}", "industry_name": n, "idx_type": idx_type,
+            "level": (levels[i] if levels else (1 if idx_type == "行业板块" else None)),
             "sector_return": round((i - 2) * 0.0123, 4), "sector_return_5d": 0.01, "sector_return_20d": 0.02,
             "sector_return_60d": 0.03, "amount": 120.5 + i, "turnover_rate_1d": 1.2, "up_num": 10 + i, "down_num": 5,
             "member_count": 30, "up_stock_ratio": 0.6, "above_ma20_ratio": 0.5, "new_high_20d_ratio": 0.1, "di": 0.2,
@@ -68,7 +69,9 @@ def mp_fixture_dir() -> Path:
             "net_flow_1d": 1.0, "net_flow_5d": 2.0, "net_flow_20d": 3.0, "coverage_ratio": 1.0, "is_fallback": 0}
             for i, n in enumerate(names)]}
     (fx / "public-industry-review.json").write_text(json.dumps({
-        f"facts|{DAY}|idx_type=行业板块": facts("行业板块", ["银行", "电子", "医药生物", "有色金属", "计算机"]),
+        # ZS-152：行业板块是东财一、二、三级混在一起，公开接口只给一级；样例里放两条二、三级（白酒Ⅱ、白酒Ⅲ）
+        f"facts|{DAY}|idx_type=行业板块": facts("行业板块", ["银行", "电子", "医药生物", "有色金属", "计算机", "白酒Ⅱ", "白酒Ⅲ"],
+                                               [1, 1, 1, 1, 1, 2, 3]),
         f"facts|{DAY}|idx_type=概念板块": facts("概念板块", ["算力", "机器人", "固态电池"]),
     }, ensure_ascii=False))
 
@@ -289,8 +292,16 @@ def verify_configured():
               {k: (po.get(k), wo.get(k)) for k in ("up_count", "down_count", "up_ratio", "turnover_yi")})
         for pg in ("industries", "industries?idx_type=概念板块"):
             pi = [(i["sector_code"], i["sector_name"], i["sector_return"]) for i in D(bodies[pg]).get("items") or []]
-            wi = [(i["sector_code"], i["sector_name"], i["sector_return"]) for i in D(wa[pg]).get("items") or []]
-            check(f"行业（{pg}）：板块名和当日涨跌幅和网页一致、顺序相同", pi == wi and len(pi) > 0, (pi[:2], wi[:2]))
+            # 行业板块：网页（登录后）照旧给全部层级，公开接口只给一级（ZS-152），所以和网页的一级部分比
+            wi = [(i["sector_code"], i["sector_name"], i["sector_return"]) for i in D(wa[pg]).get("items") or []
+                  if pg != "industries" or i.get("level") == 1]
+            check(f"行业（{pg}）：板块名和当日涨跌幅和网页一致、顺序相同（行业板块只比一级）", pi == wi and len(pi) > 0, (pi[:2], wi[:2]))
+        names = [i["sector_name"] for i in D(bodies["industries"]).get("items") or []]
+        wall = D(wa["industries"]).get("items") or []
+        check("（ZS-152）公开行业板块只有东财一级：没有二级、三级（白酒Ⅱ、白酒Ⅲ），网页登录后仍有全部层级",
+              len(names) == 5 and not any(n.endswith(("Ⅱ", "Ⅲ")) for n in names)
+              and {i.get("level") for i in wall} == {1, 2, 3}, (names, sorted({i.get("level") for i in wall}, key=str)))
+        check("（ZS-152）概念板块不受层级筛选影响", len(D(bodies["industries?idx_type=概念板块"]).get("items") or []) == 3)
         check("行业：公开接口只有代码、名称、当日涨跌幅三列",
               all(set(i) == {"sector_code", "sector_name", "sector_return"} for i in D(bodies["industries"]).get("items") or [])) and bool(D(bodies["industries"]).get("items"))
         ps, ws = D(bodies["themes"]).get("structure") or {}, D(wa["themes"]).get("structure") or {}
