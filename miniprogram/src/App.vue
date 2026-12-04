@@ -4,7 +4,9 @@ export default {}
 </script>
 
 <style>
-page { background: #f6f7f9; color: #1c2330; font-size: 28rpx; }
+page { background: #f6f7f9; color: #1c2330; font-size: 28rpx;
+  /* 多条线的配色，和网页 --c-series-1～5 同一套（12-04）：五个色相分得开，不用红绿（红绿留给涨跌） */
+  --series-1: #0d64d5; --series-2: #d3733c; --series-3: #0997ad; --series-4: #7527a7; --series-5: #eb51a0; }
 .card { background: #fff; border-radius: 16rpx; padding: 24rpx; margin: 20rpx; }
 .card-title { font-size: 30rpx; font-weight: 600; margin-bottom: 8rpx; }
 .card-sub { color: #6b7484; font-size: 24rpx; margin-bottom: 16rpx; }

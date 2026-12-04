@@ -58,9 +58,9 @@ export function Component() {
   const defs: { key: string; label: string; ind: string; kind: Kind; tone?: 'up' | 'down'; color: string; cur: number | null; field: (h: Hist) => number | null }[] = st ? [
     { key: 'limit-up', label: '涨停', ind: 'themes.structure.limit_up_count', kind: 'count', tone: 'up', color: 'var(--c-up)', cur: st.limit_up_count, field: (h) => h.limit_up_count ?? null },
     { key: 'limit-down', label: '跌停', ind: 'themes.structure.limit_down_count', kind: 'count', tone: 'down', color: 'var(--c-down)', cur: st.limit_down_count, field: (h) => h.limit_down_count ?? null },
-    { key: 'broken', label: '炸板', ind: 'themes.structure.broken_board_count', kind: 'count', color: 'var(--c-viz-1)', cur: st.broken_board_count, field: (h) => h.broken_board_count ?? null },
-    { key: 'seal-rate', label: '封板率', ind: 'themes.structure.broken_board_rate', kind: 'rate', color: 'var(--c-viz-3)', cur: sealRate(st.limit_up_count, st.broken_board_count), field: (h) => sealRate(h.limit_up_count, h.broken_board_count) },
-    { key: 'max-board', label: '最高连板', ind: 'themes.structure.ladder', kind: 'board', color: 'var(--c-viz-2)', cur: maxBoard, field: (h) => tierHeight(h.max_ladder) },
+    { key: 'broken', label: '炸板', ind: 'themes.structure.broken_board_count', kind: 'count', color: 'var(--c-series-4)', cur: st.broken_board_count, field: (h) => h.broken_board_count ?? null },
+    { key: 'seal-rate', label: '封板率', ind: 'themes.structure.broken_board_rate', kind: 'rate', color: 'var(--c-series-3)', cur: sealRate(st.limit_up_count, st.broken_board_count), field: (h) => sealRate(h.limit_up_count, h.broken_board_count) },
+    { key: 'max-board', label: '最高连板', ind: 'themes.structure.ladder', kind: 'board', color: 'var(--c-series-5)', cur: maxBoard, field: (h) => tierHeight(h.max_ladder) },
   ] : []
 
   // 涨停个股按所属行业归类，覆盖当日全部涨停股；默认列前 15 个行业，其余可展开
