@@ -9,7 +9,6 @@ import { DayChip } from '@/components/charts/DayChip'
 import { PercentileBand } from '@/components/charts/PercentileBand'
 import { SeriesChart } from '@/components/charts/SeriesChart'
 import { TrendTile } from '@/components/charts/TrendTile'
-import { TurnoverChart } from '@/components/charts/TurnoverChart'
 import { ZRuler, zText, type RulerRow } from '@/components/charts/ZRuler'
 import { BlurFade } from '@/components/fx/blur-fade'
 import { HaloSegmented } from '@/components/fx/halo-segmented'
@@ -152,33 +151,18 @@ export function Component() {
 
         <ModuleGate module="observation">
           <BlurFade delay={delay()} className="lg:col-span-2">
-            <Panel title={<>参与热度与成交<DateTag date={obs.trade_date} pageDate={env.trade_date} /></>} hint="参与是在升温还是降温，低参与持续了几天">
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-                <div className="grid grid-cols-2 gap-3 lg:col-span-5">
-                  <IndGate ind="participation.observation.total_amount_billion">
-                    <TrendTile label="全市场成交额" unit="亿元" value={num(obs.total_amount_billion)} format={{ maximumFractionDigits: 0 }} sub={`${fmt.num(obs.count_stocks, 0)} 只股票 · 与总览同一口径`} />
-                  </IndGate>
-                  <IndGate ind="participation.observation.amount_ratio_20d">
-                    <TrendTile label="成交额 / 前 20 日中位数" unit="倍" value={num(obs.amount_ratio_20d)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} series={partHist.map((r) => r.relative_turnover)} />
-                  </IndGate>
-                  <IndGate ind="participation.observation.participation_pctile_60d">
-                    <TrendTile label="成交额分位（60 日）" value={num(obs.participation_pctile_60d)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" />
-                  </IndGate>
-                  <IndGate ind="participation.observation.low_participation_streak">
-                    <TrendTile label="低参与连续天数" unit="交易日" value={num(obs.low_participation_streak)} format={{ maximumFractionDigits: 0 }} series={partHist.map((r) => r.low_participation_days)} />
-                  </IndGate>
-                </div>
-                <div className="min-w-0 lg:col-span-7">
-                  {partHist.length > 0 ? (
-                    <>
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3">
-                        <span>近 {partHist.length} 个交易日 · 单位：亿元</span>
-                        <span className="flex items-center gap-4"><span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-[2px] bg-primary" />最新一日</span><span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3.5 rounded bg-[var(--c-viz-1)]" />20 日均值</span></span>
-                      </div>
-                      <TurnoverChart rows={partHist} height={230} />
-                    </>
-                  ) : <Muted>暂无成交额历史。</Muted>}
-                </div>
+            {/* 12-04 用户要求：两市成交额只在市场总览看（卡片柱子带 20 日均值），这里不再重复放成交额和它的柱图 */}
+            <Panel title={<>参与热度<DateTag date={obs.trade_date} pageDate={env.trade_date} /></>} hint="参与是在升温还是降温，低参与持续了几天">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <IndGate ind="participation.observation.amount_ratio_20d">
+                  <TrendTile label="成交额 / 前 20 日中位数" unit="倍" value={num(obs.amount_ratio_20d)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} series={partHist.map((r) => r.relative_turnover)} />
+                </IndGate>
+                <IndGate ind="participation.observation.participation_pctile_60d">
+                  <TrendTile label="成交额分位（60 日）" value={num(obs.participation_pctile_60d)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" />
+                </IndGate>
+                <IndGate ind="participation.observation.low_participation_streak">
+                  <TrendTile label="低参与连续天数" unit="交易日" value={num(obs.low_participation_streak)} format={{ maximumFractionDigits: 0 }} series={partHist.map((r) => r.low_participation_days)} />
+                </IndGate>
               </div>
             </Panel>
           </BlurFade>

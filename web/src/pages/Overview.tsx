@@ -9,7 +9,6 @@ import { Panel } from '@/components/shell/Panel'
 import { PAGE_ICONS } from '@/components/shell/pageIcons'
 import { FluidSparkline, Sparkline } from '@/components/charts/Sparkline'
 import { MiniBars } from '@/components/charts/MiniBars'
-import { TurnoverChart } from '@/components/charts/TurnoverChart'
 import { ReviewBoard, type ReviewDay } from '@/components/charts/ReviewBoard'
 import { sealRate } from '@/lib/limitStructure'
 import { BreadthCard, type BreadthRow } from '@/components/charts/BreadthCard'
@@ -55,6 +54,12 @@ export function Component() {
   const bench = idxRows.find((r) => r.index_code === d.index_code)
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
+  // 20 日均值（12-04 用户要求叠在卡片柱子上，原来单独的「两市成交额 60 日」去掉）：窗口里 20 天都有数才给，不足 20 日的位置不画
+  const turnoverMa20 = turnoverRows.map((_, i) => {
+    if (i < 19) return null
+    const win = turnoverRows.slice(i - 19, i + 1).map((r) => r.turnover).filter((v): v is number => v != null && Number.isFinite(v))
+    return win.length === 20 ? win.reduce((a, b) => a + b, 0) / 20 : null
+  })
   const limitRows = (limitHist?.rows || []) as { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null }[]
   const breadthRows = (breadthHist?.rows || []) as (BreadthRow & { turnover_yi?: number | null; up_turnover_share?: number | null })[]
   // 上涨个股成交额占比（0–1）按日期取，给成交额柱子标出上涨部分（12-03）
@@ -106,13 +111,12 @@ export function Component() {
         <span className="num-display text-[44px] leading-none">{turnoverBillion == null ? '—' : <NumberFlow value={Math.round(turnoverBillion)} />}</span>
         <span className="text-sm text-ink-3">亿元</span>
       </div>
-      <div className="mt-2 text-xs text-ink-3">与参与度页同一口径</div>
       {show('up_turnover_share') && todayTurnover != null && (
         <div className="mt-1 text-xs">{todayShare != null
           ? <><span className="text-up">上涨股成交 {Math.round(todayTurnover * todayShare).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{(todayShare * 100).toFixed(1)}%）</span></>
           : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
       )}
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></div></div>}
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} line={turnoverMa20} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}<span className="flex items-center gap-1"><i className="inline-block size-1.5 rounded-full bg-primary" />最新一日</span></span></div></div>}
     </div>
   ) })
 
@@ -195,14 +199,6 @@ export function Component() {
         )}
       </div>
 
-      {turnoverRows.length > 0 && (
-        <BlurFade delay={0.32} className="mt-4">
-          <Panel title="两市成交额 60 日" hint="今天的成交在近期算高还是低"
-            action={<div className="flex items-center gap-4 text-[11px] text-ink-3"><span>单位：亿元</span><span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-[2px] bg-primary" />最新一日</span><span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3.5 rounded bg-[var(--c-viz-1)]" />20 日均值</span></div>}>
-            <TurnoverChart rows={turnoverRows} />
-          </Panel>
-        </BlurFade>
-      )}
 
       <BlurFade delay={0.38} className="mt-8">
         <h2 className="mb-3 text-[15px] font-medium">更多数据</h2>
