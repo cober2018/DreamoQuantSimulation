@@ -54,15 +54,15 @@ def build(out: Path) -> None:
     sectors = [{"sector_code": s, "sector_name": n, "date": "2026-12-01", "close": round(50 + i * 7.3, 2),
                 "change_pct": round((i - 5) * 0.37, 2), "change_20d_pct": 1.0} for i, (s, n) in enumerate(etf)]
     import math
-    # 美股概念：用户 12-04 定的 25 只主题 ETF（DA-226 us-themes，字段同 us-sectors）；名称是样例，正式名以中台为准
+    # 美股概念：DA-226 第 7 节的 25 只（正式中文短名，顺序固定：主题在前、细分行业在后），字段 theme_*
     th = [("SMH.US", "半导体"), ("AIQ.US", "人工智能"), ("BOTZ.US", "机器人"), ("IGV.US", "软件"), ("CIBR.US", "网络安全"),
-          ("QTUM.US", "量子计算"), ("UFO.US", "太空"), ("ARKK.US", "颠覆创新"), ("BLOK.US", "区块链"), ("KWEB.US", "中概互联"),
-          ("XBI.US", "生物科技"), ("TAN.US", "太阳能"), ("ICLN.US", "清洁能源"), ("LIT.US", "锂电池"), ("URA.US", "铀"),
-          ("REMX.US", "稀土"), ("ITA.US", "航空军工"), ("JETS.US", "航空公司"), ("GDX.US", "金矿"), ("KRE.US", "地区银行"),
+          ("QTUM.US", "量子计算"), ("UFO.US", "商业航天"), ("ARKK.US", "颠覆式创新"), ("BLOK.US", "区块链"), ("KWEB.US", "中概互联网"),
+          ("XBI.US", "生物科技"), ("TAN.US", "光伏"), ("ICLN.US", "清洁能源"), ("LIT.US", "锂电池"), ("URA.US", "铀与核电"),
+          ("REMX.US", "稀土"), ("ITA.US", "军工"), ("JETS.US", "航空公司"), ("GDX.US", "金矿"), ("KRE.US", "区域银行"),
           ("XOP.US", "油气开采"), ("ITB.US", "住宅建筑"), ("XRT.US", "零售"), ("XME.US", "金属采矿"), ("IHI.US", "医疗器械")]
-    themes = [{"sector_code": s, "sector_name": n, "date": "2026-12-01", "close": round(30 + i * 3.1, 2),
-               "change_pct": round(2.6 * math.sin(i * 1.9 + 0.4), 2), "change_20d_pct": round(6 * math.cos(i * 0.7), 1)}
-              for i, (s, n) in enumerate(th)]
+    themes = [{"theme_code": s, "theme_name": n, "theme_group": "主题" if i < 16 else "细分行业", "date": "2026-12-01",
+               "close": round(30 + i * 3.1, 2), "change_pct": round(2.6 * math.sin(i * 1.9 + 0.4), 2),
+               "change_20d_pct": round(6 * math.cos(i * 0.7), 1)} for i, (s, n) in enumerate(th)]
     fut = [("CAD", "LME铜", "LME", "美元/吨", "2026-12-01", 9512.0, 0.9), ("AHD", "LME铝", "LME", "美元/吨", "2026-12-01", 2610.0, -0.4),
            ("HG", "COMEX铜", "COMEX", "美分/磅", "2026-12-01", 431.2, 0.7), ("GC", "COMEX黄金", "COMEX", "美元/盎司", "2026-12-01", 2655.2, 0.35),
            ("SI", "COMEX白银", "COMEX", "美元/盎司", "2026-12-01", 31.2, -0.6), ("CL", "NYMEX WTI原油", "NYMEX", "美元/桶", "2026-12-01", 68.4, -1.1),

@@ -34,7 +34,7 @@ EXPECT_FIELDS = {
                                                            "change_20d_pct"},
     ("global_trend", "public-global-markets", "index-history"): {"date", "index_code", "close"},
     ("us_sector_etf", "public-global-markets", "us-sectors"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
-    ("us_theme_etf", "public-global-markets", "us-themes"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
+    ("us_theme_etf", "public-global-markets", "us-themes"): {"date", "theme_code", "theme_name", "change_pct", "change_20d_pct"},
     ("commodity_fx", "public-global-markets", "commodities"): {"date", "commodity_code", "commodity_name", "unit", "close", "change_pct",
                                                                "change_20d_pct"},
     ("commodity_fx", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "unit", "value", "previous_value",

@@ -522,8 +522,9 @@
     "change_pct",
     "close",
     "date",
-    "sector_code",
-    "sector_name"
+    "theme_code",
+    "theme_group",
+    "theme_name"
    ]
   },
   "public-macro-overview": {
