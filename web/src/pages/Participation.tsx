@@ -41,15 +41,17 @@ const DH_INSTRUMENTS = ['HS300', 'SSE50', 'CSI500', 'CSI1000', 'STAR50']
 // 历史视图与当日视图里同一指标的键名对应；要点行用的短名
 const TODAY_KEY: Record<string, string> = { basis_zscore_60d: 'basis_zscore_60d', pcr_zscore_60d: 'pcr_zscore_60d', oi_volume_ratio_zscore_60d: 'oi_volume_crowding_zscore_60d' }
 const METRIC_SHORT: Record<string, string> = { basis_zscore_60d: '基差', pcr_zscore_60d: '认沽认购比', oi_volume_ratio_zscore_60d: '成交持仓比' }
-const DH_COLORS = ['var(--c-viz-1)', 'var(--c-viz-2)', 'var(--c-viz-3)', 'var(--c-viz-4)', 'var(--c-viz-5)']
-const STYLE_COLORS = ['var(--c-viz-1)', 'var(--c-viz-2)', 'var(--c-viz-3)', 'var(--c-viz-4)']
+// 多条线用 series-1～5（五个色相分得开，不用红绿，红绿留给涨跌）；颜色跟着品种走，不跟排位走
+const SERIES_COLORS = ['var(--c-series-1)', 'var(--c-series-2)', 'var(--c-series-3)', 'var(--c-series-4)', 'var(--c-series-5)']
+const dhColor = (ins: string) => SERIES_COLORS[Math.max(0, DH_INSTRUMENTS.indexOf(ins)) % SERIES_COLORS.length]
+const STYLE_COLORS = SERIES_COLORS.slice(0, 4)
 
 // 开盘五分钟（原历史复盘页的一块，2026-11 搬到本页）
 const OPEN5 = [
-  { key: 'coverage_ratio', label: '覆盖率', color: 'var(--c-viz-5)', sub: (r: any) => `${fmt.num(r.open5_ready_count, 0)} / ${fmt.num(r.expected_stock_count, 0)} 只` },
-  { key: 'positive_open5_ratio', label: '09:35 高于前收的个股占比', color: 'var(--c-viz-1)', sub: (r: any) => `分母 ${fmt.num(r.open5_ready_count, 0)} 只` },
-  { key: 'continuation_ratio', label: '延续占比（两段都不跌）', color: 'var(--c-viz-3)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
-  { key: 'over_response_ratio', label: '过度反应占比（先不跌后跌）', color: 'var(--c-viz-2)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
+  { key: 'coverage_ratio', label: '覆盖率', color: 'var(--c-series-4)', sub: (r: any) => `${fmt.num(r.open5_ready_count, 0)} / ${fmt.num(r.expected_stock_count, 0)} 只` },
+  { key: 'positive_open5_ratio', label: '09:35 高于前收的个股占比', color: 'var(--c-series-1)', sub: (r: any) => `分母 ${fmt.num(r.open5_ready_count, 0)} 只` },
+  { key: 'continuation_ratio', label: '延续占比（两段都不跌）', color: 'var(--c-series-3)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
+  { key: 'over_response_ratio', label: '过度反应占比（先不跌后跌）', color: 'var(--c-series-2)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
 ] as const
 // 近 n 个点的均值；窗口里有效值不足 3 个时不给，不拿更少的点凑
 const movingMean = (vals: (number | null)[], n: number) => vals.map((_, i) => {
@@ -70,6 +72,10 @@ export function Component() {
   const [dhHover, setDhHover] = useState<number | null>(null)
   const [dhFocus, setDhFocus] = useState<string | null>(null)
   const [styleHover, setStyleHover] = useState<number | null>(null)
+  // 指针停在图例或线末名字上时临时突出那条线（不改点选的聚焦）
+  const [dhHot, setDhHot] = useState<string | null>(null)
+  const dhLit = dhHot ?? dhFocus
+  const [styleHot, setStyleHot] = useState<string | null>(null)
   const [o5Hover, setO5Hover] = useState<number | null>(null)
   const { env, loading, load } = useModule('participation', { trade_date: tradeDate || undefined })
   const ready = !!env.trade_date
@@ -260,12 +266,12 @@ export function Component() {
                   <div className="min-w-0 lg:col-span-7">
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3">
                       <span>近 {dhDates.length || 60} 个交易日走势</span>
-                      <span className="flex flex-wrap gap-x-3 gap-y-1">{rulerIns.map((ins, i) => <span key={ins} className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3.5 rounded" style={{ background: DH_COLORS[i] }} />{INST_LABEL[ins] || ins}</span>)}</span>
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">{rulerIns.map((ins) => <span key={ins} className="flex items-center gap-1.5" onMouseEnter={() => setDhHot(ins)} onMouseLeave={() => setDhHot(null)}><i className="inline-block h-0.5 w-3.5 rounded" style={{ background: dhColor(ins) }} />{INST_LABEL[ins] || ins}</span>)}</span>
                     </div>
                     {dhDates.length > 0 ? (
                       <SeriesChart data={dhChartData} xKey="date" height={260} yDomain={dhDomain} xTickFormat={(d) => String(d).slice(5)} valueFormat={(v) => v.toFixed(2)} axisFormat={(v) => (v > 0 ? `+${v}` : String(v))}
                         bands={[{ y1: -1, y2: 1 }]} refLines={[{ y: -2 }, { y: 0 }, { y: 2 }]} onHover={setDhHover}
-                        series={rulerIns.map((ins, i) => ({ key: ins, label: INST_LABEL[ins] || ins, color: DH_COLORS[i], type: 'line' as const, opacity: dhFocus && dhFocus !== ins ? 0.2 : 1, width: dhFocus === ins ? 2.8 : 1.5 }))} />
+                        series={rulerIns.map((ins) => ({ key: ins, label: INST_LABEL[ins] || ins, color: dhColor(ins), type: 'line' as const, opacity: dhLit && dhLit !== ins ? 0.2 : 1, width: dhLit === ins ? 2.8 : 1.5 }))} />
                     ) : <Muted>暂无标准分历史。</Muted>}
                   </div>
                 </div>
@@ -296,9 +302,10 @@ export function Component() {
                     {campsWithSeries.length > 0 && (
                       <>
                         <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-3">
-                          {campsWithSeries.map((c, i) => <span key={c.key} className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-3.5 rounded" style={{ background: STYLE_COLORS[camps.indexOf(c) % STYLE_COLORS.length] }} />{c.label}</span>)}
+                          {campsWithSeries.map((c) => <span key={c.key} className="flex items-center gap-1.5" onMouseEnter={() => setStyleHot(c.key)} onMouseLeave={() => setStyleHot(null)}><i className="inline-block h-0.5 w-3.5 rounded" style={{ background: STYLE_COLORS[camps.indexOf(c) % STYLE_COLORS.length] }} />{c.label}</span>)}
                         </div>
-                        <SeriesChart data={styleData} xKey="n" height={220} series={campsWithSeries.map((c) => ({ key: c.key, label: c.label, color: STYLE_COLORS[camps.indexOf(c) % STYLE_COLORS.length], type: 'line' as const }))}
+                        <SeriesChart data={styleData} xKey="n" height={220} series={campsWithSeries.map((c) => ({ key: c.key, label: c.label, color: STYLE_COLORS[camps.indexOf(c) % STYLE_COLORS.length], type: 'line' as const, opacity: styleHot && styleHot !== c.key ? 0.2 : 1, width: styleHot === c.key ? 2.6 : 1.5 }))}
+                          endLabels={campsWithSeries.length <= 4} onFocusKey={setStyleHot}
                           valueFormat={(v) => v.toFixed(1)} yDomain={[0, 100]} onHover={setStyleHover} xTickFormat={(v) => (/^\d{4}-/.test(String(v)) ? String(v).slice(5) : String(v))} />
                       </>
                     )}

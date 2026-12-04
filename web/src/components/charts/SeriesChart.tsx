@@ -36,18 +36,39 @@ interface Props {
   yUnit?: string
   /** 在该横坐标画一条金色竖虚线（首页演示用：标出选中的那一天） */
   markX?: string | number | null
+  /** 线的末端写上名字（多条线、不超过 4 条时用）；名字太挤时上下错开 */
+  endLabels?: boolean
+  /** 指针移到末端名字上时告诉页面聚焦哪条线，移开为 null */
+  onFocusKey?: (key: string | null) => void
 }
 
 const defaultFmt = (v: number) => v.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
 
-export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDomain, refLines, bands, onHover, valueFormat = defaultFmt, axisFormat, rightFormat, xTickFormat, yUnit, markX }: Props) {
+export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDomain, refLines, bands, onHover, valueFormat = defaultFmt, axisFormat, rightFormat, xTickFormat, yUnit, markX, endLabels, onFocusKey }: Props) {
   const config = Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) as ChartConfig
   const hasRight = series.some((s) => s.yAxisId === 'right')
   const rightKeys = new Set(series.filter((s) => s.yAxisId === 'right').map((s) => s.key))
   const tick = { fill: 'var(--c-ink-3)', fontSize: 11 }
+  // 末端名字：每条线最后一个有值的点；同一次渲染里按序号错开，间距不到 12px 就往下挪
+  const lastIdx = (key: string) => { for (let i = data.length - 1; i >= 0; i--) if (data[i]?.[key] != null) return i; return -1 }
+  const placed: number[] = []
+  const endLabel = (s: SeriesDef) => (p: { index?: number; x?: number | string; y?: number | string }) => {
+    if (p.index !== lastIdx(s.key) || p.x == null || p.y == null) return null
+    let y = Number(p.y)
+    while (placed.some((q) => Math.abs(q - y) < 12)) y += 12
+    placed.push(y)
+    return (
+      <g key={`end-${s.key}`} style={{ cursor: onFocusKey ? 'default' : undefined }}
+        onMouseEnter={onFocusKey ? () => onFocusKey(s.key) : undefined} onMouseLeave={onFocusKey ? () => onFocusKey(null) : undefined}>
+        <line x1={Number(p.x) + 4} x2={Number(p.x) + 12} y1={y} y2={y} stroke={s.color} strokeWidth={2} strokeLinecap="round" opacity={s.opacity ?? 1} />
+        <text x={Number(p.x) + 15} y={y} dy="0.35em" fontSize={11} fill="var(--c-ink-2)" opacity={s.opacity != null && s.opacity < 1 ? 0.5 : 1}>{s.label}</text>
+      </g>
+    )
+  }
+  const endPad = endLabels ? Math.max(...series.filter((s) => (s.type ?? 'line') === 'line').map((s) => s.label.length), 0) * 11 + 20 : 0
   return (
     <ChartContainer config={config} className="aspect-auto w-full" style={{ height }}>
-      <ComposedChart data={data} margin={{ top: 8, right: hasRight ? 0 : 4, bottom: 0, left: 0 }} barCategoryGap="22%"
+      <ComposedChart data={data} margin={{ top: 8, right: (hasRight ? 0 : 4) + endPad, bottom: 0, left: 0 }} barCategoryGap="22%"
         onMouseMove={onHover ? (st: any) => { const i = Number(st?.activeTooltipIndex); onHover(Number.isFinite(i) ? i : null) } : undefined}
         onMouseLeave={onHover ? () => onHover(null) : undefined}>
         <CartesianGrid vertical={false} stroke="var(--c-line)" strokeDasharray="2 4" />
@@ -88,7 +109,8 @@ export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDo
               ? <circle key={p.key ?? p.index} cx={p.cx} cy={p.cy} r={2.5} fill={`var(--color-${s.key})`} />
               : <g key={p.key ?? p.index} />
           }
-          return <Line key={s.key} dataKey={s.key} yAxisId={id} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={s.width ?? 1.5} strokeOpacity={s.opacity ?? 1} dot={lone} activeDot={{ r: 3 }} connectNulls={false} animationDuration={900} />
+          return <Line key={s.key} dataKey={s.key} yAxisId={id} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={s.width ?? 1.5} strokeOpacity={s.opacity ?? 1} dot={lone} activeDot={{ r: 3 }} connectNulls={false} animationDuration={900}
+            label={endLabels ? endLabel(s) : undefined} />
         })}
       </ComposedChart>
     </ChartContainer>

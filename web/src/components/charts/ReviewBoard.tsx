@@ -37,12 +37,12 @@ function useNarrow(px: number) {
 type Compare = 'limit' | 'flow'
 const COMPARE = [{ value: 'limit', label: <span className="whitespace-nowrap">涨停 · 跌停 · 炸板</span> }, { value: 'flow', label: <span className="whitespace-nowrap">成交额 · 上涨占比</span> }]
 // 有「上涨个股成交额占比」时，成交额柱拆成「上涨股成交」（红）+「其余」叠在一起（12-03 用户要求）
-const FLOW_SPLIT_LEGEND = [{ label: '上涨股成交（亿元）', color: 'var(--c-up)' }, { label: '其余成交（亿元）', color: 'var(--c-viz-1)' }, { label: '上涨占比', color: 'var(--c-viz-3)' }]
+const FLOW_SPLIT_LEGEND = [{ label: '上涨股成交（亿元）', color: 'var(--c-up)' }, { label: '其余成交（亿元）', color: 'var(--c-viz-1)' }, { label: '上涨占比', color: 'var(--c-series-2)' }]
 const NO_SPLIT = 'color-mix(in oklab, var(--c-viz-1) 28%, transparent)'
 const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`
 const LEGEND: Record<Compare, { label: string; color: string }[]> = {
-  limit: [{ label: '涨停', color: 'var(--c-up)' }, { label: '跌停', color: 'var(--c-down)' }, { label: '炸板', color: 'var(--c-viz-1)' }],
-  flow: [{ label: '成交额（亿元）', color: 'var(--c-viz-1)' }, { label: '上涨占比', color: 'var(--c-viz-3)' }],
+  limit: [{ label: '涨停', color: 'var(--c-up)' }, { label: '跌停', color: 'var(--c-down)' }, { label: '炸板', color: 'var(--c-series-4)' }],
+  flow: [{ label: '成交额（亿元）', color: 'var(--c-viz-1)' }, { label: '上涨占比', color: 'var(--c-series-2)' }],
 }
 
 export function ReviewBoard({ days, flash = null, sweep = false, footer, className }: { days: ReviewDay[]; flash?: { key: TileKey; n: number } | null; sweep?: boolean; footer?: ReactNode; className?: string }) {
@@ -113,11 +113,11 @@ export function ReviewBoard({ days, flash = null, sweep = false, footer, classNa
   const tiles: { key: TileKey; node: React.ReactNode }[] = [
     { key: 'turnover', node: <TrendTile label="两市成交额" unit="亿元" value={day.turnover} format={{ maximumFractionDigits: 0 }} color="var(--c-viz-1)" delay={0.1}
       sub={day.turnover == null ? DAY_GAP : join(diffText(day.turnover, prev?.turnover), upTurnText(day))} series={series.turnover} hover={sel} onHover={pick} className={tile('turnover')} /> },
-    { key: 'upRatio', node: <TrendTile label="上涨占比" value={day.ratio} format={PCT} color="var(--c-viz-3)" delay={0.18}
+    { key: 'upRatio', node: <TrendTile label="上涨占比" value={day.ratio} format={PCT} color="var(--c-series-2)" delay={0.18}
       sub={day.ratio == null ? DAY_GAP : join(day.up != null ? `上涨 ${int(day.up)} 家` : '', day.down != null ? `下跌 ${int(day.down)} 家` : '')} series={series.ratio} hover={sel} onHover={pick} className={tile('upRatio')} /> },
     { key: 'limitUp', node: <TrendTile label="涨停" unit="只" value={day.limit_up} format={{ maximumFractionDigits: 0 }} tone="up" color="var(--c-up)" delay={0.26}
       sub={join(diffText(day.limit_up, prev?.limit_up), day.limit_down != null ? `跌停 ${int(day.limit_down)} 只` : '')} series={series.limitUp} hover={sel} onHover={pick} className={tile('limitUp')} /> },
-    { key: 'seal', node: <TrendTile label="封板率" value={day.seal} format={PCT} color="var(--c-viz-2)" delay={0.34}
+    { key: 'seal', node: <TrendTile label="封板率" value={day.seal} format={PCT} color="var(--c-series-3)" delay={0.34}
       sub={day.seal == null ? DAY_GAP : day.broken != null ? `炸板 ${int(day.broken)} 只` : ''} series={series.seal} hover={sel} onHover={pick} className={tile('seal')} /> },
   ]
 
@@ -157,15 +157,15 @@ export function ReviewBoard({ days, flash = null, sweep = false, footer, classNa
         </div>
         {cmp === 'limit' ? (
           <SeriesChart data={chartData} xKey="d" height={narrow ? 200 : 240} markX={day.d} onHover={pick} xTickFormat={(v) => String(v).slice(5)} valueFormat={int}
-            series={[{ key: 'up', label: '涨停（只）', color: 'var(--c-up)' }, { key: 'down', label: '跌停（只）', color: 'var(--c-down)' }, { key: 'broken', label: '炸板（只）', color: 'var(--c-viz-1)' }]} />
+            series={[{ key: 'up', label: '涨停（只）', color: 'var(--c-up)' }, { key: 'down', label: '跌停（只）', color: 'var(--c-down)' }, { key: 'broken', label: '炸板（只）', color: 'var(--c-series-4)' }]} />
         ) : (
           <SeriesChart data={chartData} xKey="d" height={narrow ? 200 : 240} markX={day.d} onHover={pick} xTickFormat={(v) => String(v).slice(5)} valueFormat={int}
             rightDomain={[0, 100]} rightFormat={(v) => `${Math.round(v * 10) / 10}%`}
             series={hasShare
               ? [{ key: 'upTurn', label: '上涨股成交（亿元）', color: 'var(--c-up)', type: 'bar', stackId: 't' }, { key: 'restTurn', label: '其余成交（亿元）', color: 'var(--c-viz-1)', type: 'bar', stackId: 't' },
                 { key: 'noSplit', label: '成交额（上涨部分暂缺，亿元）', color: NO_SPLIT, type: 'bar', stackId: 't' },
-                { key: 'ratio', label: '上涨占比', color: 'var(--c-viz-3)', yAxisId: 'right' }]
-              : [{ key: 'turnover', label: '成交额（亿元）', color: 'var(--c-viz-1)', type: 'bar' }, { key: 'ratio', label: '上涨占比', color: 'var(--c-viz-3)', yAxisId: 'right' }]} />
+                { key: 'ratio', label: '上涨占比', color: 'var(--c-series-2)', yAxisId: 'right' }]
+              : [{ key: 'turnover', label: '成交额（亿元）', color: 'var(--c-viz-1)', type: 'bar' }, { key: 'ratio', label: '上涨占比', color: 'var(--c-series-2)', yAxisId: 'right' }]} />
         )}
       </div>
 
