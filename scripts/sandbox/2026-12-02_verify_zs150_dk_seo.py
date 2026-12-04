@@ -306,9 +306,14 @@ def main():
               and all(f">{h}</h2>" in pb for h in re.findall(r"\{ h: '([^']+)'", priv_src)), eff)
         snap = json.loads((ROOT / "web/seo/pricing.json").read_text(encoding="utf-8"))
         pb2 = new.get("/pricing")[2]
-        check("（SEO2）价格页静态正文按快照：等级名、各等级历史范围都在；没有套餐时写「价格还没公布」，不写促销话术",
+        def yuan(c):
+            return f"¥{c // 100:,}.{c % 100:02d}"
+        check("（SEO2）价格页静态正文按快照：等级名、各等级历史范围都在；有套餐时每条名称和金额都在（12-04 公布价格），"
+              "没有套餐时写「价格还没公布」；不写促销话术",
               all(t["label"] in pb2 and f"近 {t['history_days']} 个交易日" in pb2 for t in snap["tiers"])
-              and (snap["plans"] or "价格还没公布" in pb2) and not any(w in pb2 for w in ("限时", "优惠", "抢购", "立即购买")))
+              and (all(f"{p['name']}：{yuan(p['price_cents'])}" in pb2 for p in snap["plans"]) if snap["plans"] else "价格还没公布" in pb2)
+              and (not snap["plans"] or "价格还没公布" not in pb2)
+              and not any(w in pb2 for w in ("限时", "优惠", "抢购", "立即购买")), [p["name"] for p in snap["plans"]])
         # 快照和线上：只提醒，不算失败（离线构建不受影响）
         try:
             import urllib.request

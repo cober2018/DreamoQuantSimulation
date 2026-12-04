@@ -1,7 +1,74 @@
 {
  "fetched_at": "2026-12-04",
  "source": "https://dk.dreamotech.cn/api/v1/meta/pricing",
- "plans": [],
+ "plans": [
+  {
+   "name": "VIP 月卡",
+   "role": "vip",
+   "role_label": "VIP",
+   "duration_days": 30,
+   "price_cents": 49900,
+   "note": "",
+   "per_month_cents": null,
+   "save_cents": null,
+   "save_pct": null
+  },
+  {
+   "name": "VIP 季卡",
+   "role": "vip",
+   "role_label": "VIP",
+   "duration_days": 90,
+   "price_cents": 134700,
+   "note": "",
+   "per_month_cents": 44900,
+   "save_cents": 15000,
+   "save_pct": 10
+  },
+  {
+   "name": "VIP 年卡",
+   "role": "vip",
+   "role_label": "VIP",
+   "duration_days": 365,
+   "price_cents": 479000,
+   "note": "",
+   "per_month_cents": 39370,
+   "save_cents": 128117,
+   "save_pct": 21
+  },
+  {
+   "name": "SVIP 月卡",
+   "role": "svip",
+   "role_label": "SVIP",
+   "duration_days": 30,
+   "price_cents": 99900,
+   "note": "",
+   "per_month_cents": null,
+   "save_cents": null,
+   "save_pct": null
+  },
+  {
+   "name": "SVIP 季卡",
+   "role": "svip",
+   "role_label": "SVIP",
+   "duration_days": 90,
+   "price_cents": 269700,
+   "note": "",
+   "per_month_cents": 89900,
+   "save_cents": 30000,
+   "save_pct": 10
+  },
+  {
+   "name": "SVIP 年卡",
+   "role": "svip",
+   "role_label": "SVIP",
+   "duration_days": 365,
+   "price_cents": 959000,
+   "note": "",
+   "per_month_cents": 78822,
+   "save_cents": 256450,
+   "save_pct": 21
+  }
+ ],
  "tiers": [
   {
    "role": "free",

@@ -62,7 +62,7 @@ const plansHtml = roles.length === 0
   ? `<section><h2 style="${H2}">价格还没公布</h2><p>下面是各等级能看什么。</p></section>`
   : roles.map((role) => {
     const ps = pricing.plans.filter((p) => p.role === role)
-    return `<section><h2 style="${H2}">${esc(ps[0].role_label)}</h2><ul>${ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')}</ul></section>`
+    return `<section><h2 style="${H2}">${esc(ps[0].role_label)}</h2><ul>${ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}${p.save_cents ? ` · 比月卡省 ${yuan(p.save_cents)}` : ''}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')}</ul></section>`
   }).join('\n      ')
 const pricingBody = `<h1 style="${H1}">会员与价格</h1>
       <p>不同等级能看的数据不同。价格以本页为准。</p>
