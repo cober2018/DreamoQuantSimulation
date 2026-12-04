@@ -17,8 +17,9 @@ from .upstream import FetchResult, Upstream, UpstreamError
 
 log = logging.getLogger(__name__)
 
-# 与中台指数一览（overview 视图）同一组 8 个指数。原来这里有深证成指 399001.SZ，它不在中台的指数池里，每次请求都失败
-INDEX_CODES = ["000001.SH", "000016.SH", "399006.SZ", "000688.SH", "000300.SH", "000905.SH", "000852.SH", "000985.SH"]
+# 与中台指数一览（overview 视图）同一组指数。深证成指 399001.SZ 早先不在中台指数池里、被拿掉；中台 overview 现已返回它，
+# 「主要指数一览」的 60 日走势跟着加回（12-04 总控复核）。某只指数取不到只影响它自己，其余照常
+INDEX_CODES = ["000001.SH", "399001.SZ", "000016.SH", "399006.SZ", "000688.SH", "000300.SH", "000905.SH", "000852.SH", "000985.SH"]
 
 SUPPLEMENT: Dict[str, Dict[str, Any]] = {
     "index_overview": {
