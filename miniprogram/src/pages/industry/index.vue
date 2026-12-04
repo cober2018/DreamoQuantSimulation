@@ -78,9 +78,10 @@ const cur = computed(() => (idx.value === US_S ? usS : idx.value === US_T ? usT 
 // 统一成百分数：A 股 sector_return 是小数（0.0123 = 1.23%），美股 change_pct 已是 %
 const items = computed(() => {
   const rows = isUS.value
-    ? (cur.value.env.value?.rows || []).filter((r) => r.change_pct != null)
+    ? (cur.value.env.value?.rows || []).filter((r) => r.change_pct != null && String(r.name || '').trim())
       .map((r) => ({ key: r.code, name: r.name, r: Number(r.change_pct), code: String(r.code).replace('.US', ''), r20: r.change_20d_pct, date: r.date }))
-    : (cn.env.value?.data?.items || []).filter((i) => i.sector_return != null)
+    // 没有名称的板块不显示（12-04 中台概念板块里出现过一条无名的，已请中台查）
+    : (cn.env.value?.data?.items || []).filter((i) => i.sector_return != null && String(i.sector_name || '').trim())
       .map((i) => ({ key: i.sector_code, name: i.sector_name, r: i.sector_return * 100 }))
   return rows.sort((a, b) => b.r - a.r)
 })
