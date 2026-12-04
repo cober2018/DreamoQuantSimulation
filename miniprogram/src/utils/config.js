@@ -8,6 +8,7 @@ export const API_BASE = import.meta.env.VITE_API_BASE || ''
 // #endif
 
 // 「知数Talk」公众号文章地址（ZM-4，用户 12-04）：页脚和关于页点了用 wx.openOfficialAccountArticle 打开。
-// 地址由用户提供，写死在这里、不走后台配置。留空时两处都只显示纯文字。
+// 地址由用户提供（12-04），写死在这里、不走后台配置。留空时两处都只显示纯文字。
 // VITE_MP_ARTICLE_URL 只给检查脚本用：带一个测试地址构建，确认可点入口确实接上了。
-export const MP_ARTICLE_URL = import.meta.env.VITE_MP_ARTICLE_URL || ''
+// 分享链接里的 ?click_id= 是转发追踪参数，去掉
+export const MP_ARTICLE_URL = import.meta.env.VITE_MP_ARTICLE_URL || 'https://mp.weixin.qq.com/s/0ztLkcfw7PefuSGGXzyN7A'
