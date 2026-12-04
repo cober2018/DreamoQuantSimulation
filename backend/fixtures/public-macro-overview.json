@@ -109,7 +109,8 @@
     "date": "2026-12-01",
     "value": 4.18,
     "previous_value": 4.2,
-    "unit": "%"
+    "unit": "%",
+    "change_20d_pct": null
    },
    {
     "indicator_code": "US_2Y",
@@ -117,7 +118,8 @@
     "date": "2026-12-01",
     "value": 4.15,
     "previous_value": 4.16,
-    "unit": "%"
+    "unit": "%",
+    "change_20d_pct": null
    },
    {
     "indicator_code": "US_EFFR",
@@ -125,7 +127,8 @@
     "date": "2026-11-28",
     "value": 4.58,
     "previous_value": 4.58,
-    "unit": "%"
+    "unit": "%",
+    "change_20d_pct": null
    },
    {
     "indicator_code": "US_FED_TARGET_HIGH",
@@ -133,7 +136,8 @@
     "date": "2026-11-28",
     "value": 4.75,
     "previous_value": 4.75,
-    "unit": "%"
+    "unit": "%",
+    "change_20d_pct": null
    },
    {
     "indicator_code": "USDCNY",
@@ -141,7 +145,8 @@
     "date": "2026-12-02",
     "value": 7.1032,
     "previous_value": 7.1011,
-    "unit": "元"
+    "unit": "元",
+    "change_20d_pct": -0.15
    },
    {
     "indicator_code": "SGE_GOLD",
@@ -149,7 +154,8 @@
     "date": "2026-12-02",
     "value": 612.5,
     "previous_value": 610.8,
-    "unit": "元/克"
+    "unit": "元/克",
+    "change_20d_pct": -9.35
    },
    {
     "indicator_code": "WTI_SPOT",
@@ -157,7 +163,8 @@
     "date": "2026-11-24",
     "value": 69.1,
     "previous_value": 68.95,
-    "unit": "美元/桶"
+    "unit": "美元/桶",
+    "change_20d_pct": null
    }
   ]
  },

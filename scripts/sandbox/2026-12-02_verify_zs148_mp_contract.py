@@ -36,7 +36,8 @@ EXPECT_FIELDS = {
     ("us_sector_etf", "public-global-markets", "us-sectors"): {"date", "sector_code", "sector_name", "change_pct", "change_20d_pct"},
     ("commodity_fx", "public-global-markets", "commodities"): {"date", "commodity_code", "commodity_name", "unit", "close", "change_pct",
                                                                "change_20d_pct"},
-    ("commodity_fx", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "unit", "value", "previous_value"},
+    ("commodity_fx", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "unit", "value", "previous_value",
+                                                          "change_20d_pct"},
     ("cn_macro", "public-macro-overview", "china"): {"indicator_code", "indicator_name", "period", "value", "previous_value", "unit"},
     ("us_macro", "public-macro-overview", "us"): {"indicator_code", "indicator_name", "period", "value", "previous_value", "unit"},
     ("us_macro", "public-macro-overview", "markets"): {"date", "indicator_code", "indicator_name", "value", "previous_value", "unit"},
@@ -145,9 +146,11 @@ def verify_http():
         cf = {x["code"]: x for x in rows["commodity_fx"]}
         check("商品和汇率：外盘 6 个（金银、两种铜、铝、原油）、上海金、美元兑人民币（EIA 现货被过滤）",
               sorted(cf) == sorted(["CAD", "AHD", "HG", "GC", "SI", "CL", "USDCNY", "SGE_GOLD"]), list(cf))
-        check("商品和汇率：每行有名称、日期、收盘、单位、涨跌幅，没有上期值；外盘带近 20 日涨跌",
-              all(set(x) - {"change_20d_pct"} == {"date", "code", "name", "unit", "close", "change_pct"} for x in cf.values())
-              and cf.get("GC", {}).get("change_20d_pct") == 3.0, list(cf.values())[:1])
+        check("商品和汇率：每行有名称、日期、收盘、单位、涨跌幅，没有上期值；8 项都带近 20 日涨跌（上海金、汇率 DA-225 起）",
+              all(set(x) == {"date", "code", "name", "unit", "close", "change_pct", "change_20d_pct"} for x in cf.values())
+              and cf.get("GC", {}).get("change_20d_pct") == 3.0
+              and cf.get("USDCNY", {}).get("change_20d_pct") == -0.15 and cf.get("SGE_GOLD", {}).get("change_20d_pct") == -9.35,
+              {k: cf.get(k, {}).get("change_20d_pct") for k in ("GC", "USDCNY", "SGE_GOLD")})
         check("外盘：涨跌幅直接用中台给的", cf.get("CAD", {}).get("change_pct") == 0.9 and cf.get("GC", {}).get("unit") == "美元/盎司")
         sge, fxr = cf.get("SGE_GOLD", {}), cf.get("USDCNY", {})
         check("上海金、汇率：涨跌幅 = value / previous_value − 1（%），保留两位（ZS-156，和中台口径一致）",

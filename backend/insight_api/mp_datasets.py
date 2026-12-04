@@ -84,13 +84,14 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
                                       "change_20d_pct": "change_20d_pct"}),),
               unit="%"),
     # 商品和汇率：外盘放 COMEX 金银铜、LME 铜铝、NYMEX 原油（改版 12-03 加银、铝、COMEX 铜和近 20 日涨跌）；
-    # 上海金和美元兑人民币取宏观 markets 视图，涨跌幅按上期值现算
+    # 上海金和美元兑人民币取宏观 markets 视图，涨跌幅按上期值现算；近 20 日涨跌中台 12-04 起直接给（DA-225）
     MpDataset("commodity_fx", (
         Part(GM, "commodities", {"date": "date", "commodity_code": "code", "commodity_name": "name", "unit": "unit",
                                  "close": "close", "change_pct": "change_pct", "change_20d_pct": "change_20d_pct"},
              only=("GC", "SI", "HG", "CAD", "AHD", "CL")),
         Part(MO, "markets", {"date": "date", "indicator_code": "code", "indicator_name": "name", "unit": "unit",
-                             "value": "close", "previous_value": "previous"}, only=("SGE_GOLD", "USDCNY"),
+                             "value": "close", "previous_value": "previous", "change_20d_pct": "change_20d_pct"},
+             only=("SGE_GOLD", "USDCNY"),
              change_from_previous=True),
     )),
     # 中国宏观：每个指标最新一期（所属期 + 单位）；这个视图没有发布日期，按所属期取最新
