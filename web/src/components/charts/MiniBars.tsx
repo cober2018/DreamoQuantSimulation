@@ -5,7 +5,8 @@ import { motion } from 'motion/react'
 // line：和柱子同一刻度的一条线（如 20 日均值，12-04 用户要求），缺值处断开
 export function MiniBars({ values, parts, line, lineColor = 'var(--c-series-1)', height = 48, label }: { values: (number | null | undefined)[]; parts?: (number | null | undefined)[]; line?: (number | null | undefined)[]; lineColor?: string; height?: number; label?: string }) {
   const pts = values.map((v) => (v != null && Number.isFinite(v) ? v : null))
-  const max = Math.max(...pts.map((v) => v ?? 0), ...(line || []).map((v) => (v != null && Number.isFinite(v) ? v : 0)), 1)
+  const lineVals = (line || []).filter((v): v is number => v != null && Number.isFinite(v))
+  const max = Math.max(...pts.map((v) => v ?? 0), ...lineVals, 1)
   // 线按柱子中心取横坐标，连续有值的点连成一段
   const segs: string[] = []
   let cur: string[] = []
