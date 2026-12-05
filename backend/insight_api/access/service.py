@@ -28,7 +28,7 @@ EMAIL_FAIL_ALERT_AT = 3   # 当天发信失败满这么多次发一次运维告�
 
 # 协议版本（ZS-143）：等于 web/src/legal/types.ts 里两份协议较晚的生效日期。改协议日期时一起改；
 # 已注册账号同意的版本落后时，网页登录后弹窗请他重新确认。检查脚本 2026-12-02_verify_terms_version.py 核对两边一致
-TERMS_VERSION = "2026-12-03"
+TERMS_VERSION = "2026-12-05"
 
 class AccessError(Exception):
     def __init__(self, status: int, detail: str, headers: Optional[Dict[str, str]] = None):

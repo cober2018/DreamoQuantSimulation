@@ -24,6 +24,7 @@ S = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(S)
 RESULTS = []
 RELEASE_DAY = "2026-12-03"
+PRIVACY_DAY = "2026-12-05"   # ZS-160 隐私政策补 openid、复制、撤回同意、订单保存 3 年
 
 
 def check(name, ok, detail=""):
@@ -154,8 +155,9 @@ def verify_texts():
     dates = re.findall(r"EFFECTIVE_DATE = '(\d{4}-\d{2}-\d{2})'", types)
     docs = (ROOT / "miniprogram/src/utils/docs.js").read_text(encoding="utf-8")
     mp = re.search(r"export const EFFECTIVE = '([^']*)'", docs).group(1)
-    check(f"生效日一致：网页协议、隐私政策、TERMS_VERSION、小程序都是 {RELEASE_DAY}",
-          dates == [RELEASE_DAY, RELEASE_DAY] and service.TERMS_VERSION == RELEASE_DAY and mp == RELEASE_DAY,
+    # ZS-160（12-05）：只有隐私政策改了正文，只改它的日期；TERMS_VERSION 跟较晚的日期走，小程序 EFFECTIVE 不动
+    check(f"生效日：网页协议、小程序是 {RELEASE_DAY}，隐私政策是 {PRIVACY_DAY}（ZS-160），TERMS_VERSION 等于较晚的 {PRIVACY_DAY}",
+          dates == [RELEASE_DAY, PRIVACY_DAY] and service.TERMS_VERSION == PRIVACY_DAY and mp == RELEASE_DAY,
           (dates, service.TERMS_VERSION, mp))
     legal = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "web/src/legal").glob("*.ts"))
     holes = re.findall(r"\{(开通日期|生效日期|来源)\}", legal + docs)
