@@ -49,8 +49,12 @@ def date_cap(now: datetime) -> str:
 
 
 def _has_data(res: "FetchResult") -> bool:
-    # public-* 某天有数据但零行时（例如当天没有连板）仍带 trade_date；没有这一天的数据时 trade_date 为空
-    return bool(res.rows or res.meta.get("trade_date"))
+    # public-* 某天有数据但零行时（例如当天没有连板）仍带 trade_date；没有这一天的数据时 trade_date 为空。
+    # ZS-161 第 3 点（12-06）：当天快照已建、这个视图还没生成时，中台也带 trade_date，但标 availability=unavailable、零行，
+    # 这种算没有数据，跟随最新日时要往前找（否则总览指数 60 日走势首次加载是空的）
+    if res.rows:
+        return True
+    return bool(res.meta.get("trade_date")) and res.meta.get("availability") != "unavailable"
 
 
 def first_row(rows: List[Dict[str, Any]]) -> Any:

@@ -1,9 +1,14 @@
 """ZS-161（用户 12-05、12-06 反馈）：
 - 第 1 点：总览两市成交额迷你柱，最新一日不再加重（和其他柱同色），图例去掉「最新一日」。
 - 第 2 点：用户能看到的指标说明只讲怎么读（加单位、日期、范围），不写公式、排位方法、数据表名、数据商。
+- 第 3 点：不带日期首次加载总览，指数 60 日走势也有数据。中台对「快照已建、视图未生成」的日子回 trade_date＋availability=unavailable＋零行，
+  网关原来当成「有数据」不往前找，指数走势首次加载是空的（选了日期才正常）。
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-06_verify_zs161_how_to_read.py
 """
+import asyncio
+import importlib.util
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +91,45 @@ def verify_backend():
               and "(分母 " not in src and "炸板率越高" in src and "开盘 5 分钟时上涨股票的占比" in src)
 
 
+def verify_latest_fallback():
+    """假上游（借 ZS-135 的 FakeSource）：上限日 12-05 有快照但指数历史未生成；12-04 有 60 行。"""
+    sys.path.insert(0, str(ROOT / "backend"))
+    spec = importlib.util.spec_from_file_location("zs135", ROOT / "scripts/sandbox/2026-11-26_verify_zs135.py")
+    z = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(z)
+    from insight_api import supplement as sup
+    from insight_api.upstream import FetchResult, _has_data
+
+    IDX = ("public-market-index-position", "history")
+
+    class Source(z.FakeSource):
+        async def page(self, service_key, params, headers=None):
+            if (service_key, params.get("view")) == IDX and params.get("trade_date") == "2026-12-05":
+                self.calls.append((service_key, dict(params)))
+                return [], {"trade_date": "2026-12-05", "availability": "unavailable", "context": {}}
+            return await super().page(service_key, params, headers)
+
+    rows = [{"date": f"d{i:02d}", "index_code": "000001.SH", "close": 3900 + i, "trade_date": "2026-12-04"} for i in range(60)]
+    up = z.make_upstream({IDX: {"2026-12-04": rows}}, z.at("2026-12-06 00:30"))
+    up._source = Source(up._source.data)
+
+    async def run():
+        up.follow_latest(None)                      # 和 main.bind 一样：不带日期 = 跟随最新日
+        return await sup.load(up, "index_history", None)
+    got = asyncio.run(run())
+    n = len(got["rows"] or [])
+    check("第 3 点：不带日期首次加载，上限日视图未生成时往前取到 12-04，指数走势有数据（不是 0 行）",
+          n == 60 * len(sup.INDEX_CODES), (n, got.get("reason")))
+    sent = sorted({p.get("trade_date") for _, p in up._source.calls})
+    check("第 3 点：先问上限日 12-05，再回落到中台最新（不越过 21:30 上限）", "2026-12-05" in sent, sent)
+    check("第 3 点：真正零行但有数据的日子（如当天没有连板）仍算有数据，不往前找",
+          _has_data(FetchResult(rows=[], issues=[], meta={"trade_date": "2026-12-04", "availability": "ready"})))
+    check("第 3 点：availability=unavailable 且零行算没有数据",
+          not _has_data(FetchResult(rows=[], issues=[], meta={"trade_date": "2026-12-05", "availability": "unavailable"})))
+
+
 def main():
+    verify_latest_fallback()
     verify_bars()
     verify_words()
     verify_pages()
