@@ -81,7 +81,7 @@ export function PageFrame({ title, question, env, loading, tools, exportQuery, o
           </Banner>
         ) : status === 'empty' ? (
           <div className="py-16 text-center text-ink-3">
-            <p>{env.trade_date ? `${env.trade_date} 的数据暂缺（上游数据维护中）` : '暂无可用数据（上游数据维护中）'}</p>
+            <p>{env.trade_date ? `${env.trade_date} 的数据暂缺（数据整理中）` : '暂无可用数据（数据整理中）'}</p>
             {canJump && onJump && <div className="mt-3"><Btn onClick={() => onJump(env.latest_available_date!)}>查看最近有数据的交易日 {env.latest_available_date}</Btn></div>}
           </div>
         ) : (

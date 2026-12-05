@@ -1,6 +1,6 @@
 """ZS-160（总控 12-05 上线检查）：网页版上线前的文案和隐私政策。只改文字，不动功能。
 - 首页「六个数据页」改「五个」（历史回看页已拆，PAGES 里只有 5 个），清掉 intro/content.ts 里没用的 history 条目。
-- 关于页去掉内部备注和开发术语（数据中台、上游、白名单、单位待确认）。
+- 关于页去掉内部备注和开发术语（数据中台、上游、白名单、单位待确认）；行业表脚注、数据暂缺提示同样处理。
 - /docs、/blog、/mp、/forgot-password：nginx 已经对它们发 X-Robots-Tag: noindex（ZS-150 的 map），这里核对配置没被改掉。
 - 隐私政策：收集表加微信标识（openid）；写明可以复制个人信息、怎么撤回同意；订单与付款记录至少保存 3 年。
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-05_verify_zs160_copy_privacy.py
@@ -44,6 +44,11 @@ def verify_about():
     bad = [w for w in ("数据中台", "上游", "白名单", "单位待", "0.015") if w in shown]
     check("关于页没有内部备注和开发术语（数据中台、上游、白名单、单位待确认、小数口径例子）", not bad, bad)
     check("首板溢价只写「历史观察值，不代表未来收益」", "['首板溢价', '历史观察值，不代表未来收益'," in about)
+    table = read("web/src/components/industries/IndustryTable.tsx")
+    frame = read("web/src/components/shell/PageFrame.tsx")
+    check("（范围外两处，总控 12-05 同意一起改）行业表脚注、数据暂缺提示不再有数据中台、上游、小数口径",
+          not any(w in t for t in (table, frame) for w in ("以数据中台定义", "小数口径换算", "上游数据维护中"))
+          and "按数据提供方的统计口径计算" in table and "（数据整理中）" in frame)
     check("平台定位第二段改成用户角度，并保留「个别交易日可能暂缺，会如实标注」",
           "数据由梦氧科技的数据平台每个交易日整理" in about and "个别交易日可能暂缺" in about and "数据暂缺" in about)
 
