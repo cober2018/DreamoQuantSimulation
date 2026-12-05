@@ -163,7 +163,7 @@ export function IndustryTable({ title = '全行业表', note, items, keyword, da
           <Button type="button" variant="outline" size="sm" disabled={pagination.pageIndex >= pages - 1} onClick={() => setPagination((p) => ({ ...p, pageIndex: p.pageIndex + 1 }))}>下一页</Button>
         </div>
       )}
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-3">资金净流入单位为亿元。最后一列的迷你线滚动到可见时逐行加载。扩散度、成交额占比等指标按数据提供方的统计口径计算。{!canDetail && `迷你折线和近期序列需要 ${lockText} 等级。`}</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-ink-3">资金净流入单位为亿元，正为流入、负为流出。最后一列的迷你线滚动到可见时逐行加载。{!canDetail && `迷你折线和近期序列需要 ${lockText} 等级。`}</p>
     </Panel>
   )
 }

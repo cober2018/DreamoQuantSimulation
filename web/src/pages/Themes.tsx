@@ -120,7 +120,7 @@ export function Component() {
                     })}
                   </div>
                 </div>}
-                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率 = 涨停 ÷（涨停 + 炸板）。最高连板按梯队取，梯队最高一档是「高板」（4 板及以上），所以最多显示到「4 板及以上」。</p>}
+                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率越高，表示涨停后封住的越多、炸板越少。最高连板最多显示到「4 板及以上」。</p>}
               </Panel>
             </BlurFade>
           </ModuleGate>
@@ -161,7 +161,7 @@ export function Component() {
                   {allThemes ? '只看前 15 个行业' : `展开全部 ${rankedThemes.length} 个行业（其余 ${rankedThemes.length - 15} 个合计 ${rankedThemes.slice(15).reduce((n, t) => n + t.up_count, 0)} 只）`}
                 </button>
               )}
-              <p className="mt-3 text-[11px] leading-relaxed text-ink-3">单位：只。{data?.theme_member_rule || '按涨停个股所属行业归类（行业分类口径，不是概念题材）'}。个别行业名称在数据源里被截成 4 个字，按原样显示。</p>
+              <p className="mt-3 text-[11px] leading-relaxed text-ink-3">单位：只。按涨停个股所属行业归类，不是概念题材。个别行业名称较短，按原样显示。</p>
             </Panel>
           </BlurFade>
         </ModuleGate>

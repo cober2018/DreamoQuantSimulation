@@ -12,21 +12,22 @@ import { useCan } from '@/lib/auth'
 const SEL: Record<string, string> = { keep: '保留设计', exclude: '不迁入', pending: '待定' }
 const V1: Record<string, string> = { delivered: '已交付', not_connected: '待接入', pending: '待审', excluded: '不提供' }
 const FILTERS = [{ value: '', label: '全部' }, ...Object.entries(V1).map(([value, label]) => ({ value, label }))]
-const DEFS: [string, string, string][] = [
-  ['上涨占比', '上涨家数 ÷（上涨家数 + 下跌家数）', '板块日表'],
-  ['板块涨跌幅', '板块指数当日涨跌幅', '板块日表'],
-  ['成交额 / 资金净流入', '单位亿元；净流入按数据提供方的统计口径', '板块日表'],
-  ['上涨板块占比', '涨跌幅 > 0 的板块数 ÷ 涨跌幅非空的板块数', '平台计算'],
-  ['成交额前十集中度', '成交额最大的 10 个板块之和 ÷ 全部板块成交额之和', '平台计算'],
-  ['资金与价格方向背离比例', '1 日净流入与涨跌幅符号相反的板块数 ÷ 两者均非零的板块数', '平台计算'],
-  ['相对旋转图坐标', '相对强度、相对动量：行业相对同类板块参考表现的偏离，单位百分点，参考线为 0', '板块日表'],
-  ['行业级别', '行业板块按东方财富一级、二级、三级分类分开显示；概念、地域板块没有级别', '板块日表'],
-  ['卖压相对强度', '当日主动卖出占比在近 20 个交易日里的排位（0–100）；图上粗线为 5 日均值', '市场情绪日表'],
-  ['涨停、跌停的统计范围', '涨停、跌停个股名单以及涨停数、跌停数、炸板数、各梯队家数，都只统计沪深 A 股，不含 ST、*ST 股票和北交所', '股票池统计'],
-  ['涨停个股的行业分布', '按涨停个股所属行业归类（行业分类口径，不是概念题材），覆盖当日全部涨停股', '题材日表'],
-  ['股债收益差', '盈利收益率 − 10 年期国债收益率；分位缺失表示历史样本不足', '市场情绪日表'],
-  ['首板溢价', '历史观察值，不代表未来收益', '市场情绪日表'],
-  ['市场预期', '第三方发布的经济数据预期值，非本平台预测', '事件日历'],
+// 指标说明（ZS-161 第 2 点，用户 12-06）：只讲怎么读，加单位和范围；不写公式、表名、数据商
+const DEFS: [string, string][] = [
+  ['上涨占比', '越高表示当天上涨的股票越多，50% 左右为涨跌各半'],
+  ['板块涨跌幅', '板块当天的涨跌，红涨绿跌'],
+  ['成交额 / 资金净流入', '单位亿元；净流入为正表示流入多于流出'],
+  ['上涨板块占比', '越高表示上涨的板块越多，用来看普涨还是分化'],
+  ['成交额前十集中度', '越高表示成交越集中在少数板块'],
+  ['资金与价格方向背离比例', '越高表示资金流向和涨跌方向不一致的板块越多'],
+  ['相对旋转图坐标', '右上：相对强且在走强；右下：相对强但在走弱；左下：相对弱且在走弱；左上：相对弱但在走强'],
+  ['行业级别', '行业板块分一级、二级、三级分开显示；概念、地域板块没有级别'],
+  ['卖压相对强度', '0–100，越高表示卖压相对近期越大；单日跳动大，看粗线的趋势'],
+  ['涨停、跌停的统计范围', '涨停、跌停个股名单以及涨停数、跌停数、炸板数、各梯队家数，都只统计沪深 A 股，不含 ST、*ST 股票和北交所'],
+  ['涨停个股的行业分布', '按涨停个股所属行业归类，不是概念题材'],
+  ['股债收益差', '越高表示股票相对国债的收益补偿越高；分位缺失表示历史样本不足'],
+  ['首板溢价', '历史观察值，不代表未来收益'],
+  ['市场预期', '第三方发布的经济数据预期值，非本平台预测'],
 ]
 
 export function Component() {
@@ -69,11 +70,11 @@ export function Component() {
           </>
         )}
 
-        <Panel title="统计口径">
+        <Panel title="指标说明">
           <Table>
-            <TableHeader><TableRow>{['指标', '定义', '来源'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+            <TableHeader><TableRow>{['指标', '怎么读'].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
             <TableBody>
-              {DEFS.map((d) => <TableRow key={d[0]}><TableCell className="whitespace-nowrap">{d[0]}</TableCell><TableCell className="min-w-64 whitespace-normal">{d[1]}</TableCell><TableCell className="whitespace-nowrap">{d[2]}</TableCell></TableRow>)}
+              {DEFS.map((d) => <TableRow key={d[0]}><TableCell className="whitespace-nowrap">{d[0]}</TableCell><TableCell className="min-w-64 whitespace-normal">{d[1]}</TableCell></TableRow>)}
             </TableBody>
           </Table>
         </Panel>

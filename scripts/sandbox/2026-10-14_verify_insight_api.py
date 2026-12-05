@@ -126,7 +126,7 @@ def run_fixture_checks():
               and "ts_code" not in json.dumps(tdata))
         st = tdata["structure"]
         check("炸板率带分子分母与定义", st["broken_board_rate"]["denominator"] ==
-              st["limit_up_count"] + st["broken_board_count"] and "炸板数" in st["broken_board_rate"]["definition"])
+              st["limit_up_count"] + st["broken_board_count"] and "炸板" in st["broken_board_rate"]["definition"])
         check("历史序列按日期升序且不插值", [h["trade_date"] for h in tdata["history"]] ==
               sorted(h["trade_date"] for h in tdata["history"]) and len(tdata["history"]) >= 5)
         pools = tdata["pools"]

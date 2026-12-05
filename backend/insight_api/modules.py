@@ -231,7 +231,7 @@ def _style_strength(rot: Any) -> Optional[Dict[str, Any]]:
         return None
     return {
         "camps": camps,
-        "definition": "强度分为阵营指数相对强度的历史评分（0–100）；序列为近 20 个交易日",
+        "definition": "强度分 0–100，越高表示这类风格相对越强；序列为近 20 个交易日",
     }
 
 
@@ -411,7 +411,7 @@ def _board_counts(summary: Any) -> Optional[Dict[str, Any]]:
         "ladder": ladder,
         "broken_board_rate": {"value": clean(broken / touched) if touched and broken is not None and limit_up is not None else None,
                               "numerator": broken, "denominator": touched,
-                              "definition": "炸板数 / (涨停数 + 炸板数)"},
+                              "definition": "炸板率越高，表示涨停后没封住、炸板的越多"},
         "limit_up_down_ratio": {"value": clean(limit_up / limit_down) if limit_down and limit_up is not None else None,
                                 "numerator": limit_up, "denominator": limit_down},
     }
@@ -559,10 +559,10 @@ async def history(up: Upstream, trade_date: Optional[str], idx_type: str, period
         else:
             open5 = pick(raw, OPEN5_FIELDS)
             open5["definition"] = {
-                "coverage_ratio": "open5_ready_count / expected_stock_count",
-                "positive_open5_ratio": "开盘5分钟累计收益>0 且数据完整的占比 (分母 open5_ready_count)",
-                "continuation_ratio": "收盘延续占比 (分母 close_ready_count)",
-                "over_response_ratio": "过度反应占比 (分母 close_ready_count)",
+                "coverage_ratio": "数据完整的股票占比，只反映数据完整程度，不代表市场表现",
+                "positive_open5_ratio": "开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍",
+                "continuation_ratio": "开盘不跌、收盘也不跌的股票占比，越高表示开盘的方向越多地保持到了收盘",
+                "over_response_ratio": "开盘不跌、收盘却下跌的股票占比",
             }
             sources.append(source_entry(DAILY, drow, "snapshot_time", None, missing_list(drow.get("missing_sources_json"))))
     except UpstreamError as e:
