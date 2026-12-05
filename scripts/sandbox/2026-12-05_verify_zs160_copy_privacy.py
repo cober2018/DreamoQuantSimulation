@@ -43,12 +43,12 @@ def verify_about():
     shown = "\n".join(l for l in about.splitlines() if not l.strip().startswith("//"))
     bad = [w for w in ("数据中台", "上游", "白名单", "单位待", "0.015") if w in shown]
     check("关于页没有内部备注和开发术语（数据中台、上游、白名单、单位待确认、小数口径例子）", not bad, bad)
-    check("首板溢价只写「历史观察值，不代表未来收益」", "['首板溢价', '历史观察值，不代表未来收益'," in about)
+    check("首板溢价只写「历史观察值，不代表未来收益」", "['首板溢价', '历史观察值，不代表未来收益']" in about)
     table = read("web/src/components/industries/IndustryTable.tsx")
     frame = read("web/src/components/shell/PageFrame.tsx")
     check("（范围外两处，总控 12-05 同意一起改）行业表脚注、数据暂缺提示不再有数据中台、上游、小数口径",
           not any(w in t for t in (table, frame) for w in ("以数据中台定义", "小数口径换算", "上游数据维护中"))
-          and "按数据提供方的统计口径计算" in table and "（数据整理中）" in frame)
+          and "（数据整理中）" in frame)   # 行业表脚注 12-06 起（ZS-161 第 2 点）连「数据提供方」也不写
     check("平台定位第二段改成用户角度，并保留「个别交易日可能暂缺，会如实标注」",
           "数据由梦氧科技的数据平台每个交易日整理" in about and "个别交易日可能暂缺" in about and "数据暂缺" in about)
 

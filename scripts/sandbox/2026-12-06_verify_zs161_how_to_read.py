@@ -1,0 +1,103 @@
+"""ZS-161（用户 12-05、12-06 反馈）：
+- 第 1 点：总览两市成交额迷你柱，最新一日不再加重（和其他柱同色），图例去掉「最新一日」。
+- 第 2 点：用户能看到的指标说明只讲怎么读（加单位、日期、范围），不写公式、排位方法、数据表名、数据商。
+运行：backend/.venv/bin/python scripts/sandbox/2026-12-06_verify_zs161_how_to_read.py
+"""
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "web/src"
+RESULTS = []
+# 不算「用户看到的指标说明」：管理后台（退款算式给管理员看）、协议隐私（法律文字）
+SKIP = ("components/admin/", "legal/")
+
+
+def check(name, ok, detail=""):
+    RESULTS.append((name, bool(ok), str(detail)))
+
+
+def read(rel):
+    return (SRC / rel).read_text(encoding="utf-8")
+
+
+def visible_lines():
+    for f in sorted(list(SRC.rglob("*.tsx")) + list(SRC.rglob("*.ts"))):
+        rel = f.relative_to(SRC).as_posix()
+        if rel.startswith(SKIP):
+            continue
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if re.match(r"\s*(//|\*|/\*)", line):
+                continue
+            yield rel, i, line.split(" // ")[0]
+
+
+def verify_bars():
+    mb = read("components/charts/MiniBars.tsx")
+    ov = read("pages/Overview.tsx")
+    check("第 1 点：迷你柱不再给最后一根换色（没有 pts.length - 1 的特殊配色）", "pts.length - 1 ?" not in mb and "--c-accent" not in mb)
+    check("第 1 点：总览图例去掉「最新一日」，保留「20 日均值」", "最新一日" not in ov and "20 日均值" in ov)
+
+
+def verify_words():
+    hits = [(r, i, l.strip()[:80]) for r, i, l in visible_lines() if re.search(r"÷|排位|东方财富|数据提供方|分母|分子", l)]
+    check("用户能看到的文字里没有「÷」「排位」「东方财富」「数据提供方」「分母」「分子」", not hits, hits)
+    formula = [(r, i, l.strip()[:80]) for r, i, l in visible_lines()
+               if re.search(r"[一-龥]\s*[=＝]\s*[一-龥（(]|−\s*10 年期", l)]
+    check("没有「指标 = 公式」式的说明文字", not formula, formula)
+
+
+def verify_pages():
+    about = read("pages/About.tsx")
+    check("About 指标说明表只有「指标 / 怎么读」两列，没有来源列和内部表名",
+          "['指标', '怎么读']" in about and "const DEFS: [string, string][]" in about
+          and not re.search(r"日表|平台计算|股票池统计", about))
+    check("About 面板标题改为「指标说明」", 'title="指标说明"' in about and "统计口径" not in about)
+    part = read("pages/Participation.tsx")
+    check("卖压相对强度说明讲怎么读（越高卖压越大、看粗线趋势）",
+          "越高表示卖压相对近期越大" in part and "看趋势用粗线" in part)
+    check("开盘五分钟、估值、底部条件、标准分的说明不再讲算法",
+          "持平按不跌算" not in part and "严格高于前收" not in part and "市净率大于 0" not in part
+          and "60% 分位" not in part and "z 分为" not in part and "标准分为 60 日标准分" not in part)
+    check("底部条件保留「越高表示该项的压力越低」（中台字段说明：三项都是 (1−压力分)×100）和后端 note",
+          "越高表示该项的压力越低" in part and "bc.note" in part)
+    check("风格强弱说明不再用后端 definition 字段", "style?.definition" not in part and "强度分 0–100" in part)
+    themes = read("pages/Themes.tsx")
+    check("题材页封板率讲怎么读；行业分布说明不再用后端字段、不提数据源",
+          "封板率越高" in themes and "theme_member_rule" not in themes and "在数据源里" not in themes
+          and "个别行业名称较短，按原样显示" in themes)
+    members = read("components/industries/IndustryMembers.tsx")
+    check("成分股表去掉列头算法悬停和「各列是怎么算的」，保留「分档由第三方划分，不代表真实账户身份」",
+          "c.description" not in members and "怎么算" not in members and "这一列的算法" not in members
+          and "由第三方划分，不代表真实账户身份" in members)
+    rrg = read("components/industries/RrgChart.tsx")
+    check("相对旋转图讲四个象限怎么读，不讲「参考表现的偏离」",
+          "右上：相对强且在走强" in rrg and "左上：相对弱但在走强" in rrg and "参考表现的偏离" not in rrg)
+    content = read("intro/content.ts")
+    check("首页、关注条不再写「口径」（/blog 占位等博客上线时再改）",
+          "数据日期和单位" in content and "口径和读法" not in content)
+
+
+def verify_backend():
+    for f in ("modules.py", "public_modules.py"):
+        src = (ROOT / "backend/insight_api" / f).read_text(encoding="utf-8")
+        check(f"{f}：导出 CSV「口径说明」列（炸板率、风格强度、开盘五分钟）改成读法，没有公式和字段名",
+              "炸板数 / (涨停数" not in src and "阵营指数相对强度" not in src and "open5_ready_count / expected" not in src
+              and "(分母 " not in src and "炸板率越高" in src and "开盘 5 分钟时上涨股票的占比" in src)
+
+
+def main():
+    verify_bars()
+    verify_words()
+    verify_pages()
+    verify_backend()
+    print("| 检查 | 结果 |\n|---|---|")
+    for name, ok, detail in RESULTS:
+        print(f"| {name} | {'✅' if ok else '❌ ' + detail} |")
+    passed = sum(ok for _, ok, _ in RESULTS)
+    print(f"\n{passed}/{len(RESULTS)} 通过")
+    raise SystemExit(0 if passed == len(RESULTS) else 1)
+
+
+if __name__ == "__main__":
+    main()
