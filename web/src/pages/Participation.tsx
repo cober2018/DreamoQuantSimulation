@@ -17,6 +17,7 @@ import { fmt, getModule, exportQuery } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { useModule, useSupplementQuery } from '@/lib/queries'
 import { useOpenText } from '@/stores/moduleAccess'
+import { isAbsent, notProvided } from '@/lib/derivGaps'
 
 // 上游 *_pct 字段已是百分数；分位为 0–100 的数值，缺失多因历史样本不足
 const num = (v: unknown): number | null => {
@@ -112,23 +113,24 @@ export function Component() {
     const hist = dhDates.map((dt) => num(dhCell(ins, dt)?.[dhMetric])).filter((v): v is number => v != null)
     const row = todayRow(ins)
     const value = dhHover == null ? num(row?.[todayKey]) : num(dhCell(ins, dhDates[dhHover])?.[dhMetric])
-    return { key: ins, label: INST_LABEL[ins] || ins, value, min: hist.length >= 2 ? Math.min(...hist) : null, max: hist.length >= 2 ? Math.max(...hist) : null, missingReason: row?.missing_reason || null }
+    return { key: ins, label: INST_LABEL[ins] || ins, value, min: hist.length >= 2 ? Math.min(...hist) : null, max: hist.length >= 2 ? Math.max(...hist) : null, absent: value == null && isAbsent(row, todayKey) }
   })
-  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。STAR50 基差为代理值不显示，不计入待更新
+  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。品种本来就没有的项（按中台 missing_reason）不计入待更新、也不计入总数
   const highlights = useMemo(() => {
     const out: { ins: string; metric: string; v: number }[] = []
-    let missing = 0
+    let missing = 0, absent = 0
     for (const ins of rulerIns) for (const m of DH_METRICS) {
-      if (ins === 'STAR50' && m.value === 'basis_zscore_60d') continue
+      if (isAbsent(todayRow(ins), TODAY_KEY[m.value])) { absent++; continue }
       const v = num(todayRow(ins)?.[TODAY_KEY[m.value]])
       if (v == null) missing++
       else if (Math.abs(v) >= 1) out.push({ ins, metric: m.value, v })
     }
     out.sort((x, y) => Math.abs(y.v) - Math.abs(x.v))
-    return { items: out, missing, total: rulerIns.length * DH_METRICS.length - (rulerIns.includes('STAR50') ? 1 : 0) }
+    return { items: out, missing, total: rulerIns.length * DH_METRICS.length - absent }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deriv, dhRows])
-  const matrixGaps = deriv.filter((r) => r.missing_reason).map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, missingReason: r.missing_reason }))
+  // 品种本来就没有的项，各写一句（原因代码不显示）；认不出的代码不写，那几格照常显示「数据待更新」
+  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_reason) })).filter((g) => g.gap)
   const dhChartData = dhDates.map((dt) => ({ date: dt, ...Object.fromEntries(rulerIns.map((ins) => [ins, num(dhCell(ins, dt)?.[dhMetric])])) }))
   const dhVals = dhChartData.flatMap((r) => rulerIns.map((i) => (r as any)[i] as number | null)).filter((v): v is number => v != null)
   const dhDomain: [number, number] = [Math.min(-3, Math.floor(Math.min(0, ...dhVals))), Math.max(3, Math.ceil(Math.max(0, ...dhVals)))]
@@ -260,8 +262,7 @@ export function Component() {
                   </div>
                 </div>
               ) : <Muted>当日衍生品标准分暂缺（{PENDING}）。</Muted>}
-              {matrixGaps.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-ink-3">{matrixGaps.map((g) => <li key={g.key}>{g.label}：{g.missingReason}</li>)}</ul>}
-              <Note>缺值显示「{PENDING}」，不按 0 处理。橙色为偏高，蓝色为偏低，颜色不代表好坏。科创50 没有对应的股指期货，基差不显示。</Note>
+              <Note>暂时缺的值显示「{PENDING}」，品种本来没有的项显示「—」，都不按 0 处理。橙色为偏高，蓝色为偏低，颜色不代表好坏。{derivNotes.map((g) => `${g.label}${g.gap!.text}。`).join('')}</Note>
             </Panel>
           </BlurFade>
         </ModuleGate>
@@ -352,7 +353,7 @@ export function Component() {
         {deriv.length > 0 && (
           <ModuleGate module="derivatives">
             <BlurFade delay={delay()} className="lg:col-span-2">
-              <Panel title="股指衍生品原始指标" hint={`原始值与标准分，缺失显示「${PENDING}」`}>
+              <Panel title="股指衍生品原始指标" hint={`原始值与标准分；暂时缺的显示「${PENDING}」，品种本来没有的显示「—」`}>
                 <div className="-mx-2 overflow-x-auto">
                   <table className="w-full min-w-[760px] text-sm">
                     <thead>
@@ -363,12 +364,13 @@ export function Component() {
                     </thead>
                     <tbody>
                       {deriv.map((r) => {
-                        const cell = (v: unknown, digits: number) => (v == null ? <span className="text-ink-3">{PENDING}</span> : fmt.num(v as number, digits))
+                        const cell = (f: string, digits: number) => (r[f] != null ? fmt.num(r[f] as number, digits)
+                          : isAbsent(r, f) ? <span className="text-ink-3" title="该品种没有这一项">—</span> : <span className="text-ink-3">{PENDING}</span>)
                         return (
                           <tr key={r.instrument} className="border-b last:border-0 transition-colors hover:bg-surface-hover">
                             <td className="px-2 py-2">{INST_LABEL[r.instrument] || r.instrument}</td>
-                            <td className={td}>{cell(r.basis_value, 3)}</td><td className={td}>{cell(r.basis_zscore_60d, 2)}</td><td className={td}>{cell(r.position_ratio, 3)}</td>
-                            <td className={td}>{cell(r.pcr_value, 3)}</td><td className={td}>{cell(r.pcr_zscore_60d, 2)}</td><td className={td}>{cell(r.oi_volume_crowding_zscore_60d, 2)}</td>
+                            <td className={td}>{cell('basis_value', 3)}</td><td className={td}>{cell('basis_zscore_60d', 2)}</td><td className={td}>{cell('position_ratio', 3)}</td>
+                            <td className={td}>{cell('pcr_value', 3)}</td><td className={td}>{cell('pcr_zscore_60d', 2)}</td><td className={td}>{cell('oi_volume_crowding_zscore_60d', 2)}</td>
                             <td className="tnum px-2 py-2">{r.basis_source_date || r.position_source_date || '—'}</td>
                           </tr>
                         )

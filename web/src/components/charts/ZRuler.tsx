@@ -19,7 +19,8 @@ export interface RulerRow {
   /** 近 60 日范围；历史不足 2 个值时不画 */
   min?: number | null
   max?: number | null
-  missingReason?: string | null
+  /** 品种本来就没有这一项（按中台 missing_reason 判断，见 lib/derivGaps）：显示「—」，不显示「数据待更新」 */
+  absent?: boolean
 }
 
 export function ZRuler({ rows, focus, onFocus }: { rows: RulerRow[]; focus: string | null; onFocus: (key: string | null) => void }) {
@@ -33,7 +34,7 @@ export function ZRuler({ rows, focus, onFocus }: { rows: RulerRow[]; focus: stri
             <li key={r.key} onPointerEnter={() => onFocus(r.key)}
               className={cn('flex items-center gap-2 rounded-[3px] px-1.5 py-1.5 text-xs transition-colors', isFocus && 'bg-accent')}>
               <span className="w-[68px] shrink-0 text-ink-2">{r.label}</span>
-              <span className="relative h-6 min-w-0 flex-1" title={r.value == null ? r.missingReason || '该项暂不提供' : undefined}>
+              <span className="relative h-6 min-w-0 flex-1" title={r.value == null ? (r.absent ? '该品种没有这一项' : '数据待更新') : undefined}>
                 <i className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full" style={{ background: r.value == null ? HATCH : 'color-mix(in srgb, var(--c-line) 40%, transparent)' }} />
                 <i className="absolute top-1/2 h-1.5 -translate-y-1/2 bg-[var(--c-ink-3)]/20" style={{ left: pos(-1), width: `${(2 / (DOMAIN * 2)) * 100}%` }} />
                 {[-2, 2].map((t) => <i key={t} className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 border-l border-dashed border-[var(--c-line-strong)]" style={{ left: pos(t) }} />)}
@@ -47,7 +48,7 @@ export function ZRuler({ rows, focus, onFocus }: { rows: RulerRow[]; focus: stri
                 )}
                 {over && <i className="absolute top-1/2 -mt-[3px] border-y-[3px] border-y-transparent" style={r.value! > 0 ? { right: -6, borderLeft: `5px solid ${HIGH}` } : { left: -6, borderRight: `5px solid ${LOW}` }} />}
               </span>
-              <span className={cn('tnum w-[84px] shrink-0 text-right', r.value == null && 'text-[11px] text-ink-3')}>{zText(r.value)}</span>
+              <span className={cn('tnum w-[84px] shrink-0 text-right', r.value == null && 'text-[11px] text-ink-3')}>{r.absent ? '—' : zText(r.value)}</span>
             </li>
           )
         })}

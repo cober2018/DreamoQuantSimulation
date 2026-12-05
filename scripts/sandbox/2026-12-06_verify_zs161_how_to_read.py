@@ -3,11 +3,15 @@
 - 第 2 点：用户能看到的指标说明只讲怎么读（加单位、日期、范围），不写公式、排位方法、数据表名、数据商。
 - 第 3 点：不带日期首次加载总览，指数 60 日走势也有数据。中台对「快照已建、视图未生成」的日子回 trade_date＋availability=unavailable＋零行，
   网关原来当成「有数据」不往前找，指数走势首次加载是空的（选了日期才正常）。
+- 第 4 点：衍生品里品种本来就没有的项（按中台 missing_reason：没有 ETF 期权、没有股指期货）显示「—」，不显示「数据待更新」、不补 0；
+  原因代码不原样显示；不在前端写死品种，品种挂牌后中台不再给代码，页面自动显示数值。
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-06_verify_zs161_how_to_read.py
 """
 import asyncio
 import importlib.util
+import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -128,7 +132,54 @@ def verify_latest_fallback():
           not _has_data(FetchResult(rows=[], issues=[], meta={"trade_date": "2026-12-05", "availability": "unavailable"})))
 
 
+NODE_GAPS = r"""
+const m = await import(process.argv[1]);
+const out = {
+  csiPcr: m.isAbsent({ pcr_value: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_value'),
+  csiPcrZ: m.isAbsent({ pcr_zscore_60d: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_zscore_60d'),
+  csiBasis: m.isAbsent({ basis_value: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'basis_value'),
+  listedLater: m.isAbsent({ pcr_value: 1.1, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_value'),
+  starBasis: m.isAbsent({ basis_value: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'basis_value'),
+  starPos: m.isAbsent({ position_ratio: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'position_ratio'),
+  starOi: m.isAbsent({ oi_volume_crowding_zscore_60d: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'oi_volume_crowding_zscore_60d'),
+  starPcr: m.isAbsent({ pcr_value: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'pcr_value'),
+  otherIns: m.isAbsent({ pcr_value: null, missing_reason: 'csi2000_etf_option_not_listed' }, 'pcr_value'),
+  unknownCode: m.isAbsent({ pcr_value: null, missing_reason: 'upstream_timeout' }, 'pcr_value'),
+  noCode: m.isAbsent({ pcr_value: null, missing_reason: null }, 'pcr_value'),
+  textOpt: m.notProvided('csi1000_etf_option_not_listed')?.text,
+};
+console.log(JSON.stringify(out));
+"""
+
+
+def verify_deriv_gaps():
+    ts = SRC / "lib/derivGaps.ts"
+    r = subprocess.run(["node", "--input-type=module", "-e", NODE_GAPS, str(ts)], capture_output=True, text=True)
+    try:
+        o = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        check("第 4 点：derivGaps 能在 node 里运行", False, r.stderr[-300:])
+        return
+    check("第 4 点：没有 ETF 期权的品种，认沽认购比和它的标准分算「本来没有」，基差不算",
+          o["csiPcr"] and o["csiPcrZ"] and not o["csiBasis"], o)
+    check("第 4 点：没有股指期货（*_proxy_*）的品种，基差、持仓比、成交持仓比算「本来没有」，认沽认购比不算",
+          o["starBasis"] and o["starPos"] and o["starOi"] and not o["starPcr"], o)
+    check("第 4 点：按代码判断，不写死品种（别的品种给同样代码也认）；有数值就显示数值（挂牌后自动显示）",
+          o["otherIns"] and not o["listedLater"], o)
+    check("第 4 点：认不出的代码、没有代码，都当暂时缺（显示「数据待更新」）", not o["unknownCode"] and not o["noCode"], o)
+    check("第 4 点：说明文字讲人话", o["textOpt"] == "没有对应的 ETF 期权，认沽认购比不显示", o["textOpt"])
+    part = read("pages/Participation.tsx")
+    ruler = read("components/charts/ZRuler.tsx")
+    check("第 4 点：页面不再原样显示原因代码，不再写死 STAR50",
+          "g.missingReason" not in part and "matrixGaps" not in part and "'STAR50' &&" not in part
+          and "ins === 'STAR50'" not in part and "missingReason" not in ruler)
+    check("第 4 点：原始指标表和常态尺对本来没有的项显示「—」，暂时缺的仍显示「数据待更新」，不补 0",
+          "isAbsent(r, f) ? <span" in part and "{PENDING}" in part and "r.absent ? '—' : zText(r.value)" in ruler
+          and "?? 0" not in part.split("const cell")[1][:300])
+
+
 def main():
+    verify_deriv_gaps()
     verify_latest_fallback()
     verify_bars()
     verify_words()
