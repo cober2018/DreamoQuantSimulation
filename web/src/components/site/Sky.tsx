@@ -1,5 +1,5 @@
 // 首屏「市场星图」：画布、静态底纹、DOM 标签层。画图和标签避让都在 intro/starfield.js 里（原样搬自旧版），这里只负责挂载、传数据、接点击。
-// 星座 = 六个数据页，星 = 指标；亮星只有四颗，数值取样例最后一天，点击标签回到第二屏对应的格子。
+// 星座 = 五个数据页，星 = 指标；亮星只有四颗，数值取样例最后一天，点击标签回到第二屏对应的格子。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AT, BRIGHT, EXTRA, INDICATORS, SITE_PAGES, type TileKey } from '@/intro/content'
 import '@/intro/landing.css'

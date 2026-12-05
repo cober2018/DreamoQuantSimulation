@@ -5,7 +5,7 @@ export const HERO = {
   eyebrow: 'A 股盘后数据 · 按交易日更新',
   title: '知数星耀',
   lead: ['盘后数据，每个数字', '都带着它的历史。'],
-  desc: '指数与涨跌家数、成交与参与度、行业板块、涨停题材、未来事件日程，六个数据页按交易日更新。每项指标给出当日值和历史曲线，可以对比，可以按交易日回看。每个数字标出数据日期和口径，只描述市场状态，不预测涨跌。',
+  desc: '指数与涨跌家数、成交与参与度、行业板块、涨停题材、未来事件日程，五个数据页按交易日更新。每项指标给出当日值和历史曲线，可以对比，可以按交易日回看。每个数字标出数据日期和口径，只描述市场状态，不预测涨跌。',
 }
 
 export const DEMO_HEAD = {
@@ -13,28 +13,26 @@ export const DEMO_HEAD = {
   title: ['拖动日期，', '回到那一个交易日。'],
 }
 
-// 六个数据页的介绍（去掉「今日要点」）
+// 五个数据页的介绍（去掉「今日要点」）
 export const PAGE_TEXT: Record<string, string> = {
   overview: '主要指数涨跌、涨跌家数、成交额，以及数据来源与覆盖情况。',
   participation: '成交参与度分位、主动卖出占比、股债收益差观察、衍生品持仓统计、风格强弱。',
   industries: '行业、概念、地域板块的涨跌、成交、换手、资金净流入，以及近期序列。',
   themes: '涨停和炸板数、连板梯队、首次封板时间分布、股票池计数。',
-  history: '按日期回看以上数据，以及开盘五分钟统计。',
   calendar: '未来两周的宏观数据和事件日程。',
 }
 export const SITE_PAGES = PAGES.map((p) => ({ ...p, text: PAGE_TEXT[p.key] }))
 
 // 星图：星座 = 数据页，星 = 观察指标。位置、指标名照旧版 Landing.vue 原样搬来
-export const AT: Record<string, [number, number]> = { overview: [0.2, 0.2], participation: [0.6, 0.1], industries: [0.92, 0.42], themes: [0.74, 0.86], history: [0.34, 0.88], calendar: [0.08, 0.6] }
+export const AT: Record<string, [number, number]> = { overview: [0.2, 0.2], participation: [0.6, 0.1], industries: [0.92, 0.42], themes: [0.74, 0.86], calendar: [0.08, 0.6] }
 export const INDICATORS: Record<string, string[]> = {
   overview: ['指数涨跌幅', '涨跌家数', '两市成交额'],
   participation: ['成交额历史分位', '主动卖出占比', '股债收益差', '衍生品统计', '风格强弱分', '涨停结构'],
   industries: ['资金净流入', '站上 20 日线比例', '扩散度', '相对强弱'],
   themes: ['涨停数', '炸板数', '连板梯队', '首次封板时间'],
-  history: ['开盘五分钟统计', '历史回看'],
   calendar: ['宏观数据', '央行利率决定'],
 }
-export const EXTRA: Record<string, string[]> = { overview: ['上涨占比'], industries: ['换手率', '成交额占比', '新高比例'], themes: ['封板率', '股票池计数'], history: ['开盘五分钟上涨占比'], calendar: ['事件重要性', '前值与预期'] }
+export const EXTRA: Record<string, string[]> = { overview: ['上涨占比'], industries: ['换手率', '成交额占比', '新高比例'], themes: ['封板率', '股票池计数'], calendar: ['事件重要性', '前值与预期'] }
 // 亮星只有这四颗，对应第二屏的四个格子
 export type TileKey = 'turnover' | 'upRatio' | 'limitUp' | 'seal'
 export const BRIGHT: Record<string, TileKey> = { 两市成交额: 'turnover', 上涨占比: 'upRatio', 涨停数: 'limitUp', 封板率: 'seal' }

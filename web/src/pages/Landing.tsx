@@ -1,4 +1,4 @@
-// 官网首页：首屏星图、历史曲线演示、六个数据页、关注入口。登录前能看，不请求数据接口（只读试用截止日）。
+// 官网首页：首屏星图、历史曲线演示、五个数据页、关注入口。登录前能看，不请求数据接口（只读试用截止日）。
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { BlurFade } from '@/components/fx/blur-fade'
@@ -109,7 +109,7 @@ export function Component() {
         </section>
 
         <section id="pages" className={`${WRAP} pb-[var(--s-8)]`} aria-labelledby="pages-h">
-          <h2 id="pages-h" className="text-[clamp(24px,2.6vw,34px)] font-normal leading-[1.2]" style={{ fontFamily: 'var(--font-display)' }}>六个数据页，按交易日更新</h2>
+          <h2 id="pages-h" className="text-[clamp(24px,2.6vw,34px)] font-normal leading-[1.2]" style={{ fontFamily: 'var(--font-display)' }}>五个数据页，按交易日更新</h2>
           <GlowHover className="mt-[var(--s-6)] grid grid-cols-3 border-l border-t border-[var(--c-line)] max-[1099px]:grid-cols-2 max-[639px]:grid-cols-1" maskSize={420} glowIntensity={0.08}
             items={SITE_PAGES.map((p, i) => ({
               id: p.key,
