@@ -5,15 +5,25 @@ import { APPEAR_WINDOW, appear, collapseKeeping } from '@/lib/expand'
 import { useReducedMotionLive } from '@/lib/motion'
 
 // 梯队看板（涨停、跌停共用）：最高档在上、首档在下；每档一行 = 档名、家数、短条、个股名称标签。
-// 名单取自接口 stocks[]（代码、名称、当日涨跌幅、首次封板时间），顺序用接口给的，前端不重排；接口没给名单时只显示家数和短条。
-// 档名、连续天数都以接口为准，前端不推算。首次封板时间数据源没给时留空（跌停个股通常没有），不写「数据待更新」。
-export interface TierStock { stock_code?: string; stock_name?: string; change_pct?: number | null; first_seal_time?: string | null }
+// 名单取自接口 stocks[]（代码、名称、当日涨跌幅、连板数、首次封板、最近封板），顺序用接口给的，前端不重排；接口没给名单时只显示家数和短条。
+// 档名以接口为准，前端不推算。封板时间没给时留空，不写 0、也不写「数据待更新」。最近封板和首次相同的只显示一次。
+export interface TierStock {
+  stock_code?: string
+  stock_name?: string
+  change_pct?: number | null
+  limit_times?: number | null
+  first_seal_time?: string | null
+  last_seal_time?: string | null
+}
 export interface Tier { tier: string; count: number | null; stocks?: TierStock[] | null }
 
 const FOLD = 12
 
 const pctText = (v: number | null | undefined) => (v == null ? null : `${v > 0 ? '+' : ''}${v.toFixed(2)}%`)
-const stockTip = (s: TierStock) => [s.stock_name, s.stock_code, pctText(s.change_pct), s.first_seal_time ? `首封 ${s.first_seal_time}` : null].filter(Boolean).join(' · ')
+const clock = (v: string | null | undefined) => (v ? v.slice(0, 5) : null)
+const stockTip = (s: TierStock) => [s.stock_name, s.stock_code, pctText(s.change_pct),
+  s.first_seal_time ? `首封 ${s.first_seal_time}` : '首封 —',
+  s.last_seal_time ? `最近封板 ${s.last_seal_time}` : '最近封板 —'].filter(Boolean).join(' · ')
 
 export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Tier[]; kind: 'up' | 'down'; keyword: string; label: string; onExpand?: () => void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -65,7 +75,8 @@ export function TierBoard({ tiers, kind, keyword, label, onExpand }: { tiers: Ti
                         <span>{s.stock_name || s.stock_code || '—'}</span>
                         {s.stock_name && s.stock_code && <span className="tnum text-[10px] text-ink-3">{s.stock_code}</span>}
                         {s.change_pct != null && <span className={cn('tnum', s.change_pct > 0 ? 'text-up' : s.change_pct < 0 ? 'text-down' : '')}>{pctText(s.change_pct)}</span>}
-                        {s.first_seal_time && <span className="tnum text-[10px] text-ink-3">{s.first_seal_time.slice(0, 5)}</span>}
+                        {clock(s.first_seal_time) && <span className="tnum text-[10px] text-ink-3">{clock(s.first_seal_time)}</span>}
+                        {clock(s.last_seal_time) && s.last_seal_time !== s.first_seal_time && <span className="tnum text-[10px] text-ink-3">{clock(s.last_seal_time)}</span>}
                       </span>
                     )
                   })}
