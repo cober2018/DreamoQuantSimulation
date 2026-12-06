@@ -2,7 +2,7 @@
 // 文章页：标题、日期、「首发于公众号 知数Talk · 原文日期」、正文、免责。没有文章时列表页显示「文章整理中」并加 noindex。
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
 import { DocsLayout, type NavGroup } from '@/components/docs/DocsLayout'
 import { EmptyState } from '@/components/site/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -54,6 +54,8 @@ function List() {
 }
 
 function Post({ p }: { p: Doc }) {
+  // 上一篇 / 下一篇按列表页顺序（新的在前）
+  const i = POSTS.indexOf(p), prev = POSTS[i - 1], next = POSTS[i + 1]
   return (
     <DocsLayout groups={NAV} headings={p.headings} navLabel="文章列表" searchLabel="搜索文章标题">
       <div className="mx-auto max-w-[760px]">
@@ -65,6 +67,12 @@ function Post({ p }: { p: Doc }) {
         <p className="mt-4 text-[length:var(--fs-lg)] leading-[var(--lh-loose)] text-ink-2">{p.meta.summary}</p>
         <article className="doc-body mt-8" dangerouslySetInnerHTML={{ __html: p.html }} />
         <p className="mt-10 border-t border-[var(--c-line)] pt-4 text-[length:var(--fs-xs)] leading-relaxed text-ink-3">{BLOG_DISCLAIMER}</p>
+        <nav aria-label="上一篇和下一篇" className="mt-6 grid gap-3 sm:grid-cols-2">
+          {prev ? <Link to={`/blog/${prev.slug}`} className="rounded-[var(--r-3)] border border-[var(--c-line)] p-4 hover:border-[var(--c-line-strong)]">
+            <span className="flex items-center gap-1 text-[length:var(--fs-xs)] text-ink-3"><ArrowLeft size={13} />上一篇</span><span className="mt-1 block">{prev.meta.title}</span></Link> : <span />}
+          {next && <Link to={`/blog/${next.slug}`} className="rounded-[var(--r-3)] border border-[var(--c-line)] p-4 text-right hover:border-[var(--c-line-strong)]">
+            <span className="flex items-center justify-end gap-1 text-[length:var(--fs-xs)] text-ink-3">下一篇<ArrowRight size={13} /></span><span className="mt-1 block">{next.meta.title}</span></Link>}
+        </nav>
         <Link to="/blog" className="mt-6 inline-flex items-center gap-1 text-[length:var(--fs-sm)] text-primary"><ArrowLeft size={14} />全部文章</Link>
       </div>
     </DocsLayout>
