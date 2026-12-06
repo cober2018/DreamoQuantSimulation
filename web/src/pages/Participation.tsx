@@ -115,7 +115,7 @@ export function Component() {
     const value = dhHover == null ? num(row?.[todayKey]) : num(dhCell(ins, dhDates[dhHover])?.[dhMetric])
     return { key: ins, label: INST_LABEL[ins] || ins, value, min: hist.length >= 2 ? Math.min(...hist) : null, max: hist.length >= 2 ? Math.max(...hist) : null, absent: value == null && isAbsent(row, todayKey) }
   })
-  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。品种本来就没有的项（按中台 missing_reason）不计入待更新、也不计入总数
+  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。品种本来就没有的项（按网关 missing_code）不计入待更新、也不计入总数
   const highlights = useMemo(() => {
     const out: { ins: string; metric: string; v: number }[] = []
     let missing = 0, absent = 0
@@ -129,8 +129,9 @@ export function Component() {
     return { items: out, missing, total: rulerIns.length * DH_METRICS.length - absent }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deriv, dhRows])
-  // 品种本来就没有的项，各写一句（原因代码不显示）；认不出的代码不写，那几格照常显示「数据待更新」
-  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_reason) })).filter((g) => g.gap)
+  // 品种本来就没有的项，各写一句（按 missing_code；不显示原因文字）；没有代码的不写，那几格照常显示「数据待更新」
+  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_code), row: r }))
+    .filter((g) => g.gap && g.gap.fields.some((f) => isAbsent(g.row, f)))  // 有代码但数值都在（如旧的代理数据）时不写这句
   const dhChartData = dhDates.map((dt) => ({ date: dt, ...Object.fromEntries(rulerIns.map((ins) => [ins, num(dhCell(ins, dt)?.[dhMetric])])) }))
   const dhVals = dhChartData.flatMap((r) => rulerIns.map((i) => (r as any)[i] as number | null)).filter((v): v is number => v != null)
   const dhDomain: [number, number] = [Math.min(-3, Math.floor(Math.min(0, ...dhVals))), Math.max(3, Math.ceil(Math.max(0, ...dhVals)))]

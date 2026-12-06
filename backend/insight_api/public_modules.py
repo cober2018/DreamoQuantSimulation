@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from .content_scope import gap
 from .modules import (
-    CALENDAR_FIELDS, DERIVATIVE_FIELDS, DERIVATIVE_HISTORY_FIELDS, ERP_FIELDS, FIELD_UNITS, IDX_TYPES, INDUSTRY_FIELDS, LIMIT_UP_FIELDS,
+    CALENDAR_FIELDS, DERIVATIVE_FIELDS, derivative_missing_code, DERIVATIVE_HISTORY_FIELDS, ERP_FIELDS, FIELD_UNITS, IDX_TYPES, INDUSTRY_FIELDS, LIMIT_UP_FIELDS,
     OPEN5_FIELDS, PARTICIPATION_OBS_FIELDS, SEAL_BUCKETS, SERIES_FIELDS, SMART_MONEY_FACTOR_KEYS, STYLE_CAMP_FIELDS,
     VALUATION_FIELDS, _bottom_conditions, _ratio, structure_stats,
 )
@@ -283,9 +283,10 @@ async def participation(up: Upstream, trade_date: Optional[str]) -> Dict[str, An
     try:
         der = await _get(up, DERIVATIVES, td)
         issues.extend(der.issues)
-        blocks["derivatives"] = [pick({**m, "oi_volume_crowding_zscore_60d": m.get("oi_volume_ratio_zscore_60d"),
-                                       "missing_reason": _reason_text(m.get("missing_reason"))},
-                                      DERIVATIVE_FIELDS) for m in der.rows if isinstance(m, dict)]
+        blocks["derivatives"] = [{**pick({**m, "oi_volume_crowding_zscore_60d": m.get("oi_volume_ratio_zscore_60d"),
+                                          "missing_reason": _reason_text(m.get("missing_reason"))}, DERIVATIVE_FIELDS),
+                                  "missing_code": derivative_missing_code(m.get("missing_reason"))}
+                                 for m in der.rows if isinstance(m, dict)]
     except UpstreamError:
         gaps.append(gap("CNT-010", "derivatives_matrix_json 缺失或无法解析"))
         blocks["derivatives"] = []
@@ -293,8 +294,10 @@ async def participation(up: Upstream, trade_date: Optional[str]) -> Dict[str, An
     try:
         dh = await _get(up, DERIVATIVES_HISTORY, td, sessions="60")
         issues.extend(dh.issues)
-        blocks["derivatives_history"] = [pick({**m, "missing_reason": _reason_text(m.get("missing_reason"))},
-                                              DERIVATIVE_HISTORY_FIELDS) for m in dh.rows if isinstance(m, dict)]
+        blocks["derivatives_history"] = [{**pick({**m, "missing_reason": _reason_text(m.get("missing_reason"))},
+                                                 DERIVATIVE_HISTORY_FIELDS),
+                                          "missing_code": derivative_missing_code(m.get("missing_reason"))}
+                                         for m in dh.rows if isinstance(m, dict)]
     except UpstreamError:
         gaps.append(gap("CNT-010", "衍生品标准分历史不可用"))
         blocks["derivatives_history"] = []
