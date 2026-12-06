@@ -18,6 +18,7 @@ import { useCan } from '@/lib/auth'
 import { useModule, useSupplementQuery } from '@/lib/queries'
 import { useOpenText } from '@/stores/moduleAccess'
 import { isAbsent, notProvided } from '@/lib/derivGaps'
+import { nullStretches, stretchNote } from '@/lib/gaps'
 
 // 上游 *_pct 字段已是百分数；分位为 0–100 的数值，缺失多因历史样本不足
 const num = (v: unknown): number | null => {
@@ -27,6 +28,8 @@ const num = (v: unknown): number | null => {
 }
 const pctPoint = (v: unknown) => (num(v) == null ? '—' : `${num(v)!.toFixed(2)}%`)
 const pp = (v: unknown) => (num(v) == null ? '—' : `${num(v)! > 0 ? '+' : ''}${num(v)!.toFixed(2)} pp`)
+// history 视图的卖出占比是百分数（52.3），observation 的 active_sell_ratio 是比例（0.523）；回看时换成比例，和当日值同一格式
+const pctToRatio = (v: unknown) => { const n = num(v); return n == null ? null : n / 100 }
 const PENDING = '数据待更新'
 const pctFmt = { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 } as const
 
@@ -58,6 +61,18 @@ const movingMean = (vals: (number | null)[], n: number) => vals.map((_, i) => {
   const w = vals.slice(Math.max(0, i - n + 1), i + 1).filter((v): v is number => v != null)
   return i >= n - 1 && w.length >= 3 ? +(w.reduce((a, b) => a + b, 0) / w.length).toFixed(1) : null
 })
+// 纵轴范围：按数值本身的高低定上下限并留一点边，再取整到好看的刻度（1 / 2 / 5 × 10ⁿ）。波动小的序列从 0 起画会压成一条直线
+// 比较时留一点容差：0.2 ÷ 0.1 在浮点里略大于 2，不留容差会跳到 0.5 这一档
+const niceStep = (x: number) => { const m = 10 ** Math.floor(Math.log10(x)); const n = x / m; return (n <= 1.000000001 ? 1 : n <= 2.000000001 ? 2 : n <= 5.000000001 ? 5 : 10) * m }
+const niceDomain = (vals: number[]): { domain: [number, number]; decimals: number } | null => {
+  if (vals.length < 2) return null
+  const lo = Math.min(...vals), hi = Math.max(...vals)
+  const span = hi - lo || Math.max(Math.abs(hi) * 0.1, 0.1)
+  const step = niceStep(span / 4)
+  const fix = (v: number) => +v.toFixed(10)
+  return { domain: [fix(Math.floor((lo - span * 0.05) / step) * step), fix(Math.ceil((hi + span * 0.05) / step) * step)],
+    decimals: Math.max(0, -Math.floor(Math.log10(step))) }
+}
 
 const Note = ({ children }: { children: ReactNode }) => <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{children}</p>
 const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-ink-3">{children}</p>
@@ -77,6 +92,9 @@ export function Component() {
   const dhLit = dhHot ?? dhFocus
   const [styleHot, setStyleHot] = useState<string | null>(null)
   const [o5Hover, setO5Hover] = useState<number | null>(null)
+  // 参与热度、卖压两个面板各自共用回看（12-06 用户报：参与热度不能交互、看不到历史；卖压缓和程度、近 3 日卖压趋势没有历史）
+  const [heatHover, setHeatHover] = useState<number | null>(null)
+  const [spHover, setSpHover] = useState<number | null>(null)
   const { env, loading, load } = useModule('participation', { trade_date: tradeDate || undefined })
   const ready = !!env.trade_date
   const partHist = (useSupplementQuery('participation_history', env.trade_date, ready).data?.rows || []) as any[]
@@ -87,13 +105,44 @@ export function Component() {
   const open5Hist = ((useSupplementQuery('open5_history', env.trade_date, ready && canOpen5).data?.rows || []) as any[]).slice().sort((a, b) => String(a.trade_date).localeCompare(String(b.trade_date)))
   const o5Row = o5Hover == null ? open5 : open5Hist[o5Hover] ?? open5
   const o5Partial = open5?.coverage_ratio != null && open5.coverage_ratio < 1
+  // 覆盖不全时写明差在哪：中台把每只股票分成计入（开盘头 5 分钟分钟线齐全、且前 20 个交易日都有有效的开盘成交额）、
+  // 不完整、没有分钟线三种，只有计入的算进分子。「不完整」有两种：不足 5 根，或 5 根齐全但 20 日量能基准不够
+  // （12-06 中台核对 12-04：151 只不完整的都属于后一种，不是漏采）。应覆盖数减去有开盘分钟记录的数，是当天没有记录的股票数
+  const o5Uncovered = (() => {
+    const expected = num(open5?.expected_stock_count), observed = num(open5?.open5_observed_count)
+    const none = expected != null && observed != null ? expected - observed : null
+    const inc = num(open5?.open5_incomplete_count), un = num(open5?.open5_unavailable_count)
+    return [
+      inc != null && inc > 0 ? `开盘分钟线不完整的 ${fmt.num(inc, 0)} 只（不足 5 根，或 20 日量能基准不够）` : '',
+      un != null && un > 0 ? `没有分钟线的 ${fmt.num(un, 0)} 只` : '',
+      none != null && none > 0 ? `没有开盘分钟记录的 ${fmt.num(none, 0)} 只` : '',
+    ].filter(Boolean).join('、')
+  })()
   // 卖压相对强度是 20 日分位，单日跳动大；叠一条 5 日均值看趋势
   const pressureRaw = partHist.map((r) => num(r.selling_pressure_pct))
   const pressureMean = movingMean(pressureRaw, 5)
   const pressureData = partHist.map((r, i) => ({ date: r.date, raw: pressureRaw[i], mean: pressureMean[i] }))
+  // 走势图里连续缺数的区间写在图下，不让人以为是图坏了。中台 history 视图不返回 data_status=missing 的日子
+  // （网关按交易日历补出缺口行，这里显示的是单个值为空的日子）
+  const pressureGap = stretchNote(nullStretches(partHist.map((r) => r.date), pressureRaw))
+  // 股权风险补偿的纵轴按数值范围缩放；全部相同或只有一个点时不指定范围
+  const compAxis = niceDomain(compHist.map((r) => num(r.compensation_pct)).filter((v): v is number => v != null))
 
   const d = env.data
   const obs = d?.participation_observation || {}
+  // 回看某一天时三张卡的值都取那一天的 history 行；最新一日（与 observation 同一天）取 observation 的原值
+  const heatRow = heatHover == null ? undefined : partHist[heatHover]
+  const heatLatest = heatHover == null || heatRow?.date === obs.trade_date
+  const spRow = spHover == null ? undefined : partHist[spHover]
+  const spLatest = spHover == null || spRow?.date === obs.trade_date
+  const spDate = spHover == null ? obs.trade_date : spRow?.date
+  const sellShare = spLatest ? num(obs.active_sell_ratio) : pctToRatio(spRow?.selling_share_reference_pct)
+  const spChange1 = spLatest ? num(obs.sell_pressure_change_1d) : num(spRow?.sell_pressure_change_1d)
+  const spChange3 = spLatest ? num(obs.sell_pressure_change_3d) : num(spRow?.sell_pressure_change_3d)
+  const spSeries1 = partHist.map((r) => num(r.sell_pressure_change_1d))
+  const spSeries3 = partHist.map((r) => num(r.sell_pressure_change_3d))
+  // 有效点不足 2 个就不画迷你图（网关还没发、或中台这两天没给值时，卡片下方不留一块空白）
+  const spark = (s: (number | null)[]) => (s.filter((v) => v != null).length >= 2 ? s : undefined)
   const erp = d?.erp || {}
   const deriv: any[] = d?.derivatives || []
   const val = d?.valuation || {}
@@ -155,34 +204,37 @@ export function Component() {
         <ModuleGate module="observation">
           <BlurFade delay={delay()} className="lg:col-span-2">
             {/* 12-04 用户要求：两市成交额只在市场总览看（卡片柱子带 20 日均值），这里不再重复放成交额和它的柱图 */}
-            <Panel title={<>参与热度<DateTag date={obs.trade_date} pageDate={env.trade_date} /></>} hint="参与是在升温还是降温，低参与持续了几天">
+            <Panel title={<>参与热度<DateTag date={obs.trade_date} pageDate={env.trade_date} /></>} hint="参与是在升温还是降温，低参与持续了几天"
+              action={partHist.length > 1 ? <DayChip hover={heatHover} date={heatHover == null ? obs.trade_date : heatRow?.date} /> : undefined}>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <IndGate ind="participation.observation.amount_ratio_20d">
-                  <TrendTile label="成交额 / 前 20 日中位数" unit="倍" value={num(obs.amount_ratio_20d)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} series={partHist.map((r) => r.relative_turnover)} />
+                  <TrendTile label="成交额 / 前 20 日中位数" unit="倍" value={heatLatest ? num(obs.amount_ratio_20d) : num(heatRow?.relative_turnover)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} series={partHist.map((r) => r.relative_turnover)} hover={heatHover} onHover={setHeatHover} />
                 </IndGate>
                 <IndGate ind="participation.observation.participation_pctile_60d">
-                  <TrendTile label="成交额分位（60 日）" value={num(obs.participation_pctile_60d)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" series={partHist.map((r) => r.recent_position_pct)} />
+                  <TrendTile label="成交额分位（60 日）" value={heatLatest ? num(obs.participation_pctile_60d) : num(heatRow?.recent_position_pct)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" series={partHist.map((r) => r.recent_position_pct)} hover={heatHover} onHover={setHeatHover} />
                 </IndGate>
                 <IndGate ind="participation.observation.low_participation_streak">
-                  <TrendTile label="低参与连续天数" unit="交易日" value={num(obs.low_participation_streak)} format={{ maximumFractionDigits: 0 }} series={partHist.map((r) => r.low_participation_days)} />
+                  <TrendTile label="低参与连续天数" unit="交易日" value={heatLatest ? num(obs.low_participation_streak) : num(heatRow?.low_participation_days)} format={{ maximumFractionDigits: 0 }} series={partHist.map((r) => r.low_participation_days)} hover={heatHover} onHover={setHeatHover} />
                 </IndGate>
               </div>
+              {partHist.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {partHist.length} 个交易日中的任意一天，三张卡一起回到那一天。</p>}
             </Panel>
           </BlurFade>
         </ModuleGate>
 
         <ModuleGate module="observation">
           <BlurFade delay={delay()}>
-            <Panel title="卖压相对强度" hint="抛售压力在高位还是低位，最近是增强还是缓和" className="h-full">
+            <Panel title="卖压相对强度" hint="抛售压力在高位还是低位，最近是增强还是缓和" className="h-full"
+              action={partHist.length > 1 ? <DayChip hover={spHover} date={spDate} /> : undefined}>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <IndGate ind="participation.observation.active_sell_ratio">
-                  <TrendTile label="主动卖出占比" value={num(obs.active_sell_ratio)} format={pctFmt} series={partHist.map((r) => r.selling_share_reference_pct)} />
+                  <TrendTile label="主动卖出占比" value={sellShare} format={pctFmt} series={partHist.map((r) => r.selling_share_reference_pct)} hover={spHover} onHover={setSpHover} />
                 </IndGate>
                 <IndGate ind="participation.observation.sell_pressure_change_1d">
-                  <TrendTile label="卖压缓和程度（1 日变化，正值为缓和）" text={num(obs.sell_pressure_change_1d) == null ? '—' : fmt.signed(obs.sell_pressure_change_1d, 3)} />
+                  <TrendTile label="卖压缓和程度（1 日变化，正值为缓和）" text={spChange1 == null ? '—' : fmt.signed(spChange1, 3)} series={spark(spSeries1)} hover={spHover} onHover={setSpHover} />
                 </IndGate>
                 <IndGate ind="participation.observation.sell_pressure_change_3d">
-                  <TrendTile label="近 3 日卖压趋势（斜率，正值为缓和）" text={num(obs.sell_pressure_change_3d) == null ? '—' : fmt.signed(obs.sell_pressure_change_3d, 4)} />
+                  <TrendTile label="近 3 日卖压趋势（斜率，正值为缓和）" text={spChange3 == null ? '—' : fmt.signed(spChange3, 4)} series={spark(spSeries3)} hover={spHover} onHover={setSpHover} />
                 </IndGate>
               </div>
               {partHist.length > 0 && (
@@ -193,10 +245,12 @@ export function Component() {
                   </div>
                   <SeriesChart data={pressureData} xKey="date" height={200}
                     series={[{ key: 'raw', label: '每日值', color: 'var(--c-viz-5)', type: 'line', opacity: 0.45, width: 1 }, { key: 'mean', label: '5 日均值', color: 'var(--c-viz-1)', type: 'line', width: 2.6 }]}
-                    yDomain={[0, 100]} refLines={[{ y: 30 }, { y: 70 }]} xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => v.toFixed(1)} axisFormat={(v) => String(Math.round(v))} />
+                    yDomain={[0, 100]} refLines={[{ y: 30 }, { y: 70 }]} onHover={setSpHover}
+                    xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => v.toFixed(1)} axisFormat={(v) => String(Math.round(v))} />
+                  {pressureGap && <p className="mt-2 text-[11px] text-ink-3">{pressureGap}</p>}
                 </div>
               )}
-              <Note>卖压相对强度 0–100，越高表示卖压相对近期越大，不是卖出占比本身。单日数值跳动大，看趋势用粗线（5 日均值），细线是每日值。</Note>
+              <Note>卖压相对强度 0–100，越高表示卖压相对近期越大，不是卖出占比本身。单日数值跳动大，看趋势用粗线（5 日均值），细线是每日值。{partHist.length > 1 && `移到卡片或曲线上可回看近 ${partHist.length} 个交易日中的任意一天。`}</Note>
             </Panel>
           </BlurFade>
         </ModuleGate>
@@ -219,9 +273,9 @@ export function Component() {
               </div>
               {compHist.length > 0 && (
                 <div className="mt-4">
-                  <div className="mb-1 text-[11px] text-ink-3">股权风险补偿（逐日）· 单位：%</div>
+                  <div className="mb-1 text-[11px] text-ink-3">股权风险补偿（逐日）· 单位：%{compAxis && ' · 纵轴按数值范围缩放，不从 0 起画'}</div>
                   <SeriesChart data={compHist} xKey="date" height={170} series={[{ key: 'compensation_pct', label: '股权风险补偿', color: 'var(--c-viz-2)', type: 'line' }]}
-                    xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => `${v.toFixed(2)}%`} axisFormat={(v) => v.toFixed(1)} />
+                    yDomain={compAxis?.domain} xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => `${v.toFixed(2)}%`} axisFormat={(v) => v.toFixed(compAxis?.decimals ?? 1)} />
                 </div>
               )}
             </Panel>
@@ -317,8 +371,8 @@ export function Component() {
                   )
                 })}
               </div>
-              {o5Partial && <p className="mt-3 text-xs text-ink-3">当日覆盖不全（覆盖率低于 100%），数值仅供参考。</p>}
-              <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率只反映数据完整程度，不代表市场表现。</Note>
+              {o5Partial && <p className="mt-3 text-xs text-ink-3">当日覆盖不全：应覆盖 {fmt.num(open5.expected_stock_count, 0)} 只，开盘头 5 分钟数据可用的有 {fmt.num(open5.open5_ready_count, 0)} 只（覆盖率 {((open5.coverage_ratio as number) * 100).toFixed(1)}%）{o5Uncovered && `；${o5Uncovered}不计入`}，数值仅供参考。</p>}
+              <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率是开盘头 5 分钟数据可用的股票数（分钟线齐全，且 20 日量能基准够用）占全部上市股票数的比例，只反映数据完整程度，不代表市场表现。</Note>
             </Panel>
           </BlurFade>
         )}

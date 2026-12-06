@@ -56,13 +56,16 @@ def gateway():
         return await sup.load(up, "participation_history", "2026-12-04")
     got = asyncio.run(run())
     fields = sup.SUPPLEMENT["participation_history"]["fields"]
+    # 12-06 补充：网关把中台的 pressure_change_pp / pressure_trend_pp 换算成 observation 口径的两个字段对外（spec["derived"]），
+    # 这两个中台字段本身不出网关。对外白名单 = fields 去掉这两个 + derived；其余中台字段照旧不外露
+    out_fields = (set(fields) - {"pressure_change_pp", "pressure_trend_pp"}) | set(sup.SUPPLEMENT["participation_history"].get("derived", []))
     check("网关 participation_history 请求 recent_position_pct", "recent_position_pct" in fields, fields)
     check("请求的字段都在 insight-svip-v1 授权范围里（不会整条 403）", set(fields) <= AUTHORIZED, sorted(set(fields) - AUTHORIZED))
     out = got.get("rows") or []
     check("走网关拿到 5 行，每行带 recent_position_pct", len(out) == 5 and all("recent_position_pct" in r for r in out), (got.get("reason"), out[:1]))
     check("最后一行 12-04 = 88.33，和页面当日值 88.3 是同一个数", out and out[-1].get("date") == "2026-12-04" and out[-1].get("recent_position_pct") == 88.33, out[-1:] if out else None)
     check("1.27 倍那张卡的序列（relative_turnover）最后一行 12-04 = 1.27，和当日值一致", out and out[-1].get("relative_turnover") == 1.27)
-    check("中台内部字段不外露（只回白名单字段，没有 trade_date 以外的东西）", all(set(r) <= set(fields) for r in out), [sorted(r) for r in out[:1]])
+    check("中台内部字段不外露（只回白名单字段，没有 trade_date 以外的东西）", all(set(r) <= out_fields for r in out), [sorted(r) for r in out[:1]])
 
 
 def frontend():

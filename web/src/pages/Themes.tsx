@@ -25,9 +25,11 @@ export function Component() {
   const { env, loading, load } = useModule('themes', { trade_date: tradeDate || undefined })
   const data = env.data
   const st = data?.structure ?? null
-  const tiers: Tier[] = data?.board_tiers || []
+  // 家数为 0 的档不列（12-06 用户报：当天没有 4 板以上的股票，「高板」一行照常列出；跌停的「4连跌停及以上」同样）。
+  // 家数缺失（null）的档保留，显示「—」，不当作没有
+  const tiers: Tier[] = ((data?.board_tiers || []) as Tier[]).filter((t) => t.count !== 0)
   // 跌停梯队与名单由中台字段提供；接口没有该字段时为 undefined，页面显示「待接入」，不当作没有跌停
-  const downTiers: Tier[] | null = Array.isArray(data?.limit_down_tiers) ? data.limit_down_tiers : null
+  const downTiers: Tier[] | null = Array.isArray(data?.limit_down_tiers) ? (data.limit_down_tiers as Tier[]).filter((t) => t.count !== 0) : null
   const [kw, setKw] = useState('')
   const [allThemes, setAllThemes] = useState(false)
   // ZW-7：只在「展开」时加一，作为下方面板 layout 的 layoutDependency（数据刷新、悬停时不测量、不做 FLIP）
@@ -120,7 +122,7 @@ export function Component() {
                     })}
                   </div>
                 </div>}
-                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率越高，表示涨停后封住的越多、炸板越少。最高连板最多显示到「4 板及以上」。</p>}
+                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率越高，表示涨停后封住的越多、炸板越少。最高连板最多显示到「4 板及以上」：数据源的梯队只分首板、2 连板、3 连板、4 板及以上四档，4 板以上没有拆到具体几连板。</p>}
               </Panel>
             </BlurFade>
           </ModuleGate>
