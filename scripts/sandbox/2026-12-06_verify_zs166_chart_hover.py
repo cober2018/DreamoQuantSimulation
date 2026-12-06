@@ -50,6 +50,8 @@ def static():
     tile = src("components/charts/TrendTile.tsx")
     check("TrendTile：回看到缺数日写「暂缺」，日期写在右上角（data-tile-day）",
           "gap ? <span" in tile and "GAP_TEXT" in tile and "data-tile-day" in tile and "dates?:" in tile)
+    check("TrendTile：缺数时右上角只留日期，不带单位", "{gap ? '' : unit}" in tile)
+    check("总览成交额卡：大数字写「暂缺」时不带「亿元」", "{!(tvDay && cardTurnover == null) && <span className=\"text-sm text-ink-3\">亿元</span>}" in src("pages/Overview.tsx"))
     check("TrendTile：外层没接 hover 时自己回看", "const self = !onHover && !!dates && !!series" in tile and "onHover={self ? setOwn : onHover}" in tile)
     ts = src("components/charts/TrendSpark.tsx")
     check("TrendSpark：给了 dates 时悬停显示 HoverTip", "<HoverTip" in ts and "dates[hover]" in ts)

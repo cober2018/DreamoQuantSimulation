@@ -47,7 +47,7 @@ if (await bars.count()) {
   await hoverAt(bars, 45.5 / 60)
   { const t = await tipText(); ok('总览 成交额柱：缺数日显示「暂缺」', t === `${GAP} 暂缺`, t) }
   const tvCard = bars.locator('xpath=ancestor::div[contains(@class,"rounded")][1]')
-  { const t = (await tvCard.innerText()).replace(/\s+/g, ' '); ok('总览 成交额卡：缺数日右上角写回看日期、大数字写「暂缺」', t.includes(`回看 2026-${GAP}`) && /两市成交额 回看 [\d-]+ 暂缺 亿元/.test(t), t.slice(0, 60)) }
+  { const t = (await tvCard.innerText()).replace(/\s+/g, ' '); ok('总览 成交额卡：缺数日右上角写回看日期、大数字写「暂缺」', t.includes(`回看 2026-${GAP}`) && /两市成交额 回看 [\d-]+ 暂缺 上涨股成交/.test(t) && !/暂缺 亿元/.test(t), t.slice(0, 60)) }
   // 20 日均值线：缺数日那里断开，之后接着画到最后一根柱子（不能缺一天后面整段都没有）
   { const segs = await bars.locator('svg polyline').evaluateAll((ps) => ps.map((pl) => pl.getAttribute('points').trim().split(/\s+/).map((xy) => +xy.split(',')[0])))
     const after = segs.filter((xs) => xs[0] > (45.5 / 60) * 100)
@@ -84,6 +84,8 @@ async function scanTooltip(match) {
 {
   const { hit } = await scanTooltip(GAP)
   ok('总览 回看折线图（涨停）：缺数日提示框写「当日数据暂缺」', hit === `${GAP} 当日数据暂缺`, hit)
+  { const t = (await p.locator('#review-h').locator('xpath=..').innerText()).replace(/\s+/g, ' ')
+    ok('总览 回看四张卡：缺数日写「暂缺」，不带单位', /两市成交额 暂缺/.test(t) && /涨停 暂缺/.test(t) && !/亿元 暂缺|只 暂缺/.test(t), t.slice(0, 140)) }
   await p.locator('.recharts-wrapper').first().locator('xpath=ancestor::div[contains(@class,"rounded")][1]').screenshot({ path: `${OUT}/ov-review-gap-${W}.png` })
   await p.getByText('成交额 · 上涨占比').click(); await p.waitForTimeout(600)
   const { seen } = await scanTooltip(null)

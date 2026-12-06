@@ -123,7 +123,7 @@ export function Component() {
       <div className="flex items-center justify-between"><Eyebrow>两市成交额</Eyebrow>{tvDay && <span data-tile-day className="tnum rounded-full border border-primary/50 bg-accent px-2 py-px text-[11px]">回看 {tvDay.date}</span>}</div>
       <div className="mt-2 flex items-baseline gap-1.5">
         <span className="num-display text-[44px] leading-none">{cardTurnover == null ? (tvDay ? <span className="inline-flex h-[44px] items-end text-2xl text-ink-3">{GAP_TEXT}</span> : '—') : <NumberFlow value={Math.round(cardTurnover)} />}</span>
-        <span className="text-sm text-ink-3">亿元</span>
+        {!(tvDay && cardTurnover == null) && <span className="text-sm text-ink-3">亿元</span>}
       </div>
       {/* 回看缺数日时这一行照常占位、写「当日数据暂缺」：行高不变，柱子不跟着上下移、指针下的日子不跳 */}
       {show('up_turnover_share') && (tvDay || todayTurnover != null) && (
