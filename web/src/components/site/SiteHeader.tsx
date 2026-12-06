@@ -40,7 +40,7 @@ export function SiteHeader({ overlay, ref }: { overlay?: boolean; ref?: Ref<HTML
             'max-[899px]:absolute max-[899px]:inset-x-4 max-[899px]:top-[60px] max-[899px]:ml-0 max-[899px]:flex-col max-[899px]:rounded-[var(--r-3)] max-[899px]:border max-[899px]:border-[var(--c-line-strong)] max-[899px]:bg-[var(--c-surface)] max-[899px]:p-2 max-[899px]:shadow-[var(--shadow-2)]',
             !open && 'max-[899px]:hidden')}>
           {LINKS.map((l) => {
-            const cur = pathname === l.to
+            const cur = pathname === l.to || (l.to !== '/' && pathname.startsWith(l.to + '/'))
             return (
               <Link key={l.key} id={`nav-${l.key}`} to={l.to} aria-current={cur ? 'page' : undefined} onClick={() => setOpen(false)}
                 className={cn('relative inline-flex h-9 items-center rounded-[var(--r-2)] px-3 text-[length:var(--fs-sm)] text-ink-2 transition-colors hover:bg-surface-hover hover:text-foreground',

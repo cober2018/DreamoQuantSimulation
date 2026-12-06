@@ -1,7 +1,10 @@
 ---
 title: 数据导出
-summary: SVIP 可以把五个数据页当天的数据导出成 CSV 文件。
-order: 21
+summary: SVIP 可以把数据页当天的数据导出成 CSV 文件。
+group: 账号与会员
+order: 3
+links: 会员等级=/docs/membership
+updated: 2026-12-06
 ---
 
 SVIP 可以把数据页的数据导出成 CSV，在 Excel、Numbers 或自己的程序里继续处理。

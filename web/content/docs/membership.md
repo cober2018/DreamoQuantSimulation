@@ -1,7 +1,10 @@
 ---
 title: 会员等级
 summary: 免费版、VIP、SVIP 分别能看什么，可以回看多久，同时在几处登录。
-order: 20
+group: 账号与会员
+order: 2
+links: 价格页=/pricing; 数据导出=/docs/export
+updated: 2026-12-06
 ---
 
 知数星耀有三个等级。价格和购买方式见[价格页](/pricing)。

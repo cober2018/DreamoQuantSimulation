@@ -1,7 +1,10 @@
 ---
 title: 注册与登录
 summary: 怎么注册账号、登录、找回密码，以及在「我的账号」里能做什么。
+group: 账号与会员
 order: 1
+links: 快速开始=/docs/quickstart; 会员等级=/docs/membership
+updated: 2026-12-06
 ---
 
 ## 注册

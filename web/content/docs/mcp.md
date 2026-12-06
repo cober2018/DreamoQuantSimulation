@@ -1,7 +1,10 @@
 ---
 title: 大模型客户端接入（即将上线）
-summary: 让 Claude、Cursor 等大模型客户端直接读取知数星耀的数据。即将上线。
-order: 30
+summary: 让 Claude、Cursor 等支持 MCP 的大模型客户端直接读取知数星耀的数据。即将上线。
+group: 账号与会员
+order: 4
+links: 会员等级=/docs/membership
+updated: 2026-12-06
 ---
 
 这项服务会让你在 Claude、Cursor 等支持 MCP 的大模型客户端里，直接读取知数星耀的市场数据和历史统计，比如让它帮你整理某一天的市场概况。

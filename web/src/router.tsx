@@ -8,7 +8,8 @@ import { RouteError } from '@/components/shell/RouteError'
 import { loadChunk } from '@/lib/staleChunk'
 
 // 路由元信息：对应旧版 main.js 里的 meta
-interface Handle { title?: string; public?: boolean; bare?: boolean; perm?: string; page?: PageDef }
+// ownTitle：页面自己按内容设标题（文档每篇不同），这里不覆盖
+interface Handle { title?: string; public?: boolean; bare?: boolean; perm?: string; page?: PageDef; ownTitle?: boolean }
 
 const page = (path: string) => PAGES.find((p) => p.path === path)
 // 发版后旧分块取不到时自动刷新一次（ZS-155，见 lib/staleChunk）：点链接时还没跳过去，所以直接整页打开要去的那一页
@@ -39,7 +40,7 @@ function Root() {
   const { pathname, search } = useLocation()
   const h = (useMatches().at(-1)?.handle ?? {}) as Handle
   useEffect(() => { if (!useSession.getState().ready) void restore() }, [])
-  useEffect(() => { document.title = `${h.title || ''} · 知数星耀量化平台` }, [h.title])
+  useEffect(() => { if (!h.ownTitle) document.title = `${h.title || ''} · 知数星耀量化平台` }, [h.title, h.ownTitle])
   if (!ready) return null
   const to = guard(pathname, search, h)
   if (to) return <Navigate to={to} replace />
@@ -57,7 +58,10 @@ export const router = createBrowserRouter([{
     { path: '/', ...lazyPage(() => import('./pages/Landing')), handle: { title: '知数星耀', public: true, bare: true } satisfies Handle },
     { path: '/follow', ...lazyPage(() => import('./pages/Follow')), handle: { title: '关注知数Talk 主理人', public: true, bare: true } satisfies Handle },
     { path: '/pricing', ...lazyPage(() => import('./pages/Pricing')), handle: { title: '会员与价格', public: true, bare: true } satisfies Handle },
-    stub('/mp', '小程序'), stub('/docs', '文档'), stub('/blog', '博客'),
+    stub('/mp', '小程序'), stub('/blog', '博客'),
+    // 文档（ZS-162）：正文来自 web/content/docs/*.md
+    { path: '/docs', ...lazyPage(() => import('./pages/Docs')), handle: { title: '文档', public: true, bare: true, ownTitle: true } satisfies Handle },
+    { path: '/docs/:slug', ...lazyPage(() => import('./pages/Docs')), handle: { title: '文档', public: true, bare: true, ownTitle: true } satisfies Handle },
     { path: '/app', loader: () => redirect('/overview') },
     { path: '/app/states', loader: () => redirect('/overview') },
     { ...dataPage('/overview'), ...lazyPage(() => import('./pages/Overview')) },
