@@ -225,7 +225,12 @@ def frontend():
 
     # 6 梯队
     check("涨停、跌停梯队都不列家数为 0 的档（家数缺失的保留）", th.count(".filter((t) => t.count !== 0)") == 2, th.count(".filter((t) => t.count !== 0)"))
-    check("最高连板旁边写明数据源只分到「4 板及以上」", "数据源的梯队只分首板、2 连板、3 连板、4 板及以上四档，4 板以上没有拆到具体几连板" in th)
+    check("有实际连板数时，最高连板按当日实际值写；没有时仍说明只分到「4 板及以上」",
+          "最高连板是当日涨停个股里实际最高的连板数。" in th
+          and "数据源的梯队只分首板、2 连板、3 连板、4 板及以上四档，4 板以上没有拆到具体几连板" in th)
+    check("个股标签显示最近封板时间，和首次相同的不重复显示；没给的不补 0",
+          "s.last_seal_time !== s.first_seal_time" in (ROOT / "web/src/components/charts/TierBoard.tsx").read_text(encoding="utf-8")
+          and "不补 0" in th)
 
     check("gaps.ts 导出连续缺数区间的两个工具", "export function nullStretches" in gaps and "export function stretchNote" in gaps)
 

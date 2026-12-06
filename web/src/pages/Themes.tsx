@@ -16,7 +16,7 @@ import { fmt, exportQuery } from '@/lib/api'
 import { HIGH_TIER, sealRate, tierHeight } from '@/lib/limitStructure'
 import { useModule } from '@/lib/queries'
 
-type Hist = { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null; max_ladder?: string | null }
+type Hist = { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null; max_ladder?: string | null; max_limit_times?: number | null }
 type Kind = 'count' | 'rate' | 'board'
 
 export function Component() {
@@ -52,7 +52,9 @@ export function Component() {
   const recent = hist.slice(-10)
   const prevIdx = hist.findIndex((h) => h.trade_date === env.trade_date)
   const prevDay = prevIdx > 0 ? hist[prevIdx - 1] : null
-  const maxBoard = (() => {
+  // max_limit_times 是当日实际最高连板（中台 12-07）。没有这个字段时才退回从档名解析，4 档以上仍是「高板」
+  const exactMax = st?.max_limit_times ?? null
+  const maxBoard = exactMax ?? (() => {
     const hs = tiers.filter((t) => (t.count ?? 0) > 0).map((t) => tierHeight(t.tier)).filter((n): n is number => n != null)
     return hs.length ? Math.max(...hs) : null
   })()
@@ -62,7 +64,7 @@ export function Component() {
     { key: 'limit-down', label: '跌停', ind: 'themes.structure.limit_down_count', kind: 'count', tone: 'down', color: 'var(--c-down)', cur: st.limit_down_count, field: (h) => h.limit_down_count ?? null },
     { key: 'broken', label: '炸板', ind: 'themes.structure.broken_board_count', kind: 'count', color: 'var(--c-series-4)', cur: st.broken_board_count, field: (h) => h.broken_board_count ?? null },
     { key: 'seal-rate', label: '封板率', ind: 'themes.structure.broken_board_rate', kind: 'rate', color: 'var(--c-series-3)', cur: sealRate(st.limit_up_count, st.broken_board_count), field: (h) => sealRate(h.limit_up_count, h.broken_board_count) },
-    { key: 'max-board', label: '最高连板', ind: 'themes.structure.ladder', kind: 'board', color: 'var(--c-series-5)', cur: maxBoard, field: (h) => tierHeight(h.max_ladder) },
+    { key: 'max-board', label: '最高连板', ind: 'themes.structure.ladder', kind: 'board', color: 'var(--c-series-5)', cur: maxBoard, field: (h) => h.max_limit_times ?? tierHeight(h.max_ladder) },
   ] : []
 
   // 涨停个股按所属行业归类，覆盖当日全部涨停股；默认列前 15 个行业，其余可展开
@@ -115,14 +117,14 @@ export function Component() {
                         <IndGate key={k.key} ind={k.ind}>
                           <TrendTile label={k.label} value={cur} color={k.color} delay={0.3 + i * 0.07} sub={subOf(k, cur, prevOf(k))}
                             format={k.kind === 'rate' ? { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 } : undefined}
-                            text={k.kind === 'board' && cur != null ? `${cur} 板${cur >= HIGH_TIER ? '及以上' : ''}` : undefined}
+                            text={k.kind === 'board' && cur != null ? `${cur} 板${(hover == null ? exactMax != null : recent[hover]?.max_limit_times != null) || cur < HIGH_TIER ? '' : '及以上'}` : undefined}
                             series={series.filter((v) => v != null).length >= 2 ? series : undefined} hover={hover} onHover={setHover} />
                         </IndGate>
                       )
                     })}
                   </div>
                 </div>}
-                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率越高，表示涨停后封住的越多、炸板越少。最高连板最多显示到「4 板及以上」：数据源的梯队只分首板、2 连板、3 连板、4 板及以上四档，4 板以上没有拆到具体几连板。</p>}
+                {st && recent.length > 1 && <p className="mt-3 text-[11px] text-ink-3">移到曲线上可回看近 {recent.length} 日中的任意一天。{gapNote(recent)}封板率越高，表示涨停后封住的越多、炸板越少。{exactMax != null ? '最高连板是当日涨停个股里实际最高的连板数。' : '最高连板最多显示到「4 板及以上」：数据源的梯队只分首板、2 连板、3 连板、4 板及以上四档，4 板以上没有拆到具体几连板。'}</p>}
               </Panel>
             </BlurFade>
           </ModuleGate>
@@ -130,20 +132,20 @@ export function Component() {
 
         <ModuleGate module="structure">
           <BlurFade delay={0.08} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
-            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '1 板到最高板各有多少家（不含 ST、北交所），每档列出个股的名称、代码、当日涨跌幅和首次封板时间' : '1 板到最高板各有多少家（不含 ST、北交所）'}
+            <Panel title={<>涨停梯队{kw.trim() && <small className="ml-2 text-xs font-normal text-primary">匹配 {matchN} 只</small>}</>} hint={hasNames ? '按实际连板数分档（不含 ST、北交所），每档列出个股的名称、代码、当日涨跌幅、首次封板时间和最近封板时间' : '按实际连板数分档（不含 ST、北交所）'}
               action={hasNames ? <Input value={kw} onChange={(e) => setKw(e.target.value)} placeholder="按名称高亮，如 东方" aria-label="按名称高亮" className="h-8 w-44 text-xs" /> : undefined}>
               {tiers.length ? <TierBoard tiers={tiers} kind="up" keyword={kw} label="涨停梯队" onExpand={bump} /> : <p className="text-sm text-ink-3">{!st ? NO_DATA : '当日暂无连板数据。'}</p>}
               {tiers.length > 0 && !tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] text-ink-3">涨停个股名单（代码、名称、涨幅、首封时间）：数据待更新。</p>}
-              {tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日涨跌幅从高到低排列。名单是交易所涨跌停的事实记录。</p>}
+              {tiers.some((t) => (t.stocks || []).length > 0) && <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日涨跌幅从高到低排列。涨跌幅后面是首次封板时间，和它不同时再写最近一次封板时间；没给的留空，不补 0。名单是交易所涨跌停的事实记录。</p>}
             </Panel>
           </BlurFade>
           <BlurFade delay={0.11} className="lg:col-span-2" layout="position" layoutDependency={layoutRev}>
-            <Panel title="跌停梯队" hint={downTiers ? '首次跌停到连续跌停各有多少家（不含 ST、北交所），每档列出个股的名称、代码和当日涨跌幅' : '首次跌停到连续跌停各有多少家（不含 ST、北交所）'}>
+            <Panel title="跌停梯队" hint={downTiers ? '按实际连续跌停天数分档（不含 ST、北交所），每档列出个股的名称、代码、当日涨跌幅和封板时间' : '按实际连续跌停天数分档（不含 ST、北交所）'}>
               {downTiers === null ? <p className="text-sm text-ink-3">{st?.limit_down_count != null && <>当日跌停 <b className="tnum font-medium text-down">{st.limit_down_count}</b> 只。</>}连续跌停天数和跌停个股名单：数据待更新。</p>
                 : downTiers.length === 0 ? <p className="text-sm text-ink-3">当日没有跌停个股。</p>
                 : <TierBoard tiers={downTiers} kind="down" keyword={kw} label="跌停梯队" onExpand={bump} />}
               {downTiers !== null && downTiers.length > 0 && (
-                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日跌幅从大到小排列。首次封板时间数据源给出时显示在涨跌幅后面，没给的留空。
+                <p className="mt-3 text-[11px] leading-relaxed text-ink-3">{scopeNote}每档内按当日跌幅从大到小排列。封板时间给出时显示在涨跌幅后面，没给的留空，不补 0。
                   {st?.limit_down_count != null && downTiers.reduce((n, t) => n + (t.count ?? 0), 0) !== st.limit_down_count && '数据源修订中，名单与计数暂不一致。'}</p>
               )}
             </Panel>

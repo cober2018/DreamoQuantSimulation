@@ -45,10 +45,14 @@ POOL_COUNTS = ("public-limit-pool-structure", "pool-counts")
 OPEN5 = ("public-daily-review-summary", "open5")
 MEMBERS = ("public-industry-members", "list")
 
-# CNT-038 涨跌停个股名单：每只股票只取这四项事实
-POOL_STOCK_FIELDS = ["stock_code", "stock_name", "change_pct", "first_seal_time"]
-# 中台加上跌停梯队之前的字段清单；新清单被中台拒绝（4xx）时退回它，页面照常显示家数
+# CNT-038 涨跌停个股名单：事实字段。limit_times、last_seal_time 是 12-07 中台发布的连板数和最近封板时间；
+# 没给的保持空，不补 0。判断类字段不在这里，上游多给也会被丢掉
+POOL_STOCK_FIELDS = ["stock_code", "stock_name", "change_pct", "limit_times", "first_seal_time", "last_seal_time"]
+# 中台加上跌停梯队之前的字段清单；新清单被中台拒绝（4xx）时逐级退回，页面照常显示家数
 POOL_CURRENT_LEGACY = ["trade_date", "tier_counts", "broken_board_count", "limit_down_count"]
+POOL_CURRENT_WITH_DOWN = [*POOL_CURRENT_LEGACY, "limit_down_tiers"]
+# 按实际连板数分档（12-07 已在线上合同里）。未授权时整条 4xx，退回上面两档，不让题材页空掉
+POOL_CURRENT_DETAIL = [*POOL_CURRENT_WITH_DOWN, "limit_times_counts", "limit_down_times_counts", "max_limit_times", "limit_down_max_times"]
 
 # CNT-039 行业成分股统计：只取这 24 个字段（中台 public-industry-members / list 的全部对外字段）。
 # 评分、名次、角色、资金方向、准入、任何挑出来的名单都不在这里，上游多给也会被丢掉
@@ -121,9 +125,9 @@ REQUEST_FIELDS = {
     THEMES: ["theme", "up_count", "broken_count", "highest_tier", "avg_pct"],
     LADDER: ["tier", "count"],
     SEAL: ["theme", "bucket", "count"],
-    POOL_CURRENT: [*POOL_CURRENT_LEGACY, "limit_down_tiers"],
+    POOL_CURRENT: POOL_CURRENT_DETAIL,
     MEMBERS: MEMBER_FIELDS,
-    POOL_HISTORY: ["trade_date", "tier_counts", "broken_board_count", "limit_down_count"],
+    POOL_HISTORY: ["trade_date", "tier_counts", "broken_board_count", "limit_down_count", "max_limit_times"],
     POOL_COUNTS: ["pool", "window_days", "count", "status", "reason", "latest_date", "lag_days"],
     OPEN5: list(OPEN5_PUBLIC.values()),
 }
@@ -527,21 +531,70 @@ def _board_counts(row: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
 
 
 def _stock_list(stocks: Any) -> Optional[List[Dict[str, Any]]]:
-    """涨跌停个股名单：只留四项事实字段，顺序用中台给的（按涨跌幅），不重排。不是列表时返回 None。"""
+    """涨跌停个股名单：只留事实字段，顺序用中台给的（按涨跌幅），不重排。不是列表时返回 None。"""
     if not isinstance(stocks, list):
         return None
     return [pick(s, POOL_STOCK_FIELDS) for s in stocks if isinstance(s, dict)]
 
 
-async def _pool_current(up: Upstream, trade_date: Optional[str]) -> FetchResult:
-    """当日涨跌停结构。中台还没发布跌停梯队字段时，带新字段的请求会被拒绝（4xx），这时用原来的字段清单再取一次。"""
-    try:
-        return await _get(up, POOL_CURRENT, trade_date)
-    except UpstreamError as e:
-        if not (e.status and 400 <= e.status < 500):
-            raise
+def _board_label(n: int, kind: str) -> str:
+    """连板数换成页面上的档名。涨停 1 是首板，跌停 1 是首次跌停；其余写实际几连板，不再并成「4 板及以上」。"""
+    if n == 1:
+        return "首板" if kind == "up" else "首次跌停"
+    return f"{n}连板" if kind == "up" else f"{n}连跌停"
+
+
+def _stocks_by_times(tiers: Any) -> Dict[int, List[Dict[str, Any]]]:
+    """把粗分档里的个股按连板数归开。连板数缺失的不归入任何一档（中台的计数也不含它们）。顺序保持中台给的。"""
+    grouped: Dict[int, List[Dict[str, Any]]] = {}
+    if not isinstance(tiers, list):
+        return grouped
+    for tier in tiers:
+        if not isinstance(tier, dict):
+            continue
+        for stock in _stock_list(tier.get("stocks")) or []:
+            n = to_int(stock.get("limit_times"))
+            if n is None or n < 1:
+                continue
+            grouped.setdefault(n, []).append(stock)
+    return grouped
+
+
+def _times_tiers(counts: Any, grouped: Dict[int, List[Dict[str, Any]]], kind: str) -> List[Dict[str, Any]]:
+    """按中台给的逐档计数出梯队。家数为 0 的不列；家数缺失的保留，显示「—」。"""
+    out: List[Dict[str, Any]] = []
+    if not isinstance(counts, list):
+        return out
+    for item in counts:
+        if not isinstance(item, dict):
+            continue
+        n = to_int(item.get("limit_times"))
+        if n is None or n < 1:
+            continue
+        count = to_int(item.get("count"))
+        if count == 0:
+            continue
+        out.append({"tier": _board_label(n, kind), "count": count, "stocks": grouped.get(n, [])})
+    return out
+
+
+async def _pool_fetch(up: Upstream, trade_date: Optional[str], fields: List[str], **params) -> FetchResult:
     service, view = POOL_CURRENT
-    return await up.fetch(service, {"view": view, "trade_date": trade_date or "latest", "fields": ",".join(POOL_CURRENT_LEGACY)})
+    return await up.fetch(service, {"view": view, "trade_date": trade_date or "latest", "fields": ",".join(fields), **params})
+
+
+async def _pool_current(up: Upstream, trade_date: Optional[str]) -> FetchResult:
+    """当日涨跌停结构。连板分档、跌停梯队中台没授权时整条 4xx，逐级退回，页面至少还有家数。"""
+    last: Optional[UpstreamError] = None
+    for fields in (POOL_CURRENT_DETAIL, POOL_CURRENT_WITH_DOWN, POOL_CURRENT_LEGACY):
+        try:
+            return await _pool_fetch(up, trade_date, fields)
+        except UpstreamError as e:
+            last = e
+            if not (e.status and 400 <= e.status < 500):
+                raise
+    assert last is not None
+    raise last
 
 
 def _tier_rank(tier: Any) -> int:
@@ -616,13 +669,21 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
         cur = await _pool_current(up, td)
         pool_row = first(cur.rows)
         if isinstance(pool_row, dict):
-            # 涨停名单挂到对应的梯队上；跌停梯队中台没给时保持 None（页面写「数据待更新」，不当作没有跌停）
-            by_tier = {t.get("tier"): t for t in pool_row.get("tier_counts") or [] if isinstance(t, dict)}
-            for t in tiers:
-                stocks = _stock_list((by_tier.get(t.get("tier")) or {}).get("stocks"))
-                if stocks is not None:
-                    t["stocks"] = stocks
-            if isinstance(pool_row.get("limit_down_tiers"), list):
+            # 有逐档连板计数时按实际几连板分档（4 连板、5 连板……），个股从粗分档的名单里按连板数归过去。
+            # 没有这个字段（中台旧合同）时仍用原来的四档，名单按档名挂上
+            if isinstance(pool_row.get("limit_times_counts"), list):
+                tiers = _times_tiers(pool_row.get("limit_times_counts"), _stocks_by_times(pool_row.get("tier_counts")), "up")
+            else:
+                by_tier = {t.get("tier"): t for t in pool_row.get("tier_counts") or [] if isinstance(t, dict)}
+                for t in tiers:
+                    stocks = _stock_list((by_tier.get(t.get("tier")) or {}).get("stocks"))
+                    if stocks is not None:
+                        t["stocks"] = stocks
+            if isinstance(pool_row.get("limit_down_times_counts"), list):
+                down_tiers = _times_tiers(pool_row.get("limit_down_times_counts"),
+                                          _stocks_by_times(pool_row.get("limit_down_tiers")), "down")
+            elif isinstance(pool_row.get("limit_down_tiers"), list):
+                # 跌停梯队中台没给时保持 None（页面写「数据待更新」，不当作没有跌停）
                 down_tiers = [{**pick(t, ["tier", "count"]), "stocks": _stock_list(t.get("stocks")) or []}
                               for t in pool_row["limit_down_tiers"] if isinstance(t, dict)]
         counts = null_missing_counts(_board_counts(pool_row), _ctx(cur).get("missing_sources"))   # 缺源的家数给 None（ZS-156）
@@ -630,21 +691,33 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
             gaps.append(gap("CNT-025", "股票池 ADS 当日缺行或 pool_summary 无法解析"))
         else:
             structure = counts
+            if isinstance(pool_row, dict):
+                structure["max_limit_times"] = to_int(pool_row.get("max_limit_times"))
+                structure["limit_down_max_times"] = to_int(pool_row.get("limit_down_max_times"))
             sources.append(_source(POOL_CURRENT[0], cur))
         pools_counts = _pool_counts((await _get(up, POOL_COUNTS, td)).rows)
         if pools_counts is None:
             gaps.append(gap("CNT-027", "高标/动量极端等池计数当日不可用"))
-        hist = await _get(up, POOL_HISTORY, td, sessions="10")
+        try:
+            hist = await _get(up, POOL_HISTORY, td, sessions="10")
+        except UpstreamError as e:
+            # max_limit_times 未授权时整条 4xx：去掉它再要，最高连板退回按四档名称解析
+            if not (e.status and 400 <= e.status < 500):
+                raise
+            service, view = POOL_HISTORY
+            hist = await up.fetch(service, {"view": view, "trade_date": td or "latest", "sessions": "10",
+                                            "fields": "trade_date,tier_counts,broken_board_count,limit_down_count"})
         for r in sorted(hist.rows, key=lambda x: str(x.get("trade_date"))):
             c = _board_counts(r)
             if c:
                 history.append({"trade_date": str(r.get("trade_date"))[:10], "limit_up_count": c["limit_up_count"],
                                 "broken_board_count": c["broken_board_count"], "limit_down_count": c["limit_down_count"],
                                 "broken_board_rate": c["broken_board_rate"]["value"],
-                                "max_ladder": max((k for k, v in c["ladder"].items() if v and k), key=_tier_rank, default=None)})
+                                "max_ladder": max((k for k, v in c["ladder"].items() if v and k), key=_tier_rank, default=None),
+                                "max_limit_times": to_int(r.get("max_limit_times"))})
         # 整天缺的交易日补一行（全 None、missing），页面保留这一天并标出缺口
         history = trade_days.fill_missing_days(history, await trade_days.calendar(up, td, 10), 10,
-                                               ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate", "max_ladder"))
+                                               ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate", "max_ladder", "max_limit_times"))
     except UpstreamError as e:
         gaps.append(gap("CNT-025", f"股票池 ADS 不可用: {e}"))
     if structure is not None and len(history) < 2:

@@ -138,6 +138,51 @@ def unit_checks():
         check("跌停梯队字段被上游拒绝时退回旧字段，家数照常，名单为空（页面写数据待更新）",
               out["data"]["structure"]["limit_up_count"] == 2 and out["data"]["limit_down_tiers"] is None
               and "stocks" not in out["data"]["board_tiers"][0], out["data"]["board_tiers"])
+
+        # 12-07：按实际连板数分档。高板里的 4 连板、5 连板拆开，封板时间随个股走；家数为 0 的档不出现
+        def detail(params):
+            fields = params.get("fields", "")
+            if "max_limit_times" in fields and params.get("view") == "history":
+                return FetchResult(rows=[{"trade_date": DAY, "tier_counts": [{"tier": "高板", "count": 2}],
+                                           "broken_board_count": 0, "limit_down_count": 1, "max_limit_times": 5}],
+                                   meta={"trade_date": DAY})
+            if "limit_times_counts" not in fields:
+                return UpstreamError("public-limit-pool-structure 返回 HTTP 403", 403)
+            return FetchResult(rows=[{"trade_date": DAY, "tier_counts": [
+                {"tier": "首板", "count": 1, "stocks": [{"stock_code": "A.SZ", "stock_name": "首", "change_pct": 10, "limit_times": 1,
+                                                        "first_seal_time": "09:31:00", "last_seal_time": "09:31:00", "seal_strength": 1}]},
+                {"tier": "高板", "count": 2, "stocks": [
+                    {"stock_code": "B.SZ", "stock_name": "五板", "change_pct": 10, "limit_times": 5, "first_seal_time": "09:35:00", "last_seal_time": "14:20:00"},
+                    {"stock_code": "C.SZ", "stock_name": "四板", "change_pct": 9, "limit_times": 4, "first_seal_time": "10:01:00", "last_seal_time": None},
+                    {"stock_code": "D.SZ", "stock_name": "缺连板数", "change_pct": 10, "limit_times": None},
+                ]}],
+                "broken_board_count": 0, "limit_down_count": 2, "max_limit_times": 5, "limit_down_max_times": 2,
+                "limit_times_counts": [{"limit_times": 1, "count": 1}, {"limit_times": 4, "count": 1}, {"limit_times": 5, "count": 1}, {"limit_times": 6, "count": 0}],
+                "limit_down_times_counts": [{"limit_times": 1, "count": 1}, {"limit_times": 2, "count": 1}],
+                "limit_down_tiers": [
+                    {"tier": "4连跌停及以上", "count": 2, "stocks": [
+                        {"stock_code": "E.SH", "stock_name": "跌一", "change_pct": -10, "limit_times": 1, "first_seal_time": None, "last_seal_time": None},
+                        {"stock_code": "F.SH", "stock_name": "跌二", "change_pct": -10, "limit_times": 2, "first_seal_time": None, "last_seal_time": "14:55:00"},
+                    ]},
+                ]}], meta={"trade_date": DAY})
+        up = FakeUp({pm.THEMES: FetchResult(rows=[{"theme": "塑料", "up_count": 3}], meta={"trade_date": DAY}),
+                     pm.LADDER: FetchResult(rows=[{"tier": "高板", "count": 2}], meta={"trade_date": DAY}),
+                     pm.POOL_CURRENT: detail, pm.POOL_HISTORY: detail})
+        out = await pm.themes(up, DAY)
+        board = out["data"]["board_tiers"]
+        check("涨停按实际连板数分档：首板、4 连板、5 连板，家数为 0 的 6 连板不列，粗分的「高板」不再出现",
+              [t["tier"] for t in board] == ["首板", "4连板", "5连板"] and [t["count"] for t in board] == [1, 1, 1], board)
+        five = next(t for t in board if t["tier"] == "5连板")
+        check("5 连板个股带最近封板时间；判断字段丢掉；最近封板没给的保持空",
+              five["stocks"][0]["last_seal_time"] == "14:20:00" and five["stocks"][0]["first_seal_time"] == "09:35:00"
+              and "seal_strength" not in five["stocks"][0] and next(t for t in board if t["tier"] == "4连板")["stocks"][0]["last_seal_time"] is None)
+        check("连板数缺失的个股不归进任何一档", all(s["stock_name"] != "缺连板数" for t in board for s in t["stocks"]))
+        down = out["data"]["limit_down_tiers"]
+        check("跌停按实际连续天数分档，不再并成「4 连跌停及以上」",
+              [t["tier"] for t in down] == ["首次跌停", "2连跌停"] and down[1]["stocks"][0]["last_seal_time"] == "14:55:00"
+              and down[0]["stocks"][0]["last_seal_time"] is None, down)
+        check("最高连板用中台给的实际连板数，历史行同样",
+              out["data"]["structure"]["max_limit_times"] == 5 and out["data"]["history"][-1]["max_limit_times"] == 5)
     asyncio.run(run())
 
 
@@ -188,10 +233,11 @@ def app_checks(TestClient):
         # ---- 涨跌停个股名单（网页端）----
         d = svip.get(f"/api/v1/themes?trade_date={DAY}").json()["data"]
         stocks = [s for t in d["board_tiers"] for s in t.get("stocks", [])]
-        check("涨停梯队每档带名单，只有四项事实字段", stocks and all(list(s) == ["stock_code", "stock_name", "change_pct", "first_seal_time"] for s in stocks), stocks[:1])
+        fields = ["stock_code", "stock_name", "change_pct", "limit_times", "first_seal_time", "last_seal_time"]
+        check("涨停梯队每档带名单，只有事实字段（含连板数和最近封板时间）", stocks and all(list(s) == fields for s in stocks), stocks[:1])
         down = d["limit_down_tiers"]
         check("跌停梯队按档给出家数和名单，判断标签被丢掉", [t["tier"] for t in down] == ["首次跌停", "2连跌停"]
-              and list(down[0]["stocks"][0]) == ["stock_code", "stock_name", "change_pct", "first_seal_time"], down)
+              and list(down[0]["stocks"][0]) == fields, down)
         check("名单被截断时家数仍是全量（页面据此写明）", down[0]["count"] == 400 and len(down[0]["stocks"]) == 1)
         check("口径说明：名单和计数同为沪深口径，不含 ST、北交所（12-03 起不含 ST）", "都只统计沪深 A 股，不含 ST、*ST 股票和北交所" in d["stock_list_scope"] and "含北交所，所以" not in d["stock_list_scope"], d["stock_list_scope"])
 
