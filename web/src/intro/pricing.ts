@@ -70,7 +70,8 @@ export function benefits(t: Tier, lower: Tier | null): string[] {
   return out
 }
 
-// 周期价格：和同等级 30 天套餐按月数比（季卡 3 个月、年卡 12 个月）；省下的钱、折合每月都从接口价格算
+// 周期价格：和同等级 30 天套餐按月数比（季卡 3 个月、年卡 12 个月）；省下的钱、折合每月都从接口价格算。
+// 折合每月向下取整到元，页面写「约 ¥399」（总控 12-06）
 export const PERIODS = [
   { days: 30, key: 'm', label: '月卡', unit: '月', months: 1 },
   { days: 90, key: 'q', label: '季卡', unit: '季', months: 3 },
@@ -87,7 +88,7 @@ export function periodPrice(plans: Plan[], role: string, days: number): PeriodPr
   if (!base || months <= 1) return { plan, months, fullCents: null, saveCents: 0, perMonthCents: null }
   const full = base.price_cents * months
   return { plan, months, fullCents: full > plan.price_cents ? full : null, saveCents: Math.max(0, full - plan.price_cents),
-    perMonthCents: Math.round(plan.price_cents / months) }
+    perMonthCents: Math.floor(plan.price_cents / months / 100) * 100 }
 }
 
 // 切换按钮上的「几折」：各等级折扣一致才写
@@ -123,15 +124,15 @@ export function compareRows(tiers: Tier[]): { label: string; cells: Cell[] }[] {
 }
 
 // 「每一档能看到什么」：真实页面截图（示例数据），配一两句用途；截图放在 public/pricing/。
-// 截图要用生产数据、隐藏水印（开发会话不登录生产，由总控或用户提供）；img 为 null 时页面显示占位框
-export const SHOWCASE_DATE: string | null = null
+// 截图由总控用 SVIP 账号在生产上截取（12-06，数据日 2026-12-04，水印已隐藏），开发裁掉侧栏后转 webp；img 为 null 时页面显示占位框
+export const SHOWCASE_DATE: string | null = '2026-12-04'
 export const SHOWCASE = [
-  { role: 'free', title: '市场总览', img: null as string | null, alt: '市场总览页面示例截图',
+  { role: 'free', title: '市场总览', img: '/pricing/overview.webp' as string | null, w: 1600, h: 1249, alt: '市场总览页面示例截图',
     text: '主要指数、两市成交额和涨跌家数，一页看完。拖动「近 60 日回看」，四个数字和两张图一起切到之前任意一天。' },
-  { role: 'vip', title: '参与度、行业轮动、涨停梯队', img: null as string | null, alt: '参与度与资金环境页面示例截图',
+  { role: 'vip', title: '参与度、行业轮动、涨停梯队', img: '/pricing/participation.webp' as string | null, w: 1600, h: 1249, alt: '参与度与资金环境页面示例截图',
     text: '看成交和卖压是在升温还是降温，哪些行业在走强，涨停有多少、封住了多少。' },
-  { role: 'svip', title: '行业成分股和数据导出', img: null as string | null, alt: '行业成分股统计页面示例截图',
-    text: '点开一个行业，看每只成分股的逐只历史统计，可以按任意一列排序；表格可以导出 CSV，自己再算。' },
+  { role: 'svip', title: '行业成分股和数据导出', img: '/pricing/industry-members.webp' as string | null, w: 1600, h: 1030, alt: '行业成分股统计页面示例截图',
+    text: '点开一个行业，能看到每只成分股的历史统计，可以按任意一列排序；各数据页可以导出 CSV，拿到自己的表格里再算。' },
 ]
 
 // FAQ：{TRIAL_DAY} 由页面换成后端给的截止日；公测结束后那一条换成 FAQ_AFTER_TRIAL
@@ -151,9 +152,9 @@ export function faqFor(trialDay: string | null, service: string | null): { q: st
     .map((f) => ({ q: f.q, a: f.a.replace('{TRIAL_DAY}', trialDay ?? '').replace('{SERVICE}', service ? `微信服务号「${service}」或` : '') }))
 }
 
-// 页脚三行（不加退款承诺，原句保留）
+// 页脚三行：第二行「购买和退款规则见《用户协议》」是用户定的原句；第三行不提退款（总控 12-06）
 export const PRICING_NOTES = {
   disclaimer: '这里只提供市场数据和历史统计，不构成投资建议。',
   terms: ['购买和退款规则见', '《用户协议》', '。'],
-  contact: (service: string | null) => `订单、退款、发票问题：${service ? `微信服务号「${service}」或 ` : ''}business@dreamotech.cn。`,
+  contact: (service: string | null) => `订单、发票问题：${service ? `微信服务号「${service}」或 ` : ''}business@dreamotech.cn。`,
 }

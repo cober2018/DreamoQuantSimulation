@@ -69,7 +69,7 @@ function TierCard({ t, lower, plans, days, unit, action, note }: {
               {pp.fullCents && <s className="text-[length:var(--fs-sm)] text-ink-3">{yuan(pp.fullCents)}</s>}
             </p>
             <p className="mt-2 text-[length:var(--fs-sm)] text-ink-3">
-              {pp.perMonthCents != null ? <>折合每月 {yuan(pp.perMonthCents, true)}</> : `${pp.plan.duration_days} 天`}
+              {pp.perMonthCents != null ? <>折合每月约 {yuan(pp.perMonthCents)}</> : `${pp.plan.duration_days} 天`}
               {pp.saveCents > 0 && <span className="ml-2 font-medium text-[var(--c-accent-ink)]">比按月付省 {yuan(pp.saveCents)}</span>}
             </p>
           </>
@@ -187,7 +187,7 @@ export function Component() {
                 return (
                   <figure key={s.role} className={`grid items-center gap-6 md:grid-cols-12 ${i % 2 ? 'md:[&>div:first-child]:order-2' : ''}`}>
                     <div className="overflow-hidden rounded-[var(--r-3)] border border-[var(--c-line)] bg-[var(--c-surface)] shadow-[var(--shadow-1)] md:col-span-7">
-                      {s.img ? <img src={s.img} alt={s.alt} loading="lazy" width={1280} height={800} className="block h-auto w-full" />
+                      {s.img ? <img src={s.img} alt={s.alt} loading="lazy" decoding="async" width={s.w} height={s.h} className="block h-auto w-full" />
                         : <div className="grid aspect-[16/10] place-items-center bg-[var(--c-bg)] p-6 text-center text-[length:var(--fs-sm)] text-ink-3">截图位置：{s.alt.replace('示例截图', '')}<br />（待用生产数据截取）</div>}
                     </div>
                     <figcaption className="md:col-span-5">

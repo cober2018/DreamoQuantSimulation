@@ -141,7 +141,7 @@ export function Component() {
 
   return (
     <PageFrame exportQuery={exportQuery('overview', { trade_date: tradeDate })} title="市场总览" question="今天市场发生了什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
-      tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
+      tools={<DateInput value={tradeDate || env.trade_date || ''} onChange={setTradeDate} />}>
       <GlowHover className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" maskSize={520} glowIntensity={0.08}
         items={hero.map((h, i) => ({ id: h.id, element: <div><BlurFade delay={i * 0.07} className="h-full">{h.el}</BlurFade></div>, overlayElement: <div className="rounded-lg border" /> }))} />
 

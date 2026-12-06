@@ -126,7 +126,7 @@ export function Component() {
         <div className="flex flex-wrap items-center gap-2">
           <HaloSegmented items={IDX_TYPES} value={idxType} onValueChange={setIdxType} translucent={false} className="[&_button]:whitespace-nowrap" />
           <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="搜索名称或代码" aria-label="搜索行业名称或代码" className="w-44" />
-          <DateInput value={tradeDate} onChange={setTradeDate} min={INDUSTRY_FLOOR} />
+          <DateInput value={tradeDate || env.trade_date || ''} onChange={setTradeDate} min={INDUSTRY_FLOOR} />
         </div>
       }>
       <div className="-mt-2 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">

@@ -19,7 +19,7 @@ export const PAGE_TEXT: Record<string, string> = {
   participation: '成交参与度分位、主动卖出占比、股债收益差观察、衍生品持仓统计、风格强弱。',
   industries: '行业、概念、地域板块的涨跌、成交、换手、资金净流入，以及近期序列。',
   themes: '涨停和炸板数、连板梯队、首次封板时间分布、股票池计数。',
-  calendar: '未来两周的宏观数据和事件日程。',
+  calendar: '近期的宏观数据和事件日程。',
 }
 export const SITE_PAGES = PAGES.map((p) => ({ ...p, text: PAGE_TEXT[p.key] }))
 
