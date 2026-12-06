@@ -7,7 +7,8 @@
   Sparkline 以前把缺的点直接删掉、前后连成一条线，现在留在原位、线断开。
 - SeriesChart：提示框里缺的那条写「暂缺」；整天缺数时 recharts 默认不出提示框（filterNull），现在写「日期 当日数据暂缺」；
   叠柱里按设计为空的那一段不列。
-- 接上 dates 的地方：总览指数迷你线（卡片和表格）、基准指数 60 日线、成交额柱、涨跌家数（缺数写「暂缺」）、
+- 成交额 20 日均值：取截至当天、有数的最近 20 个交易日；以前要求窗口里 20 天都有数，缺一天后面 20 天的线全没了。
+- 接上 dates 的地方：总览指数迷你线（卡片和表格）、基准指数 60 日线、成交额柱（卡片大数字跟着回看）、涨跌家数（缺数写「暂缺」）、
   行业表每行的累计涨跌迷你线、题材封板率和最高连板。
 
 检查分三部分：源码静态检查；vite 构建；--e2e 时生成夹具（60 个交易日截至 2026-09-09，08-20 整天缺数）、
@@ -66,6 +67,10 @@ def static():
     ov = src("pages/Overview.tsx")
     check("总览：三处指数迷你线都接上日期（closeTip）", ov.count("{...closeTip(") == 3)
     check("总览：成交额柱接上日期、单位亿元、20 日均值", "tipFormat={(v) => `${Math.round(v).toLocaleString('zh-CN')} 亿元`}" in ov and "20 日均" in ov)
+    check("总览：成交额卡跟着柱子回看（大数字、上涨股成交、右上角日期），缺数日写「暂缺」",
+          "onHover={setTvHover}" in ov and "const cardTurnover = tvDay ? tvDay.turnover : turnoverBillion" in ov and "回看 {tvDay.date}" in ov)
+    check("总览：20 日均值取有数的最近 20 个交易日，缺数日跳过，之后照常画",
+          ".filter((x): x is number => x != null).slice(-20)" in ov and "if (i < 19) return null" not in ov)
     it = src("components/industries/IndustryTable.tsx")
     check("行业表：累计涨跌迷你线接上日期，写「累计 ±x.xx%」", "dates={pts.map((p) => p.trade_date)}" in it and "累计 " in it)
     th = src("pages/Themes.tsx")

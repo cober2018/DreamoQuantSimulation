@@ -6,9 +6,11 @@ import { HoverTip, shortDate, tipValue } from './HoverTip'
 // parts：每根柱里标红的比例（0–1，如上涨个股成交额占比），缺数的日子不标（12-03 用户要求）
 // line：和柱子同一刻度的一条线（如 20 日均值，12-04 用户要求），缺值处断开
 // dates：与 values 等长的日期，给了才能悬停；悬停时显示「日期 数值 单位」，再按 tipParts 补几项（如 20 日均值），缺数写「暂缺」（ZS-166）
-export function MiniBars({ values, parts, line, lineColor = 'var(--c-series-1)', height = 48, label, dates, tipFormat = (v) => v.toFixed(2), tipExtra }: {
+export function MiniBars({ values, parts, line, lineColor = 'var(--c-series-1)', height = 48, label, dates, tipFormat = (v) => v.toFixed(2), tipExtra, onHover }: {
   values: (number | null | undefined)[]; parts?: (number | null | undefined)[]; line?: (number | null | undefined)[]; lineColor?: string; height?: number; label?: string
   dates?: (string | null | undefined)[]; tipFormat?: (v: number) => string; tipExtra?: (i: number) => string
+  /** 悬停到第几根柱子告诉外层（卡片的大数字跟着换），移开为 null */
+  onHover?: (i: number | null) => void
 }) {
   const [hover, setHover] = useState<number | null>(null)
   const [w, setW] = useState(0)
@@ -26,11 +28,13 @@ export function MiniBars({ values, parts, line, lineColor = 'var(--c-series-1)',
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     setW(r.width)
-    setHover(Math.max(0, Math.min(pts.length - 1, Math.floor(((e.clientX - r.left) / r.width) * pts.length))))
+    const i = Math.max(0, Math.min(pts.length - 1, Math.floor(((e.clientX - r.left) / r.width) * pts.length)))
+    setHover(i)
+    onHover?.(i)
   }
   return (
     <div role="img" aria-label={label || `近 ${pts.length} 日`} className={`relative flex items-end gap-[2px] ${dates ? 'cursor-crosshair' : ''}`} style={{ height, touchAction: dates ? 'pan-y' : undefined }}
-      onPointerMove={dates ? move : undefined} onPointerLeave={dates ? () => setHover(null) : undefined}>
+      onPointerMove={dates ? move : undefined} onPointerLeave={dates ? () => { setHover(null); onHover?.(null) } : undefined}>
       {dates && hover != null && (
         <HoverTip x={((hover + 0.5) / pts.length) * w} width={w}>
           {shortDate(dates[hover])} {tipValue(pts[hover], tipFormat)}{pts[hover] != null && tipExtra ? tipExtra(hover) : ''}

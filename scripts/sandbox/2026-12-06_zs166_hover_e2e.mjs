@@ -46,6 +46,16 @@ if (await bars.count()) {
   { const t = await tipText(); ok('总览 成交额柱：悬停显示「日期 x 亿元」', /^\d{2}-\d{2} [\d,]+ 亿元( · 20 日均 [\d,]+ 亿元)?$/.test(t), t) }
   await hoverAt(bars, 45.5 / 60)
   { const t = await tipText(); ok('总览 成交额柱：缺数日显示「暂缺」', t === `${GAP} 暂缺`, t) }
+  const tvCard = bars.locator('xpath=ancestor::div[contains(@class,"rounded")][1]')
+  { const t = (await tvCard.innerText()).replace(/\s+/g, ' '); ok('总览 成交额卡：缺数日右上角写回看日期、大数字写「暂缺」', t.includes(`回看 2026-${GAP}`) && /两市成交额 回看 [\d-]+ 暂缺 亿元/.test(t), t.slice(0, 60)) }
+  // 20 日均值线：缺数日那里断开，之后接着画到最后一根柱子（不能缺一天后面整段都没有）
+  { const segs = await bars.locator('svg polyline').evaluateAll((ps) => ps.map((pl) => pl.getAttribute('points').trim().split(/\s+/).map((xy) => +xy.split(',')[0])))
+    const after = segs.filter((xs) => xs[0] > (45.5 / 60) * 100)
+    ok('总览 成交额卡：20 日均值线在缺数日断开，之后接着画到最后一天', segs.length === 2 && after.length === 1 && after[0][after[0].length - 1] > 98, JSON.stringify(segs.map((xs) => [xs[0], xs[xs.length - 1], xs.length]))) }
+  await hoverAt(bars, 47.5 / 60)
+  { const t = await tipText(); const c = (await tvCard.innerText()).replace(/\s+/g, ' ')
+    ok('总览 成交额卡：缺数日之后的柱子有 20 日均值，大数字跟着换', / · 20 日均 [\d,]+ 亿元$/.test(t) && /回看 2026-08-24/.test(c) && !c.includes('暂缺'), `${t} / ${c.slice(0, 50)}`) }
+  await hoverAt(bars, 45.5 / 60)
   await bars.locator('xpath=ancestor::div[contains(@class,"rounded")][1]').screenshot({ path: `${OUT}/ov-turnover-gap-${W}.png` })
 } else ok('总览 成交额柱存在', false)
 
