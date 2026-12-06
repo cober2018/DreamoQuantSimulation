@@ -11,7 +11,8 @@ import type { Doc } from '@/docs/markdown'
 import { Component as NotFound } from './Stub'
 
 const NAV: NavGroup[] = [{ title: '最近文章', items: POSTS.slice(0, 20).map((p) => ({ to: `/blog/${p.slug}`, label: p.meta.title })) }]
-const Source = ({ p }: { p: Doc }) => <>{p.meta.source} · 原文 {p.meta.source_date}</>
+// 来源一行按 source 原样显示：公众号改写的「首发于公众号 知数Talk · 原文 日期」，原创的「知数星耀原创 · 日期」
+const Source = ({ p }: { p: Doc }) => <>{p.meta.source} · {p.meta.source.includes('公众号') ? '原文 ' : ''}{p.meta.source_date}</>
 
 function useRobots(noindex: boolean) {
   useEffect(() => {
