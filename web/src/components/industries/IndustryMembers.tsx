@@ -108,7 +108,7 @@ export function IndustryMembers({ code, name, idxType, tradeDate, allowed, lockT
                     <th scope="col" aria-sort={ariaSort('stock_code')} className="px-2 py-2 text-left font-normal"><button type="button" onClick={() => sort('stock_code')} className={cn('cursor-pointer whitespace-nowrap hover:text-foreground', sortBy === 'stock_code' && 'text-foreground')}>{colOf('stock_code')?.label || '代码'}{arrow('stock_code')}</button></th>
                     <th scope="col" className="px-2 py-2 text-left font-normal whitespace-nowrap">{colOf('stock_name')?.label || '名称'}</th>
                     {shown.map((c) => (
-                      <th key={c.key} scope="col" aria-sort={ariaSort(c.key)} title={c.description || undefined} className="max-w-[112px] px-2 py-2 text-right font-normal">
+                      <th key={c.key} scope="col" aria-sort={ariaSort(c.key)} className="max-w-[112px] px-2 py-2 text-right font-normal">
                         <button type="button" onClick={() => sort(c.key)} className={cn('cursor-pointer text-right leading-snug hover:text-foreground', sortBy === c.key && 'text-foreground')}>{c.label}{c.unit && c.unit !== '%' ? `（${c.unit}）` : ''}{arrow(c.key)}</button>
                       </th>
                     ))}
@@ -137,16 +137,10 @@ export function IndustryMembers({ code, name, idxType, tradeDate, allowed, lockT
                 <Button type="button" variant="outline" size="sm" disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)}>下一页</Button>
               </div>
             )}
-            <details className="mt-3 text-xs text-ink-3">
-              <summary className="cursor-pointer text-primary">各列是怎么算的（当前显示的 {shown.length} 列）</summary>
-              <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-2 lg:grid-cols-2">
-                {shown.map((c) => <div key={c.key}><dt className="font-medium text-ink-2">{c.label}{c.unit ? `（${c.unit}）` : ''}</dt><dd className="mt-0.5 leading-relaxed">{c.description || '—'}</dd></div>)}
-              </dl>
-            </details>
             <p className="mt-3 text-[11px] leading-relaxed text-ink-3">
-              「{EMPTY}」表示该项在数据日没有可用数值，原因见各列说明。把指针停在列头上可以看这一列的算法。
+              「{EMPTY}」表示该项在数据日没有可用数值。
               {covText}
-              资金分组里的超大单、大单是东方财富按单笔成交金额划分的口径，分档由第三方决定，不代表真实账户身份。红绿只表示数值的正负。
+              资金分组的大小档由第三方划分，不代表真实账户身份。红绿只表示数值的正负。
               按某一列排序时，没有数值的行排在最后。
             </p>
             <p className="mt-1 text-[11px] text-ink-3">{d?.note || '以上为历史数据统计，不构成投资建议。'}</p>

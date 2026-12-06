@@ -17,6 +17,7 @@ import { fmt, getModule, exportQuery } from '@/lib/api'
 import { useCan } from '@/lib/auth'
 import { useModule, useSupplementQuery } from '@/lib/queries'
 import { useOpenText } from '@/stores/moduleAccess'
+import { isAbsent, notProvided } from '@/lib/derivGaps'
 
 // 上游 *_pct 字段已是百分数；分位为 0–100 的数值，缺失多因历史样本不足
 const num = (v: unknown): number | null => {
@@ -48,9 +49,9 @@ const STYLE_COLORS = SERIES_COLORS.slice(0, 4)
 // 开盘五分钟（原历史复盘页的一块，2026-11 搬到本页）
 const OPEN5 = [
   { key: 'coverage_ratio', label: '覆盖率', color: 'var(--c-series-4)', sub: (r: any) => `${fmt.num(r.open5_ready_count, 0)} / ${fmt.num(r.expected_stock_count, 0)} 只` },
-  { key: 'positive_open5_ratio', label: '09:35 高于前收的个股占比', color: 'var(--c-series-1)', sub: (r: any) => `分母 ${fmt.num(r.open5_ready_count, 0)} 只` },
-  { key: 'continuation_ratio', label: '延续占比（两段都不跌）', color: 'var(--c-series-3)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
-  { key: 'over_response_ratio', label: '过度反应占比（先不跌后跌）', color: 'var(--c-series-2)', sub: (r: any) => `分母 ${fmt.num(r.close_ready_count, 0)} 只` },
+  { key: 'positive_open5_ratio', label: '09:35 高于前收的个股占比', color: 'var(--c-series-1)', sub: (r: any) => `共 ${fmt.num(r.open5_ready_count, 0)} 只` },
+  { key: 'continuation_ratio', label: '延续占比（两段都不跌）', color: 'var(--c-series-3)', sub: (r: any) => `共 ${fmt.num(r.close_ready_count, 0)} 只` },
+  { key: 'over_response_ratio', label: '过度反应占比（先不跌后跌）', color: 'var(--c-series-2)', sub: (r: any) => `共 ${fmt.num(r.close_ready_count, 0)} 只` },
 ] as const
 // 近 n 个点的均值；窗口里有效值不足 3 个时不给，不拿更少的点凑
 const movingMean = (vals: (number | null)[], n: number) => vals.map((_, i) => {
@@ -112,23 +113,24 @@ export function Component() {
     const hist = dhDates.map((dt) => num(dhCell(ins, dt)?.[dhMetric])).filter((v): v is number => v != null)
     const row = todayRow(ins)
     const value = dhHover == null ? num(row?.[todayKey]) : num(dhCell(ins, dhDates[dhHover])?.[dhMetric])
-    return { key: ins, label: INST_LABEL[ins] || ins, value, min: hist.length >= 2 ? Math.min(...hist) : null, max: hist.length >= 2 ? Math.max(...hist) : null, missingReason: row?.missing_reason || null }
+    return { key: ins, label: INST_LABEL[ins] || ins, value, min: hist.length >= 2 ? Math.min(...hist) : null, max: hist.length >= 2 ? Math.max(...hist) : null, absent: value == null && isAbsent(row, todayKey) }
   })
-  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。STAR50 基差为代理值不显示，不计入待更新
+  // 要点：当日三个指标里 |标准分| ≥ 1 的项，按绝对值从大到小。品种本来就没有的项（按中台 missing_reason）不计入待更新、也不计入总数
   const highlights = useMemo(() => {
     const out: { ins: string; metric: string; v: number }[] = []
-    let missing = 0
+    let missing = 0, absent = 0
     for (const ins of rulerIns) for (const m of DH_METRICS) {
-      if (ins === 'STAR50' && m.value === 'basis_zscore_60d') continue
+      if (isAbsent(todayRow(ins), TODAY_KEY[m.value])) { absent++; continue }
       const v = num(todayRow(ins)?.[TODAY_KEY[m.value]])
       if (v == null) missing++
       else if (Math.abs(v) >= 1) out.push({ ins, metric: m.value, v })
     }
     out.sort((x, y) => Math.abs(y.v) - Math.abs(x.v))
-    return { items: out, missing, total: rulerIns.length * DH_METRICS.length - (rulerIns.includes('STAR50') ? 1 : 0) }
+    return { items: out, missing, total: rulerIns.length * DH_METRICS.length - absent }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deriv, dhRows])
-  const matrixGaps = deriv.filter((r) => r.missing_reason).map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, missingReason: r.missing_reason }))
+  // 品种本来就没有的项，各写一句（原因代码不显示）；认不出的代码不写，那几格照常显示「数据待更新」
+  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_reason) })).filter((g) => g.gap)
   const dhChartData = dhDates.map((dt) => ({ date: dt, ...Object.fromEntries(rulerIns.map((ins) => [ins, num(dhCell(ins, dt)?.[dhMetric])])) }))
   const dhVals = dhChartData.flatMap((r) => rulerIns.map((i) => (r as any)[i] as number | null)).filter((v): v is number => v != null)
   const dhDomain: [number, number] = [Math.min(-3, Math.floor(Math.min(0, ...dhVals))), Math.max(3, Math.ceil(Math.max(0, ...dhVals)))]
@@ -193,7 +195,7 @@ export function Component() {
                     yDomain={[0, 100]} refLines={[{ y: 30 }, { y: 70 }]} xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => v.toFixed(1)} axisFormat={(v) => String(Math.round(v))} />
                 </div>
               )}
-              <Note>卖压相对强度是当日主动卖出占比在近 20 个交易日里的排位（0 最低，100 最高），不是卖出占比本身。它每天重新排位，单日数值跳动大，所以看趋势用粗线（5 日均值），细线是每日值。</Note>
+              <Note>卖压相对强度 0–100，越高表示卖压相对近期越大，不是卖出占比本身。单日数值跳动大，看趋势用粗线（5 日均值），细线是每日值。</Note>
             </Panel>
           </BlurFade>
         </ModuleGate>
@@ -212,11 +214,11 @@ export function Component() {
                 {[['erp_percentile_252d', '近 252 日'], ['erp_percentile_3y', '近 3 年'], ['erp_percentile_5y', '近 5 年']].map(([key, label]) => (
                   <IndGate key={key} ind={`participation.erp.${key}`}><PercentileBand label={label} value={num(erp[key])} /></IndGate>
                 ))}
-                <p className="text-[11px] text-ink-3">历史位置为近各窗口内的分位（0 最低，100 最高），只描述历史相对水平。</p>
+                <p className="text-[11px] text-ink-3">历史位置 0 最低、100 最高，越高表示当前值在历史上越靠上，只描述历史相对水平。</p>
               </div>
               {compHist.length > 0 && (
                 <div className="mt-4">
-                  <div className="mb-1 text-[11px] text-ink-3">股权风险补偿（逐日）· 盈利收益率 − 10 年期国债收益率 · 单位：%</div>
+                  <div className="mb-1 text-[11px] text-ink-3">股权风险补偿（逐日）· 单位：%</div>
                   <SeriesChart data={compHist} xKey="date" height={170} series={[{ key: 'compensation_pct', label: '股权风险补偿', color: 'var(--c-viz-2)', type: 'line' }]}
                     xTickFormat={(v) => String(v).slice(5)} valueFormat={(v) => `${v.toFixed(2)}%`} axisFormat={(v) => v.toFixed(1)} />
                 </div>
@@ -260,8 +262,7 @@ export function Component() {
                   </div>
                 </div>
               ) : <Muted>当日衍生品标准分暂缺（{PENDING}）。</Muted>}
-              {matrixGaps.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-ink-3">{matrixGaps.map((g) => <li key={g.key}>{g.label}：{g.missingReason}</li>)}</ul>}
-              <Note>标准分为 60 日标准分；缺值显示「{PENDING}」，不按 0 处理。橙色为偏高，蓝色为偏低，颜色不代表好坏。科创50 没有对应的股指期货，基差不显示。</Note>
+              <Note>暂时缺的值显示「{PENDING}」，品种本来没有的项显示「—」，都不按 0 处理。橙色为偏高，蓝色为偏低，颜色不代表好坏。{derivNotes.map((g) => `${g.label}${g.gap!.text}。`).join('')}</Note>
             </Panel>
           </BlurFade>
         </ModuleGate>
@@ -296,7 +297,7 @@ export function Component() {
                   </div>
                 </div>
               )}
-              <Note>{style?.definition || '强度分为阵营指数相对强度的历史评分（0–100）'}；缺数的交易日不连线、不补值；三类风格按固定顺序展示，不按强度排序，只呈现已发生的相对强弱。</Note>
+              <Note>强度分 0–100，越高表示这类风格相对越强；缺数的交易日不连线、不补值；三类风格按固定顺序展示，不按强度排序。</Note>
             </Panel>
           </BlurFade>
         </ModuleGate>
@@ -316,7 +317,7 @@ export function Component() {
                 })}
               </div>
               {o5Partial && <p className="mt-3 text-xs text-ink-3">当日覆盖不全（覆盖率低于 100%），数值仅供参考。</p>}
-              <Note>怎么读：每只股票分两段看，第一段是 09:35 的价格相对前一交易日收盘（含开盘跳空），第二段是收盘相对 09:35 的价格，持平按不跌算。两段都不跌记为「延续」，第一段不跌、第二段下跌记为「过度反应」，这两个占比的分母都是收盘数据完整的股票数。另外两类（第一段下跌、第二段不跌；两段都跌）没有单独给出，合计约为 1 − 延续占比 − 过度反应占比。第二项是 09:35 价格严格高于前收的股票数 ÷ 开盘五分钟数据完整的股票数。数据不完整的股票不计入分子和分母；覆盖率只反映数据完整程度，不代表市场表现。</Note>
+              <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率只反映数据完整程度，不代表市场表现。</Note>
             </Panel>
           </BlurFade>
         )}
@@ -330,7 +331,7 @@ export function Component() {
                   <TrendTile label="破净股占比" text={val.break_ratio_pct == null ? PENDING : `${fmt.num(val.break_ratio_pct, 2)}%`} />
                   <TrendTile label="相对近 90 日中位数的折价" text={val.discount_pct == null ? PENDING : `${fmt.num(val.discount_pct, 2)}%`} />
                 </div>
-                <Note>破净股占比：当日市净率大于 0 且小于 1 的股票数 ÷ 市净率大于 0 的股票数（市净率为负或缺失的不计入）。折价比例：当前全市场市盈率中位数比近 90 日中位数低多少，即（近 90 日中位数 − 当前值）÷ 近 90 日中位数；正值表示当前低于近 90 日水平，负值表示高于。</Note>
+                <Note>破净股占比：越高表示跌破净资产的股票越多。折价比例：正值表示当前估值低于近 90 日水平，负值表示高于。</Note>
               </Panel>
             </BlurFade>
           </ModuleGate>
@@ -343,7 +344,7 @@ export function Component() {
                 <div className="space-y-4">
                   {(bc.conditions || []).map((c: any) => <BulletBar key={c.key} label={c.condition_label ? `${c.label} · ${c.condition_label}` : c.label} value={num(c.value)} marker={num(c.threshold)} markerLabel="阈值" format={(v) => fmt.num(v, 1)} />)}
                 </div>
-                <Note>怎么读：横条是当日观察值，金色刻度是阈值，名称后面标出比较结果。三项观察值都是 0–100，越高表示该项的压力越低：宽度承接由下跌家数占比、炸板与跌停扩散两项算出；风险偏好由宽基股指期货与期权的压力算出；流动性由融资余额回撤、大单净流出、单一行业最大净流出、散户资金极值四项算出。阈值取该项在数据日之前最近 60 个有效交易日观察值的分位数（宽度承接、风险偏好取 60% 分位，流动性取 55% 分位，并限制在 30–70 之间），是固定规则，没有用历史收益校准。观察值不低于阈值为「已达到阈值」，低于但差距在 5 以内为「接近阈值」，低于超过 5 为「未达到阈值」，观察值或阈值缺失为「数据不足」。{bc.note || '只说明当日数值在阈值的哪一侧，不构成状态预测'}。</Note>
+                <Note>怎么读：横条是当日观察值，金色刻度是阈值，名称后面标出比较结果。三项观察值都是 0–100，越高表示该项的压力越低。「已达到阈值」表示观察值在阈值上，「接近阈值」表示略低于阈值，「未达到阈值」表示明显低于，观察值或阈值缺失为「数据不足」。{bc.note || '只说明当日数值在阈值的哪一侧，不构成状态预测'}。</Note>
               </Panel>
             </BlurFade>
           </ModuleGate>
@@ -352,7 +353,7 @@ export function Component() {
         {deriv.length > 0 && (
           <ModuleGate module="derivatives">
             <BlurFade delay={delay()} className="lg:col-span-2">
-              <Panel title="股指衍生品原始指标" hint={`原始值与标准分，缺失显示「${PENDING}」`}>
+              <Panel title="股指衍生品原始指标" hint={`原始值与标准分；暂时缺的显示「${PENDING}」，品种本来没有的显示「—」`}>
                 <div className="-mx-2 overflow-x-auto">
                   <table className="w-full min-w-[760px] text-sm">
                     <thead>
@@ -363,12 +364,13 @@ export function Component() {
                     </thead>
                     <tbody>
                       {deriv.map((r) => {
-                        const cell = (v: unknown, digits: number) => (v == null ? <span className="text-ink-3">{PENDING}</span> : fmt.num(v as number, digits))
+                        const cell = (f: string, digits: number) => (r[f] != null ? fmt.num(r[f] as number, digits)
+                          : isAbsent(r, f) ? <span className="text-ink-3" title="该品种没有这一项">—</span> : <span className="text-ink-3">{PENDING}</span>)
                         return (
                           <tr key={r.instrument} className="border-b last:border-0 transition-colors hover:bg-surface-hover">
                             <td className="px-2 py-2">{INST_LABEL[r.instrument] || r.instrument}</td>
-                            <td className={td}>{cell(r.basis_value, 3)}</td><td className={td}>{cell(r.basis_zscore_60d, 2)}</td><td className={td}>{cell(r.position_ratio, 3)}</td>
-                            <td className={td}>{cell(r.pcr_value, 3)}</td><td className={td}>{cell(r.pcr_zscore_60d, 2)}</td><td className={td}>{cell(r.oi_volume_crowding_zscore_60d, 2)}</td>
+                            <td className={td}>{cell('basis_value', 3)}</td><td className={td}>{cell('basis_zscore_60d', 2)}</td><td className={td}>{cell('position_ratio', 3)}</td>
+                            <td className={td}>{cell('pcr_value', 3)}</td><td className={td}>{cell('pcr_zscore_60d', 2)}</td><td className={td}>{cell('oi_volume_crowding_zscore_60d', 2)}</td>
                             <td className="tnum px-2 py-2">{r.basis_source_date || r.position_source_date || '—'}</td>
                           </tr>
                         )
@@ -376,7 +378,7 @@ export function Component() {
                     </tbody>
                   </table>
                 </div>
-                <Note>z 分为相对近 60 个交易日的标准化位置，仅描述历史相对水平。</Note>
+                <Note>标准分 0 为近期平均水平，±1 以内是多数交易日的范围，只描述历史相对水平。</Note>
               </Panel>
             </BlurFade>
           </ModuleGate>

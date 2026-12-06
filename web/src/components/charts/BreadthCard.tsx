@@ -44,9 +44,9 @@ export function BreadthCard({ today, rows, show, className }: { today: Today; ro
       {show('up_ratio') && (rows.length > 1 ? (
         <div className="mt-4">
           <TrendSpark values={rows.map((r) => r.up_ratio)} height={44} color="var(--c-viz-1)" hover={hover} onHover={setHover} delay={0.25} label={`上涨占比近 ${rows.length} 日走势`} />
-          <div className="mt-1 text-[11px] text-ink-3">近 {rows.length} 日上涨占比 · 上涨 ÷（上涨 + 下跌）</div>
+          <div className="mt-1 text-[11px] text-ink-3">近 {rows.length} 日上涨占比</div>
         </div>
-      ) : <div className="mt-4 text-[11px] text-ink-3">上涨占比 = 上涨 ÷（上涨 + 下跌）</div>)}
+      ) : <div className="mt-4 text-[11px] text-ink-3">上涨占比越高，当天上涨的股票越多</div>)}
     </div>
   )
 }

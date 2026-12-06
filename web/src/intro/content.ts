@@ -5,7 +5,7 @@ export const HERO = {
   eyebrow: 'A 股盘后数据 · 按交易日更新',
   title: '知数星耀',
   lead: ['盘后数据，每个数字', '都带着它的历史。'],
-  desc: '指数与涨跌家数、成交与参与度、行业板块、涨停题材、未来事件日程，五个数据页按交易日更新。每项指标给出当日值和历史曲线，可以对比，可以按交易日回看。每个数字标出数据日期和口径，只描述市场状态，不预测涨跌。',
+  desc: '指数与涨跌家数、成交与参与度、行业板块、涨停题材、未来事件日程，五个数据页按交易日更新。每项指标给出当日值和历史曲线，可以对比，可以按交易日回看。每个数字标出数据日期和单位，只描述市场状态，不预测涨跌。',
 }
 
 export const DEMO_HEAD = {
@@ -37,7 +37,7 @@ export const EXTRA: Record<string, string[]> = { overview: ['上涨占比'], ind
 export type TileKey = 'turnover' | 'upRatio' | 'limitUp' | 'seal'
 export const BRIGHT: Record<string, TileKey> = { 两市成交额: 'turnover', 上涨占比: 'upRatio', 涨停数: 'limitUp', 封板率: 'seal' }
 
-export const FOLLOW_STRIP = { title: '关注知数Talk 主理人', text: '市场数据的口径和读法，也会发在这些平台。' }
+export const FOLLOW_STRIP = { title: '关注知数Talk 主理人', text: '市场数据的读法，也会发在这些平台。' }
 
 // 自媒体卡片：只放 ready 的。qr 为空时显示「二维码待补充」
 export interface Social { platform: string; platformName: string; name: string; qr: string; qrAlt: string; url: string; ready: boolean }
@@ -50,7 +50,7 @@ export const SOCIAL: Social[] = ([
 export const FOLLOW = {
   eyebrow: '公众号 · 抖音 · 小红书',
   title: '关注知数Talk 主理人',
-  sub: '在公众号、抖音、小红书上分享市场数据的口径和读法。用对应 App 扫码即可关注；内容仅作数据与方法交流，不构成投资建议。',
+  sub: '在公众号、抖音、小红书上分享市场数据的读法。用对应 App 扫码即可关注；内容仅作数据与方法交流，不构成投资建议。',
 }
 
 // 占位页：地址 → 标题和说明（文字照旧）

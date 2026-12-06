@@ -144,8 +144,8 @@ export function RrgChart({ items, day, inWindow, rrgRef, canDetail, lockText, se
           </ul>
         </>
       )}
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-3">横轴为相对强度，纵轴为相对动量，参考线为 {rrgRef}{k === 100 && '，单位为百分点：行业相对同类板块参考表现的偏离，正值为相对占优，负值为相对落后'}。颜色只表示象限位置，图形仅呈现历史相对位置。</p>
-      {inWindow ? <p className="mt-1 text-[11px] text-ink-3">该日期的相对强度窗口跨到 2026-09-18 之前，数据待更新，图中留空。</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-ink-3">横轴为相对强度，纵轴为相对动量，参考线为 {rrgRef}{k === 100 && '（单位百分点）'}。右上：相对强且在走强；右下：相对强但在走弱；左下：相对弱且在走弱；左上：相对弱但在走强。颜色只表示象限位置，图形仅呈现历史相对位置。</p>
+      {inWindow ? <p className="mt-1 text-[11px] text-ink-3">该日期需要 2026-09-18 之前的数据，暂缺，图中留空。</p>
         : !canDetail ? <p className="mt-1 text-[11px] text-ink-3">5 日轨迹需要 {lockText} 等级，当前只显示当日位置。</p>
         : <p className="mt-1 text-[11px] text-ink-3">选中的行业显示近 {STAR_DAYS} 个交易日的轨迹，其余行业只显示当日位置。</p>}
       {starOn && n >= 2 && (
