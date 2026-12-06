@@ -50,7 +50,10 @@ export function Component() {
   const d = env.data || {}
   const turnoverBillion: number | null = observation?.total_amount_billion ?? null
   const idxRows: any[] = idxOverview?.rows || []
-  const closes = (code: string) => (idxHistory?.rows || []).filter((r) => r.index_code === code).map((r) => r.close as number)
+  const idxRowsOf = (code: string) => (idxHistory?.rows || []).filter((r) => r.index_code === code)
+  const closes = (code: string) => idxRowsOf(code).map((r) => r.close as number)
+  // 迷你线悬停（ZS-166）：日期取同一组行，收盘点位两位小数
+  const closeTip = (code: string) => ({ dates: idxRowsOf(code).map((r) => r.date as string), tipFormat: (v: number) => `收盘 ${fixed2(v)}` })
   const bench = idxRows.find((r) => r.index_code === d.index_code)
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
@@ -80,7 +83,7 @@ export function Component() {
               {benchRows.map((r, i) => (
                 <li key={r.index_code} className="flex items-center gap-3">
                   <span className="w-[68px] shrink-0 text-sm">{r.index_name || r.index_code}</span>
-                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <Sparkline values={closes(r.index_code)} width={120} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} />}</span>
+                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <Sparkline values={closes(r.index_code)} width={120} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
                   <span className="tnum w-[72px] shrink-0 text-right text-xs text-ink-3">{fixed2(r.close)}</span>
                   <span className={cn('num-display w-[76px] shrink-0 text-right text-[22px] leading-none', dirClass(r.return_1d_pct))}>{r.return_1d_pct == null ? <span className="text-xs text-ink-3">{PENDING}</span> : fmt.signedPct(r.return_1d_pct)}</span>
                 </li>
@@ -95,7 +98,7 @@ export function Component() {
               {d.index_change_pct == null ? '—' : <NumberFlow value={d.index_change_pct} format={{ signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 }} suffix="%" />}
             </div>
             <div className="tnum mt-2 text-xs text-ink-3">当日涨跌幅 · 其他主要指数{PENDING}</div>
-            {closes(d.index_code).length > 1 && <div className="mt-4"><FluidSparkline values={closes(d.index_code)} height={56} area delay={0.2} label="基准指数近 60 日收盘走势" /><div className="mt-1 text-[11px] text-ink-3">近 {closes(d.index_code).length} 日收盘</div></div>}
+            {closes(d.index_code).length > 1 && <div className="mt-4"><FluidSparkline values={closes(d.index_code)} height={56} area delay={0.2} label="基准指数近 60 日收盘走势" {...closeTip(d.index_code)} /><div className="mt-1 text-[11px] text-ink-3">近 {closes(d.index_code).length} 日收盘</div></div>}
           </>
         )}
       </div>
@@ -116,7 +119,9 @@ export function Component() {
           ? <><span className="text-up">上涨股成交 {Math.round(todayTurnover * todayShare).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{(todayShare * 100).toFixed(1)}%）</span></>
           : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
       )}
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} line={turnoverMa20} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}</span></div></div>}
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} line={turnoverMa20} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额"
+        dates={turnoverRows.map((r) => String(r.date).slice(0, 10))} tipFormat={(v) => `${Math.round(v).toLocaleString('zh-CN')} 亿元`}
+        tipExtra={(i) => (turnoverMa20[i] != null ? ` · 20 日均 ${Math.round(turnoverMa20[i]!).toLocaleString('zh-CN')} 亿元` : '')} /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}</span></div></div>}
     </div>
   ) })
 
@@ -182,7 +187,7 @@ export function Component() {
                             </div>
                           )}
                         </td>
-                        <td className="px-2">{closes(r.index_code).length > 1 ? <Sparkline values={closes(r.index_code)} width={112} height={28} delay={0.3 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日走势`} /> : <span className="text-ink-3">{PENDING}</span>}</td>
+                        <td className="px-2">{closes(r.index_code).length > 1 ? <Sparkline values={closes(r.index_code)} width={112} height={28} delay={0.3 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日走势`} {...closeTip(r.index_code)} /> : <span className="text-ink-3">{PENDING}</span>}</td>
                       </tr>
                     ))}
                   </tbody>

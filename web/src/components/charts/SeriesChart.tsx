@@ -1,4 +1,5 @@
 import { Area, Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { GAP_TEXT } from './HoverTip'
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 
 // 通用时间序列图：线 / 面积 / 柱可以叠在一起，右轴给量纲不同的序列用。缺值不连线、不补 0。
@@ -47,6 +48,7 @@ const defaultFmt = (v: number) => v.toLocaleString('zh-CN', { maximumFractionDig
 export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDomain, refLines, bands, onHover, valueFormat = defaultFmt, axisFormat, rightFormat, xTickFormat, yUnit, markX, endLabels, onFocusKey }: Props) {
   const config = Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])) as ChartConfig
   const hasRight = series.some((s) => s.yAxisId === 'right')
+  const stacked = new Set(series.filter((s) => s.stackId).map((s) => s.key))
   const rightKeys = new Set(series.filter((s) => s.yAxisId === 'right').map((s) => s.key))
   const tick = { fill: 'var(--c-ink-3)', fontSize: 11 }
   // 末端名字：每条线最后一个有值的点；同一次渲染里按序号错开，间距不到 12px 就往下挪
@@ -75,15 +77,30 @@ export function SeriesChart({ data, xKey, series, height = 220, yDomain, rightDo
         <XAxis dataKey={xKey} tickLine={false} axisLine={false} tickMargin={8} minTickGap={40} tickFormatter={xTickFormat} tick={tick} />
         <YAxis yAxisId="left" tickLine={false} axisLine={false} width={48} domain={yDomain} tickFormatter={axisFormat ?? valueFormat} tick={tick} unit={yUnit} />
         {hasRight && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={48} domain={rightDomain} tickFormatter={rightFormat ?? axisFormat ?? valueFormat} tick={tick} />}
-        <ChartTooltip cursor={{ stroke: 'var(--c-line-strong)', strokeDasharray: '2 3' }}
-          content={<ChartTooltipContent hideIndicator labelFormatter={(l) => (xTickFormat ? xTickFormat(l) : String(l))}
+        <ChartTooltip filterNull={false} cursor={{ stroke: 'var(--c-line-strong)', strokeDasharray: '2 3' }}
+          content={(tp: any) => {
+            // recharts 默认把空值从提示里删掉，整天缺数时提示框干脆不出现，看起来像图坏了（ZS-166）。
+            // 所以关掉 filterNull 自己筛：整天缺数写「日期 当日数据暂缺」；只缺其中几条时照常列出，缺的那条写「暂缺」；
+            // 叠柱里按设计为空的那一段（如成交额「上涨部分缺数」那一列平时为空）不列
+            const row = tp.active ? data.find((r) => r[xKey] === tp.label) : null
+            if (row && series.every((x) => typeof row[x.key] !== 'number')) {
+              return (
+                <div data-tip-gap className="grid min-w-[8rem] gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
+                  <div className="font-medium">{xTickFormat ? xTickFormat(tp.label) : String(tp.label)}</div>
+                  <div className="text-muted-foreground">当日数据{GAP_TEXT}</div>
+                </div>
+              )
+            }
+            const payload = (tp.payload || []).filter((e: any) => e.value != null || !stacked.has(String(e.dataKey)))
+            return <ChartTooltipContent {...tp} payload={payload} hideIndicator labelFormatter={(l) => (xTickFormat ? xTickFormat(l) : String(l))}
             formatter={(value, name, item) => (
               <div className="flex w-full items-center gap-2">
                 <i className="size-2 shrink-0 rounded-[2px]" style={{ background: (item as any).color }} />
                 <span className="text-muted-foreground">{config[String(name)]?.label ?? name}</span>
-                <span className="tnum ml-auto pl-3 font-medium">{typeof value === 'number' ? (rightKeys.has(String(name)) && rightFormat ? rightFormat(value) : valueFormat(value)) : '—'}</span>
+                <span className="tnum ml-auto pl-3 font-medium">{typeof value === 'number' ? (rightKeys.has(String(name)) && rightFormat ? rightFormat(value) : valueFormat(value)) : <span className="font-normal text-muted-foreground">{GAP_TEXT}</span>}</span>
               </div>
-            )} />} />
+            )} />
+          }} />
         {bands?.map((b) => <ReferenceArea key={`${b.y1}-${b.y2}`} yAxisId="left" y1={b.y1} y2={b.y2} fill="var(--c-ink-3)" fillOpacity={0.1} ifOverflow="extendDomain" />)}
         {refLines?.map((r) => (
           <ReferenceLine key={r.y} yAxisId="left" y={r.y} stroke="var(--c-line-strong)" strokeDasharray="4 4"

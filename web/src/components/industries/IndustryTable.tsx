@@ -55,13 +55,15 @@ function SparkCell({ code, name, endDate, canDetail }: { code: string; name: str
   const ref = useRef<HTMLSpanElement>(null)
   const seen = useInView(ref, { once: true, margin: '160px' })
   const q = useIndustrySeries(code, endDate, canDetail && seen, 20)
+  const pts = (q.data?.data?.points || []) as any[]
   const vals = useMemo(() => {
     let cum = 1
-    return ((q.data?.data?.points || []) as any[]).map((p) => { if (p.sector_return != null) cum *= 1 + p.sector_return; return cum - 1 })
-  }, [q.data])
+    return pts.map((p) => { if (p.sector_return != null) cum *= 1 + p.sector_return; return cum - 1 })
+  }, [q.data])  // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <span ref={ref} className="inline-flex h-7 w-24 items-center justify-center">
-      {vals.length >= 2 ? <Sparkline values={vals} width={96} height={28} label={`${name} 近 ${vals.length} 日累计涨跌幅`} />
+      {vals.length >= 2 ? <Sparkline values={vals} width={96} height={28} label={`${name} 近 ${vals.length} 日累计涨跌幅`}
+          dates={pts.map((p) => p.trade_date)} tipFormat={(v) => `累计 ${v > 0 ? '+' : ''}${(v * 100).toFixed(2)}%`} />
         : !canDetail ? <span className="text-xs text-ink-3">需更高等级</span>
         // 迷你线逐行取数：取到之前显示加载中的细条，取完仍不足 2 个点才写「数据待更新」，两种情况不混在一起
         : q.isSuccess ? <span className="text-xs text-ink-3">数据待更新</span>

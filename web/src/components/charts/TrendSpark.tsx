@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type PointerEvent } from 'react'
 import { motion } from 'motion/react'
+import { cn } from '@/lib/utils'
+import { HoverTip, shortDate, tipValue } from './HoverTip'
 
 // 可回看的历史曲线：线从左到右画出；指针移到曲线上时显示那一日的位置。
 // hover 由外部持有，多条曲线共用同一个 hover 就能在同一日期上对比。
@@ -12,9 +14,13 @@ interface Props {
   onHover?: (i: number | null) => void
   label: string
   delay?: number
+  /** 与 values 等长的日期；给了就在悬停点上方显示「日期 数值 单位」，缺数写「暂缺」 */
+  dates?: (string | null | undefined)[]
+  /** 悬停标签里数值的写法（含单位）；不传按两位小数 */
+  tipFormat?: (v: number) => string
 }
 
-export function TrendSpark({ values, height, color = 'var(--c-viz-1)', hover = null, onHover, label, delay = 0 }: Props) {
+export function TrendSpark({ values, height, color = 'var(--c-viz-1)', hover = null, onHover, label, delay = 0, dates, tipFormat = (v) => v.toFixed(2) }: Props) {
   const gid = `ts${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
@@ -46,7 +52,10 @@ export function TrendSpark({ values, height, color = 'var(--c-viz-1)', hover = n
   }
 
   return (
-    <div ref={ref} style={{ height, touchAction: 'pan-y' }} className={onHover ? 'cursor-crosshair' : undefined} onPointerMove={ok && onHover ? move : undefined} onPointerLeave={onHover ? () => onHover(null) : undefined}>
+    <div ref={ref} style={{ height, touchAction: 'pan-y' }} className={cn('relative', onHover && 'cursor-crosshair')} onPointerMove={ok && onHover ? move : undefined} onPointerLeave={onHover ? () => onHover(null) : undefined}>
+      {ok && hover != null && dates && hover >= 0 && hover < n && (
+        <HoverTip x={x(hover)} width={w}>{shortDate(dates[hover])} {tipValue(values[hover] ?? null, tipFormat)}</HoverTip>
+      )}
       {ok && (
         <svg width={w} height={height} viewBox={`0 0 ${w} ${height}`} role="img" aria-label={label} className="overflow-visible">
           {whole && (

@@ -3,6 +3,7 @@ import NumberFlow from '@number-flow/react'
 import { motion } from 'motion/react'
 import DonutChart from '@/components/fx/donut-chart'
 import { cn } from '@/lib/utils'
+import { GAP_TEXT } from './HoverTip'
 import { TrendSpark } from './TrendSpark'
 
 export interface BreadthRow { trade_date: string; up_count?: number | null; down_count?: number | null; up_ratio?: number | null }
@@ -25,7 +26,7 @@ export function BreadthCard({ today, rows, show, className }: { today: Today; ro
         {show('up_ratio') && (
           <DonutChart size={100} progress={(cur.up_ratio ?? 0) * 100} circleWidth={10} progressWidth={10} className="relative shrink-0" progressClassName="text-up duration-700 ease-out" trackClassName={cur.up_ratio == null ? 'text-secondary' : 'text-down/25'}>
             <div className="absolute inset-0 grid place-content-center text-center">
-              <div className="num-display text-[21px] leading-none">{cur.up_ratio == null ? '—' : <NumberFlow value={cur.up_ratio} format={{ style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</div>
+              <div className="num-display text-[21px] leading-none">{cur.up_ratio == null ? (hover != null ? <span className="text-sm text-ink-3">{GAP_TEXT}</span> : '—') : <NumberFlow value={cur.up_ratio} format={{ style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</div>
               <div className="mt-1 text-[11px] text-ink-3">上涨占比</div>
             </div>
           </DonutChart>
@@ -33,7 +34,7 @@ export function BreadthCard({ today, rows, show, className }: { today: Today; ro
         <div className="min-w-0 flex-1 space-y-3">
           {bars.map(([ind, label, n, bar, text], i) => show(ind) && (
             <div key={ind}>
-              <div className="flex items-baseline justify-between text-xs text-ink-3"><span>{label}</span><span className={cn('num-display text-xl', text)}>{n == null ? '—' : <NumberFlow value={n} />}</span></div>
+              <div className="flex items-baseline justify-between text-xs text-ink-3"><span>{label}</span><span className={cn('num-display text-xl', text)}>{n == null ? (hover != null ? <span className="text-sm text-ink-3">{GAP_TEXT}</span> : '—') : <NumberFlow value={n} />}</span></div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
                 <motion.div className={cn('h-full rounded-full', bar)} initial={{ width: 0 }} animate={{ width: `${total ? ((n || 0) / total) * 100 : 0}%` }} transition={{ duration: hover == null ? 0.9 : 0.25, delay: hover == null ? 0.25 + i * 0.1 : 0, ease: [0.22, 1, 0.36, 1] }} />
               </div>
