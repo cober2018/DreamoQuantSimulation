@@ -19,7 +19,7 @@ export interface RulerRow {
   /** 近 60 日范围；历史不足 2 个值时不画 */
   min?: number | null
   max?: number | null
-  /** 品种本来就没有这一项（按中台 missing_reason 判断，见 lib/derivGaps）：显示「—」，不显示「数据待更新」 */
+  /** 品种本来就没有这一项（按网关 missing_code 判断，见 lib/derivGaps）：显示「—」，不显示「数据待更新」 */
   absent?: boolean
 }
 

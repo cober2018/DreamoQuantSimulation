@@ -76,6 +76,19 @@ DERIVATIVE_HISTORY_FIELDS = [
     "pcr_zscore_60d", "oi_volume_ratio_zscore_60d", "basis_source_date", "pcr_source_date",
     "position_source_date", "missing_reason",
 ]
+
+
+def derivative_missing_code(code: Any) -> Optional[str]:
+    """衍生品「这个品种本来没有这一项」的归一代码（ZS-161 第 4 点，12-06），给页面判断显示「—」还是「数据待更新」。
+    按中台代码的类型归一、不按品种：*_etf_option_not_listed → no_etf_option（没有 ETF 期权，认沽认购比为空）；
+    *_proxy_* → no_index_futures（没有股指期货，基差、持仓比、成交持仓比为空）。其他代码给 None，中台原始代码不外露。
+    missing_reason 照旧给中文说明，只用来显示。"""
+    c = str(code or "")
+    if "etf_option_not_listed" in c:
+        return "no_etf_option"
+    if "_proxy_" in c:
+        return "no_index_futures"
+    return None
 CALENDAR_FIELDS = {
     "event_id": "event_id", "event_date": "event_date", "event_time": "event_time",
     "country": "country", "event_type_label": "event_type_label", "title": "title",
@@ -317,7 +330,8 @@ async def participation(up: Upstream, trade_date: Optional[str]) -> Dict[str, An
     if is_bad(matrix) or not isinstance(matrix, list):
         gaps.append(gap("CNT-010", "derivatives_matrix_json 缺失或无法解析"))
         matrix = []
-    blocks["derivatives"] = [pick(m, DERIVATIVE_FIELDS) for m in matrix if isinstance(m, dict)]
+    blocks["derivatives"] = [{**pick(m, DERIVATIVE_FIELDS), "missing_code": derivative_missing_code(m.get("missing_reason"))}
+                             for m in matrix if isinstance(m, dict)]
 
     indicators = parse_json(row.get("indicators_json"))
     blocks["smart_money_factors"] = _smart_money_factors(indicators)

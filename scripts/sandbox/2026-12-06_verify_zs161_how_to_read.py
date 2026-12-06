@@ -3,7 +3,7 @@
 - 第 2 点：用户能看到的指标说明只讲怎么读（加单位、日期、范围），不写公式、排位方法、数据表名、数据商。
 - 第 3 点：不带日期首次加载总览，指数 60 日走势也有数据。中台对「快照已建、视图未生成」的日子回 trade_date＋availability=unavailable＋零行，
   网关原来当成「有数据」不往前找，指数走势首次加载是空的（选了日期才正常）。
-- 第 4 点：衍生品里品种本来就没有的项（按中台 missing_reason：没有 ETF 期权、没有股指期货）显示「—」，不显示「数据待更新」、不补 0；
+- 第 4 点：衍生品里品种本来就没有的项（按网关的 missing_code：没有 ETF 期权、没有股指期货；12-06 线上发现网关把 missing_reason 翻成了中文，前端按代码匹配不上，所以网关另给归一代码）显示「—」，不显示「数据待更新」、不补 0；
   原因代码不原样显示；不在前端写死品种，品种挂牌后中台不再给代码，页面自动显示数值。
 运行：backend/.venv/bin/python scripts/sandbox/2026-12-06_verify_zs161_how_to_read.py
 """
@@ -134,45 +134,88 @@ def verify_latest_fallback():
 
 NODE_GAPS = r"""
 const m = await import(process.argv[1]);
-const out = {
-  csiPcr: m.isAbsent({ pcr_value: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_value'),
-  csiPcrZ: m.isAbsent({ pcr_zscore_60d: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_zscore_60d'),
-  csiBasis: m.isAbsent({ basis_value: null, missing_reason: 'csi1000_etf_option_not_listed' }, 'basis_value'),
-  listedLater: m.isAbsent({ pcr_value: 1.1, missing_reason: 'csi1000_etf_option_not_listed' }, 'pcr_value'),
-  starBasis: m.isAbsent({ basis_value: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'basis_value'),
-  starPos: m.isAbsent({ position_ratio: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'position_ratio'),
-  starOi: m.isAbsent({ oi_volume_crowding_zscore_60d: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'oi_volume_crowding_zscore_60d'),
-  starPcr: m.isAbsent({ pcr_value: null, missing_reason: 'star50_proxy_via_CSI1000_IM_same_run' }, 'pcr_value'),
-  otherIns: m.isAbsent({ pcr_value: null, missing_reason: 'csi2000_etf_option_not_listed' }, 'pcr_value'),
-  unknownCode: m.isAbsent({ pcr_value: null, missing_reason: 'upstream_timeout' }, 'pcr_value'),
-  noCode: m.isAbsent({ pcr_value: null, missing_reason: null }, 'pcr_value'),
-  textOpt: m.notProvided('csi1000_etf_option_not_listed')?.text,
-};
+const rows = JSON.parse(process.argv[2]);
+const F = ['basis_value', 'basis_zscore_60d', 'position_ratio', 'pcr_value', 'pcr_zscore_60d', 'oi_volume_crowding_zscore_60d'];
+const out = {};
+for (const r of rows) out[r.instrument] = { absent: F.filter((f) => m.isAbsent(r, f)), note: m.notProvided(r.missing_code)?.text ?? null };
+out.listedLater = m.isAbsent({ pcr_value: 1.1, missing_code: 'no_etf_option' }, 'pcr_value');
+out.chineseOnly = m.isAbsent({ pcr_value: null, missing_reason: '没有对应的 ETF 期权，认沽认购比不提供' }, 'pcr_value');
+out.unknown = m.isAbsent({ pcr_value: null, missing_code: 'something_else' }, 'pcr_value');
 console.log(JSON.stringify(out));
 """
 
+# 12-04 中台 raw-stats 原样（中台原始代码；值取当天实际返回，持仓比、成交持仓比标准分按形状补数）
+RAW_1204 = [
+    {"instrument": "CSI1000", "basis_value": -0.1881, "basis_zscore_60d": 1.1, "position_ratio": 1.1, "pcr_value": None,
+     "pcr_zscore_60d": None, "oi_volume_ratio_zscore_60d": 0.4, "pcr_source_date": None, "missing_reason": "csi1000_etf_option_not_listed"},
+    {"instrument": "CSI500", "basis_value": -0.2318, "basis_zscore_60d": 0.6, "position_ratio": 1.05, "pcr_value": 1.1329,
+     "pcr_zscore_60d": 2.166, "oi_volume_ratio_zscore_60d": 0.1, "pcr_source_date": "2026-12-04", "missing_reason": None},
+    {"instrument": "STAR50", "basis_value": None, "basis_zscore_60d": None, "position_ratio": None, "pcr_value": 0.8807,
+     "pcr_zscore_60d": 0.884, "oi_volume_ratio_zscore_60d": None, "pcr_source_date": "2026-12-04",
+     "missing_reason": "star50_proxy_via_CSI1000_IM_same_run"},
+    {"instrument": "HS300", "basis_value": None, "basis_zscore_60d": None, "position_ratio": None, "pcr_value": None,
+     "pcr_zscore_60d": None, "oi_volume_ratio_zscore_60d": None, "missing_reason": "upstream_timeout"},
+]
+
+
+def gateway_derivatives():
+    """走网关真实的组装代码（public_modules.participation），拿到页面实际收到的 derivatives。"""
+    sys.path.insert(0, str(ROOT / "backend"))
+    spec = importlib.util.spec_from_file_location("zs135", ROOT / "scripts/sandbox/2026-11-26_verify_zs135.py")
+    z = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(z)
+    from insight_api import public_modules as pm
+    hist = [{**r, "trade_date": "2026-12-04"} for r in RAW_1204]
+    data = {("public-market-derivatives", "raw-stats"): {"2026-12-04": [dict(r) for r in RAW_1204]},
+            ("public-market-derivatives", "raw-stats-history"): {"2026-12-04": hist},
+            pm.OBSERVATION: {"2026-12-04": [{"trade_date": "2026-12-04", "total_amount_yi": 15000.0}]}}
+    up = z.make_upstream(data, z.at("2026-12-06 10:00"))
+
+    async def run():
+        up.follow_latest("2026-12-04")
+        return await pm.participation(up, "2026-12-04")
+    out = asyncio.run(run())
+    d = out.get("data", out)
+    return d.get("derivatives") or [], d.get("derivatives_history") or []
+
 
 def verify_deriv_gaps():
+    der, dh = gateway_derivatives()
+    by = {r["instrument"]: r for r in der}
+    check("第 4 点（网关）：missing_reason 仍是中文句子，中台原始代码不外露",
+          all("_" not in str(r.get("missing_reason") or "") for r in der + dh) and by.get("CSI1000", {}).get("missing_reason"),
+          {k: v.get("missing_reason") for k, v in by.items()})
+    check("第 4 点（网关）：missing_code 按类型归一，不带品种名；认不出的代码为空",
+          by["CSI1000"].get("missing_code") == "no_etf_option" and by["STAR50"].get("missing_code") == "no_index_futures"
+          and by["CSI500"].get("missing_code") is None and by["HS300"].get("missing_code") is None, {k: v.get("missing_code") for k, v in by.items()})
+    check("第 4 点（网关）：衍生品标准分历史也带 missing_code",
+          {r["instrument"]: r.get("missing_code") for r in dh}.get("STAR50") == "no_index_futures", dh[:1])
     ts = SRC / "lib/derivGaps.ts"
-    r = subprocess.run(["node", "--input-type=module", "-e", NODE_GAPS, str(ts)], capture_output=True, text=True)
+    r = subprocess.run(["node", "--input-type=module", "-e", NODE_GAPS, str(ts), json.dumps(der, ensure_ascii=False)],
+                       capture_output=True, text=True)
     try:
         o = json.loads(r.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
         check("第 4 点：derivGaps 能在 node 里运行", False, r.stderr[-300:])
         return
-    check("第 4 点：没有 ETF 期权的品种，认沽认购比和它的标准分算「本来没有」，基差不算",
-          o["csiPcr"] and o["csiPcrZ"] and not o["csiBasis"], o)
-    check("第 4 点：没有股指期货（*_proxy_*）的品种，基差、持仓比、成交持仓比算「本来没有」，认沽认购比不算",
-          o["starBasis"] and o["starPos"] and o["starOi"] and not o["starPcr"], o)
-    check("第 4 点：按代码判断，不写死品种（别的品种给同样代码也认）；有数值就显示数值（挂牌后自动显示）",
-          o["otherIns"] and not o["listedLater"], o)
-    check("第 4 点：认不出的代码、没有代码，都当暂时缺（显示「数据待更新」）", not o["unknownCode"] and not o["noCode"], o)
-    check("第 4 点：说明文字讲人话", o["textOpt"] == "没有对应的 ETF 期权，认沽认购比不显示", o["textOpt"])
+    check("第 4 点（网关返回 → 页面）：中证1000 只有认沽认购比和它的标准分显示「—」",
+          o["CSI1000"]["absent"] == ["pcr_value", "pcr_zscore_60d"], o["CSI1000"])
+    check("第 4 点（网关返回 → 页面）：科创50 基差、基差标准分、持仓比、成交持仓比标准分显示「—」，认沽认购比照常",
+          o["STAR50"]["absent"] == ["basis_value", "basis_zscore_60d", "position_ratio", "oi_volume_crowding_zscore_60d"], o["STAR50"])
+    check("第 4 点（网关返回 → 页面）：没有代码、认不出的代码（如超时）仍显示「数据待更新」",
+          o["CSI500"]["absent"] == [] and o["HS300"]["absent"] == [] and o["HS300"]["note"] is None and not o["unknown"], o["HS300"])
+    check("第 4 点：说明句子出现：中证1000 没有 ETF 期权、科创50 没有股指期货",
+          o["CSI1000"]["note"] == "没有对应的 ETF 期权，认沽认购比不显示"
+          and o["STAR50"]["note"] == "没有对应的股指期货，基差、持仓比和成交持仓比不显示", (o["CSI1000"]["note"], o["STAR50"]["note"]))
+    check("第 4 点：只认 missing_code，不按中文句子匹配；有数值就显示数值（挂牌后自动显示）",
+          not o["chineseOnly"] and not o["listedLater"], o)
     part = read("pages/Participation.tsx")
     ruler = read("components/charts/ZRuler.tsx")
-    check("第 4 点：页面不再原样显示原因代码，不再写死 STAR50",
-          "g.missingReason" not in part and "matrixGaps" not in part and "'STAR50' &&" not in part
-          and "ins === 'STAR50'" not in part and "missingReason" not in ruler)
+    gaps = read("lib/derivGaps.ts")
+    check("第 4 点：页面不显示原因文字，不写死品种，不按 missing_reason 判断",
+          "g.missingReason" not in part and "matrixGaps" not in part and "ins === 'STAR50'" not in part
+          and "missingReason" not in ruler and "notProvided(r.missing_code)" in part
+          and "missing_reason" not in gaps.split("export function")[1] + gaps.split("export function")[2])
     check("第 4 点：原始指标表和常态尺对本来没有的项显示「—」，暂时缺的仍显示「数据待更新」，不补 0",
           "isAbsent(r, f) ? <span" in part and "{PENDING}" in part and "r.absent ? '—' : zText(r.value)" in ruler
           and "?? 0" not in part.split("const cell")[1][:300])
