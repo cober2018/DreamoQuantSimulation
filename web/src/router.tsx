@@ -58,7 +58,10 @@ export const router = createBrowserRouter([{
     { path: '/', ...lazyPage(() => import('./pages/Landing')), handle: { title: '知数星耀', public: true, bare: true } satisfies Handle },
     { path: '/follow', ...lazyPage(() => import('./pages/Follow')), handle: { title: '关注知数Talk 主理人', public: true, bare: true } satisfies Handle },
     { path: '/pricing', ...lazyPage(() => import('./pages/Pricing')), handle: { title: '会员与价格', public: true, bare: true } satisfies Handle },
-    stub('/mp', '小程序'), stub('/blog', '博客'),
+    stub('/mp', '小程序'),
+    // 博客（ZS-162）：文章来自 web/content/blog/*.md，没有文章时列表页 noindex
+    { path: '/blog', ...lazyPage(() => import('./pages/Blog')), handle: { title: '博客', public: true, bare: true, ownTitle: true } satisfies Handle },
+    { path: '/blog/:slug', ...lazyPage(() => import('./pages/Blog')), handle: { title: '博客', public: true, bare: true, ownTitle: true } satisfies Handle },
     // 文档（ZS-162）：正文来自 web/content/docs/*.md
     { path: '/docs', ...lazyPage(() => import('./pages/Docs')), handle: { title: '文档', public: true, bare: true, ownTitle: true } satisfies Handle },
     { path: '/docs/:slug', ...lazyPage(() => import('./pages/Docs')), handle: { title: '文档', public: true, bare: true, ownTitle: true } satisfies Handle },

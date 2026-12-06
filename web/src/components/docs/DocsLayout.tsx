@@ -11,14 +11,14 @@ import type { Heading } from '@/docs/markdown'
 
 export interface NavGroup { title: string; items: { to: string; label: string }[] }
 
-export function TitleSearch({ groups, onPick, autoFocus }: { groups: NavGroup[]; onPick?: () => void; autoFocus?: boolean }) {
+export function TitleSearch({ groups, onPick, autoFocus, placeholder = '搜索文档标题' }: { groups: NavGroup[]; onPick?: () => void; autoFocus?: boolean; placeholder?: string }) {
   const [q, setQ] = useState('')
   const hits = q.trim() ? groups.flatMap((g) => g.items.map((it) => ({ ...it, group: g.title }))).filter((it) => it.label.toLowerCase().includes(q.trim().toLowerCase())) : []
   return (
     <div className="relative">
       <label className="flex h-9 items-center gap-2 rounded-[var(--r-2)] border border-[var(--c-line)] bg-[var(--c-surface)] px-3 text-[length:var(--fs-sm)] text-ink-3 focus-within:border-[var(--c-line-strong)]">
         <Search size={15} aria-hidden />
-        <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus} placeholder="搜索文档标题" aria-label="搜索文档标题"
+        <input value={q} onChange={(e) => setQ(e.target.value)} autoFocus={autoFocus} placeholder={placeholder} aria-label={placeholder}
           className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-ink-3" />
       </label>
       {q.trim() && (
@@ -26,17 +26,17 @@ export function TitleSearch({ groups, onPick, autoFocus }: { groups: NavGroup[];
           {hits.length ? hits.map((h) => (
             <li key={h.to}><Link to={h.to} onClick={() => { setQ(''); onPick?.() }} className="flex items-baseline justify-between gap-3 rounded-[var(--r-1)] px-2.5 py-2 text-[length:var(--fs-sm)] hover:bg-surface-hover">
               <span>{h.label}</span><span className="shrink-0 text-[length:var(--fs-xs)] text-ink-3">{h.group}</span></Link></li>
-          )) : <li className="px-2.5 py-2 text-[length:var(--fs-sm)] text-ink-3">没有找到标题包含「{q.trim()}」的文档</li>}
+          )) : <li className="px-2.5 py-2 text-[length:var(--fs-sm)] text-ink-3">没有找到标题包含「{q.trim()}」的内容</li>}
         </ul>
       )}
     </div>
   )
 }
 
-function SideNav({ groups, onPick }: { groups: NavGroup[]; onPick?: () => void }) {
+function SideNav({ groups, onPick, label }: { groups: NavGroup[]; onPick?: () => void; label: string }) {
   const { pathname } = useLocation()
   return (
-    <nav aria-label="文档目录" className="space-y-6">
+    <nav aria-label={label} className="space-y-6">
       {groups.map((g) => (
         <div key={g.title}>
           <p className="mb-1.5 px-2.5 text-[length:var(--fs-sm)] font-medium text-foreground">{g.title}</p>
@@ -83,7 +83,8 @@ function Toc({ headings }: { headings: Heading[] }) {
   )
 }
 
-export function DocsLayout({ groups, headings = [], children, wide }: { groups: NavGroup[]; headings?: Heading[]; children: ReactNode; wide?: boolean }) {
+// navLabel：抽屉按钮和目录的名字（文档「文档目录」，博客「文章列表」）
+export function DocsLayout({ groups, headings = [], children, wide, navLabel = '文档目录', searchLabel }: { groups: NavGroup[]; headings?: Heading[]; children: ReactNode; wide?: boolean; navLabel?: string; searchLabel?: string }) {
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const { pathname } = useLocation()
@@ -103,15 +104,15 @@ export function DocsLayout({ groups, headings = [], children, wide }: { groups: 
       {!wide && (
         <div className="sticky top-0 z-10 flex h-11 items-center border-b border-[var(--c-line)] bg-[var(--c-bg)] px-4 min-[900px]:hidden">
           <button ref={btn} type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-controls="docs-drawer"
-            className="inline-flex items-center gap-2 text-[length:var(--fs-sm)] text-ink-2"><Menu size={16} aria-hidden />文档目录</button>
+            className="inline-flex items-center gap-2 text-[length:var(--fs-sm)] text-ink-2"><Menu size={16} aria-hidden />{navLabel}</button>
         </div>
       )}
       <div className={cn('mx-auto flex w-full max-w-[1440px] flex-1', wide ? 'px-6 max-sm:px-4' : 'px-0')}>
         {!wide && (
           <aside className="w-[264px] shrink-0 border-r border-[var(--c-line)] max-[899px]:hidden">
             <div className="sticky top-0 max-h-screen overflow-y-auto px-3 py-6">
-              <div className="mb-5"><TitleSearch groups={groups} /></div>
-              <SideNav groups={groups} />
+              <div className="mb-5"><TitleSearch groups={groups} placeholder={searchLabel} /></div>
+              <SideNav groups={groups} label={navLabel} />
             </div>
           </aside>
         )}
@@ -124,15 +125,15 @@ export function DocsLayout({ groups, headings = [], children, wide }: { groups: 
       {open && (
         <div className="fixed inset-0 z-[var(--z-header)] min-[900px]:hidden">
           <button type="button" aria-label="关闭目录" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/40" />
-          <div id="docs-drawer" role="dialog" aria-modal="true" aria-label="文档目录"
+          <div id="docs-drawer" role="dialog" aria-modal="true" aria-label={navLabel}
             className="absolute inset-y-0 left-0 flex w-[min(320px,86vw)] flex-col bg-[var(--c-bg)] shadow-[var(--shadow-2)]">
             <div className="flex h-12 items-center justify-between border-b border-[var(--c-line)] px-4">
-              <span className="text-[length:var(--fs-sm)] font-medium">文档目录</span>
+              <span className="text-[length:var(--fs-sm)] font-medium">{navLabel}</span>
               <button type="button" aria-label="关闭目录" onClick={() => { setOpen(false); btn.current?.focus() }} className="grid size-8 place-items-center rounded-[var(--r-2)] hover:bg-surface-hover"><X size={16} /></button>
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-4">
-              <div className="mb-5"><TitleSearch groups={groups} onPick={() => setOpen(false)} /></div>
-              <SideNav groups={groups} onPick={() => setOpen(false)} />
+              <div className="mb-5"><TitleSearch groups={groups} placeholder={searchLabel} onPick={() => setOpen(false)} /></div>
+              <SideNav groups={groups} label={navLabel} onPick={() => setOpen(false)} />
             </div>
           </div>
         </div>
