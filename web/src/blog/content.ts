@@ -19,4 +19,5 @@ export function loadPosts(entries: [string, string][]): Doc[] {
 
 export const POSTS: Doc[] = loadPosts(Object.entries(files))
 export const postBySlug = (slug: string) => POSTS.find((p) => p.slug === slug)
-export const BLOG_DISCLAIMER = '本文只讨论市场数据和统计方法，不构成投资建议、证券推荐或交易指令。文中数据为历史统计，不代表未来表现。'
+// 「内容仅作科普，不构成投资建议。」是用户 12-05 规定的必带原句，一字不改；后面重复的「不构成投资建议」合并掉
+export const BLOG_DISCLAIMER = '内容仅作科普，不构成投资建议。本文只讨论市场数据和统计方法，不构成证券推荐或交易指令。文中数据为历史统计，不代表未来表现。'
