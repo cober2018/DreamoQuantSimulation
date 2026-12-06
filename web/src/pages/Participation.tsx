@@ -107,7 +107,9 @@ export function Component() {
   const o5Partial = open5?.coverage_ratio != null && open5.coverage_ratio < 1
   // 覆盖不全时写明差在哪：中台把每只股票分成计入（开盘头 5 分钟分钟线齐全、且前 20 个交易日都有有效的开盘成交额）、
   // 不完整、没有分钟线三种，只有计入的算进分子。「不完整」有两种：不足 5 根，或 5 根齐全但 20 日量能基准不够
-  // （12-06 中台核对 12-04：151 只不完整的都属于后一种，不是漏采）。应覆盖数减去有开盘分钟记录的数，是当天没有记录的股票数
+  // （12-06 中台核对 12-04：151 只不完整的都属于后一种，不是漏采）。应覆盖数减去有开盘分钟记录的数，是当天没有记录的股票数。
+  // 分母是沪深上市股票，不含北交所（用户 12-06 在中台会话里定的；分钟线采集本来就不采北交所）。中台随下一次发布改口径并重写历史，
+  // 这句说明和那次发布一起上，不能先发：先发的话，页面写沪深、数字仍是全部上市
   const o5Uncovered = (() => {
     const expected = num(open5?.expected_stock_count), observed = num(open5?.open5_observed_count)
     const none = expected != null && observed != null ? expected - observed : null
@@ -372,7 +374,7 @@ export function Component() {
                 })}
               </div>
               {o5Partial && <p className="mt-3 text-xs text-ink-3">当日覆盖不全：应覆盖 {fmt.num(open5.expected_stock_count, 0)} 只，开盘头 5 分钟数据可用的有 {fmt.num(open5.open5_ready_count, 0)} 只（覆盖率 {((open5.coverage_ratio as number) * 100).toFixed(1)}%）{o5Uncovered && `；${o5Uncovered}不计入`}，数值仅供参考。</p>}
-              <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率是开盘头 5 分钟数据可用的股票数（分钟线齐全，且 20 日量能基准够用）占全部上市股票数的比例，只反映数据完整程度，不代表市场表现。</Note>
+              <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率是开盘头 5 分钟数据可用的股票数（分钟线齐全，且 20 日量能基准够用）占沪深上市股票数的比例，不含北交所，只反映数据完整程度，不代表市场表现。</Note>
             </Panel>
           </BlurFade>
         )}
