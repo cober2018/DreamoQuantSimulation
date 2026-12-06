@@ -19,3 +19,7 @@ source_date: 2026-10-12     # 公众号改写的写原文发布日期；原创�
 文末免责声明由页面统一加，正文里不用再写。
 
 没有任何文章时，/blog 显示「文章整理中」，并且带 noindex，不进 sitemap。
+
+## 排序
+
+列表按 date 新的在前。同一天有多篇时，按 `ORDER.txt` 里的顺序排（一行一个文件名，不带 `.md`），上一篇 / 下一篇也按这个顺序。没写进 `ORDER.txt` 的排在后面。`ORDER.txt` 里写了不存在的文件名，`npm run build:prod` 会失败（scripts/check-blog.mjs）。

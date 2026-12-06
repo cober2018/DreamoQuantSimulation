@@ -1,0 +1,18 @@
+# 同一天的文章按这里的顺序排（排在前面的在列表上方，上一篇 / 下一篇也按这个顺序）。
+# 一行一个文件名，不带 .md；# 开头是注释。没写进来的文章排在已列出的后面，按文件名排。
+# 不同日期仍然是新的在前。
+2026-12-06-five-minute-daily-market-review
+2026-12-06-how-to-read-daily-turnover-and-participation
+2026-12-06-sector-capital-flow-and-rotation
+2026-12-06-limit-up-structure-and-sector-concentration
+2026-12-06-macro-events-and-unlock-calendar-review
+2026-12-06-historical-context-60d-review-and-style
+2026-12-06-reading-sector-relative-strength-and-rotation
+2026-12-06-market-breadth-and-sector-diffusion-in-review
+2026-12-06-how-to-tell-real-low-turnover-in-review
+2026-12-06-avoiding-turnover-rate-misreads-in-review
+2026-12-06-reading-limit-up-and-seal-rate-in-review
+2026-12-06-limits-of-sector-net-capital-flow-in-review
+2026-12-06-data-timing-gaps-in-post-market-review
+2026-12-06-understanding-price-adjustment-in-review
+2026-12-06-survivorship-bias-in-historical-market-review
