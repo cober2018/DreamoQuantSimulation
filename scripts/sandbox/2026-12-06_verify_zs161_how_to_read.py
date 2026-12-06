@@ -216,6 +216,8 @@ def verify_deriv_gaps():
           "g.missingReason" not in part and "matrixGaps" not in part and "ins === 'STAR50'" not in part
           and "missingReason" not in ruler and "notProvided(r.missing_code)" in part
           and "missing_reason" not in gaps.split("export function")[1] + gaps.split("export function")[2])
+    check("第 4 点：有代码但数值都在（旧的代理数据）时，不写「不显示」那句",
+          "g.gap.fields.some((f) => isAbsent(g.row, f))" in part)
     check("第 4 点：原始指标表和常态尺对本来没有的项显示「—」，暂时缺的仍显示「数据待更新」，不补 0",
           "isAbsent(r, f) ? <span" in part and "{PENDING}" in part and "r.absent ? '—' : zText(r.value)" in ruler
           and "?? 0" not in part.split("const cell")[1][:300])

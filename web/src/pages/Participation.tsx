@@ -130,7 +130,8 @@ export function Component() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deriv, dhRows])
   // 品种本来就没有的项，各写一句（按 missing_code；不显示原因文字）；没有代码的不写，那几格照常显示「数据待更新」
-  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_code) })).filter((g) => g.gap)
+  const derivNotes = deriv.map((r) => ({ key: r.instrument, label: INST_LABEL[r.instrument] || r.instrument, gap: notProvided(r.missing_code), row: r }))
+    .filter((g) => g.gap && g.gap.fields.some((f) => isAbsent(g.row, f)))  // 有代码但数值都在（如旧的代理数据）时不写这句
   const dhChartData = dhDates.map((dt) => ({ date: dt, ...Object.fromEntries(rulerIns.map((ins) => [ins, num(dhCell(ins, dt)?.[dhMetric])])) }))
   const dhVals = dhChartData.flatMap((r) => rulerIns.map((i) => (r as any)[i] as number | null)).filter((v): v is number => v != null)
   const dhDomain: [number, number] = [Math.min(-3, Math.floor(Math.min(0, ...dhVals))), Math.max(3, Math.ceil(Math.max(0, ...dhVals)))]
