@@ -11,3 +11,24 @@ export function gapNote(rows: GapRow[]): string {
   if (!days.length) return ''
   return days.length <= 3 ? `缺 ${days.join('、')} 的数据。` : `缺 ${days.length} 天的数据（${days.slice(0, 3).join('、')} 等）。`
 }
+
+/** 一条曲线里连续缺数的区间：dates 与 values 等长，值为空的相邻日子合成一段 [首日, 末日] */
+export function nullStretches(dates: (string | null | undefined)[], values: (unknown | null | undefined)[]): [string, string][] {
+  const out: [string, string][] = []
+  let start: string | null = null
+  let last = ''
+  values.forEach((v, i) => {
+    const d = dates[i]
+    if (v == null && d) { if (start == null) start = d; last = d } else if (start != null) { out.push([start, last]); start = null }
+  })
+  if (start != null) out.push([start, last])
+  return out
+}
+
+/** 曲线缺数的图下说明：「无数据：09-08 至 09-18（数据源缺数，不补值）。」超过 3 段只列前 3 段；没有缺数返回空串 */
+export function stretchNote(stretches: [string, string][]): string {
+  if (!stretches.length) return ''
+  const text = ([a, b]: [string, string]) => (a === b ? a.slice(5) : `${a.slice(5)} 至 ${b.slice(5)}`)
+  const head = stretches.length <= 3 ? stretches.map(text).join('、') : `${stretches.slice(0, 3).map(text).join('、')} 等 ${stretches.length} 段`
+  return `无数据：${head}（数据源缺数，不补值）。`
+}

@@ -3,6 +3,8 @@
 - 网关：梯队整个没给时涨停数为 None（不再把空和当 0），封板率、涨跌停比随之为 None；明确给了空数组才是 0；
 - 网关：总览 limit_history、题材页历史按交易日历补整天缺的日子（全 None + missing），保留这一天；
   交易日历 = 涨跌家数、上证指数日线两个序列与股票池历史本身日期的并集（中台没有对外交易日历视图）；
+- 网关（12-06 修）：取日历的 sessions 只能是中台合同允许的值（涨跌家数 20/60，指数日线 20/60/252）。题材页要 10 个交易日，
+  原来直接传 sessions=10，中台每次 422，补缺口在题材页从 12-03 上线起从未生效；假上游原先不检查这个取值，所以没测出来；
 - 前端：迷你柱缺数不画 0；涨跌停面板、题材页缺数写「当日数据暂缺」，图下写缺哪几天，所选日期没有数据写「该日暂无数据」；
 - 首页演示数据：导出有空值拒绝写入；超过 30 天发版前报错。
 """
@@ -23,13 +25,21 @@ def check(name, ok, detail=""):
 class FakeUp:
     """只回答这几个视图：股票池历史缺 11-11 整天、11-10 梯队没给、11-12 炸板数空；涨跌家数和上证日线有完整交易日。"""
     data_mode = "fixture"
+    # 中台合同里这两个视图的 sessions 只收这几个值，别的值整条 422（线上的 route log 里就是这样被拒的）
+    SESSIONS = {("public-market-participation", "breadth-history"): (20, 60),
+                ("public-market-index-position", "history"): (20, 60, 252)}
 
     def __init__(self, days):
         self.days = days
+        self.asked = []                                              # 取日历时实际发出的 sessions
 
     async def fetch(self, service, params, max_rows=None, *, visible_cap=True):
-        from insight_api.upstream import FetchResult
+        from insight_api.upstream import FetchResult, UpstreamUnsupported
         view = params.get("view")
+        if (service, view) in self.SESSIONS:
+            self.asked.append(int(params["sessions"]))
+            if int(params["sessions"]) not in self.SESSIONS[(service, view)]:
+                raise UpstreamUnsupported(f"{service} 返回 HTTP 422", 422)
         if service == "public-limit-pool-structure" and view == "history":
             rows = []
             for d in self.days:
@@ -69,6 +79,16 @@ def verify_backend():
     filled = trade_days.fill_missing_days([{"trade_date": "2026-11-10"}, {"trade_date": "2026-11-12"}],
                                           ["2026-11-07", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13"], 3, ("x",))
     check("补缺口不越过所选交易日、只留最近 N 天", [r["trade_date"] for r in filled] == ["2026-11-10", "2026-11-11", "2026-11-12"], filled)
+    fake = FakeUp(days)
+    got = asyncio.run(trade_days.calendar(fake, "2026-11-14", 10))
+    check("题材页按 10 个交易日取日历：改用合同允许的 20 去要，两个来源都拿到交易日（原来传 10，中台每次 422）",
+          fake.asked == [20, 20] and got == sorted(set(days)), (fake.asked, got))
+    fake = FakeUp(days)
+    asyncio.run(trade_days.calendar(fake, "2026-11-14", 60))
+    check("总览按 60 个交易日取日历：两个来源都要 60", fake.asked == [60, 60], fake.asked)
+    fake = FakeUp(days)
+    got = asyncio.run(trade_days.calendar(fake, "2026-11-14", 100))
+    check("所需天数超过合同上限时要上限（涨跌家数 60、指数日线 252），不报错", fake.asked == [60, 252] and got == sorted(set(days)), fake.asked)
     src = (ROOT / "backend/insight_api/public_modules.py").read_text(encoding="utf-8")
     check("题材页历史同样补缺口（10 个交易日）", "trade_days.fill_missing_days(history, await trade_days.calendar(up, td, 10), 10," in src)
     msrc = (ROOT / "backend/insight_api/modules.py").read_text(encoding="utf-8")

@@ -114,14 +114,17 @@ export function Component() {
   return (
     <PageFrame exportQuery={exportQuery('calendar', { trade_date: tradeDate })} title="事件日历" question="哪些事件已公布、将公布，事实是什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
       tools={<DateInput value={tradeDate} onChange={setTradeDate} label="数据日" />}>
-      {win.complete === false && <div className="mb-4 rounded-md border border-[var(--c-warn)]/40 bg-[var(--c-warn)]/10 px-4 py-3 text-sm">所选时间范围超出了当日数据的覆盖范围，以下只列到 {win.end_date || '已取得的最后一天'}。</div>}
+      {/* 窗口不完整不再弹警示条：中台的日历窗口是数据日起 30 个交易日，本页默认往后看 45 个自然日，多数时候比它长，
+          一打开就提示「所选时间范围超出了覆盖范围」，像选错了日期（12-06 用户报）。实际列到哪一天写在下面面板的说明里 */}
       {/* 限售股解禁和 A 股直接相关，放在最上面整行；宏观事件在下面 */}
       <div className="grid grid-cols-1 gap-4">
         <BlurFade className="min-w-0">
           <ShareUnlock unlocks={unlocks} label={d?.share_unlock_label} selectedDate={selected} fromDate={pageDate} onPickDate={pick} />
         </BlurFade>
         <BlurFade delay={0.08} className="min-w-0">
-          <Panel title="宏观事件" hint={range.length ? `${range[0]} 至 ${range[range.length - 1]}，默认只显示中国和美国的重要事件` : '默认只显示中国和美国的重要事件'}
+          <Panel title="宏观事件" hint={range.length
+            ? <>{range[0]} 至 {range[range.length - 1]}{win.complete === false && '（事件登记到这里，之后的日子暂无数据）'}，默认只显示中国和美国的重要事件</>
+            : '默认只显示中国和美国的重要事件'}
             action={<HaloSegmented items={VIEWS} value={view} onValueChange={(v) => switchCalView(() => setView(v))} translucent={false} className="[&_button]:whitespace-nowrap" />}>
             {!range.length ? <p className="text-sm text-ink-3">窗口内暂无已登记事件。</p> : (
               <>

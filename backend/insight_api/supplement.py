@@ -1,6 +1,6 @@
 """补充视图（ZS-117 精简版所需）：只读取数据中台已对外的视图，按白名单挑字段，不做任何判断加工
-（两个例外只做算术：limit_history 按题材页同一套计算把梯队计数换算成涨停数和炸板率；
-breadth_history 按总览同一算法补上涨占比）。
+（三个例外只做算术：limit_history 按题材页同一套计算把梯队计数换算成涨停数和炸板率；
+breadth_history 按总览同一算法补上涨占比；participation_history 把卖压变化的百分点换算回 observation 的比例口径）。
 
 每个条目：service/view 为中台视图；perm 为页面权限点；params 为固定请求参数；fields 为白名单；
 history 视图按 sessions 取序列；index_history 对每个指数分别取一次。
@@ -12,7 +12,7 @@ from datetime import date, timedelta
 import logging
 from typing import Any, Dict, List, Optional
 
-from .projection import clean, pick, to_int
+from .projection import clean, pick, to_float, to_int
 from .upstream import FetchResult, Upstream, UpstreamError
 
 log = logging.getLogger(__name__)
@@ -59,10 +59,20 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
         # heat、participation_state、pressure_state 未授权，不请求（请求任何一个未授权字段整条 403）。
         # recent_position_pct：成交额分位（60 日）的逐日值，中台标注与 observation.participation_pctile_60d 同源；
         # insight-svip-v1 已授权（ZS-117 2026-11-20 核对），ZS-164 加上给参与热度那张卡画走势线
+        # pressure_change_pp / pressure_trend_pp：「卖压缓和程度（1 日变化）」「近 3 日卖压趋势」的逐日值（12-06 用户报这两张卡
+        # 没有历史）。中台给的是解读口径（百分点，负值为缓和），取回后换算成 observation 的口径，见 _with_pressure_change
         "params": {"sessions": "60"},
         "fields": ["date", "turnover", "relative_turnover", "recent_position_pct",
                    "low_participation_days", "duration_is_lower_bound", "selling_pressure_pct",
+                   "pressure_change_pp", "pressure_trend_pp",
                    "selling_share_reference_pct", "buy_sell_change_pp"],
+        # 对外比 fields 多出的字段：由 pressure_change_pp / pressure_trend_pp 换算而来（见 _with_pressure_change），
+        # 这两个中台字段本身不出网关。输出字段 = fields 去掉这两个 + derived
+        "derived": ["sell_pressure_change_1d", "sell_pressure_change_3d"],
+        "pressure_change": True,
+        # 中台 history 视图不返回 data_status=missing 的日子，不补的话图上会把缺的日子悄悄连过去。
+        # 和涨停序列一样按交易日补一行缺口（12-06 中台核对：线上 9 月每天的卖压分位都有值，目前没有这样的日子）
+        "fill_days": True,
     },
     "compensation_history": {
         # 该视图不支持 sessions；不传时返回全部（按日期升序），取最后 60 行
@@ -125,6 +135,13 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
         rows = got
     if spec.get("tail"):
         rows = rows[-spec["tail"]:]
+    if spec.get("pressure_change"):
+        rows = _with_pressure_change(rows)
+    if spec.get("fill_days") and rows:
+        from . import trade_days
+        n = int(spec["params"]["sessions"])
+        rows = trade_days.fill_missing_days(rows, await trade_days.calendar(up, trade_date, n), n,
+                                            list(rows[0]), date_key="date")
     if spec.get("board_counts"):
         rows = _limit_rows(rows)
         # 整天缺的交易日补一行（全 None、missing）：总览的涨跌停曲线保留这一天并标出缺口
@@ -135,6 +152,20 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
     if spec.get("up_ratio"):
         rows = _breadth_rows(rows)
     return {"rows": rows, "reason": None}
+
+
+def _with_pressure_change(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """把中台 history 的 pressure_change_pp / pressure_trend_pp 换成 observation 视图的口径。
+    中台这两个是解读口径（百分点，负值为缓和），按中台自己的定义等于 −100 × observation 的
+    sell_pressure_change_1d / sell_pressure_change_3d（比例，正值为缓和）；这里除以 −100 换回去，
+    页面「卖压缓和程度」「近 3 日卖压趋势」两张卡的走势和当日值用同一单位。缺数保持空值，不补 0。"""
+    out = []
+    for r in rows:
+        one, three = to_float(r.pop("pressure_change_pp", None)), to_float(r.pop("pressure_trend_pp", None))
+        out.append({**r,
+                    "sell_pressure_change_1d": clean(-one / 100) if one is not None else None,
+                    "sell_pressure_change_3d": clean(-three / 100) if three is not None else None})
+    return out
 
 
 def _limit_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
