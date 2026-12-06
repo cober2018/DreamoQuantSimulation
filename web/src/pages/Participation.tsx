@@ -161,7 +161,7 @@ export function Component() {
                   <TrendTile label="成交额 / 前 20 日中位数" unit="倍" value={num(obs.amount_ratio_20d)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} series={partHist.map((r) => r.relative_turnover)} />
                 </IndGate>
                 <IndGate ind="participation.observation.participation_pctile_60d">
-                  <TrendTile label="成交额分位（60 日）" value={num(obs.participation_pctile_60d)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" />
+                  <TrendTile label="成交额分位（60 日）" value={num(obs.participation_pctile_60d)} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} sub="0–100，不含当日" series={partHist.map((r) => r.recent_position_pct)} />
                 </IndGate>
                 <IndGate ind="participation.observation.low_participation_streak">
                   <TrendTile label="低参与连续天数" unit="交易日" value={num(obs.low_participation_streak)} format={{ maximumFractionDigits: 0 }} series={partHist.map((r) => r.low_participation_days)} />

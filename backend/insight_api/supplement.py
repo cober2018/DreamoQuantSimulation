@@ -56,9 +56,11 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
     },
     "participation_history": {
         "service": "public-market-participation", "view": "history", "perm": "page.participation",
-        # heat、participation_state、pressure_state 未授权，不请求
+        # heat、participation_state、pressure_state 未授权，不请求（请求任何一个未授权字段整条 403）。
+        # recent_position_pct：成交额分位（60 日）的逐日值，中台标注与 observation.participation_pctile_60d 同源；
+        # insight-svip-v1 已授权（ZS-117 2026-11-20 核对），ZS-164 加上给参与热度那张卡画走势线
         "params": {"sessions": "60"},
-        "fields": ["date", "turnover", "relative_turnover",
+        "fields": ["date", "turnover", "relative_turnover", "recent_position_pct",
                    "low_participation_days", "duration_is_lower_bound", "selling_pressure_pct",
                    "selling_share_reference_pct", "buy_sell_change_pp"],
     },
