@@ -202,6 +202,8 @@ def verify_export(TestClient):
         check("禁用账号 status=disabled", by["erin"]["status"] == "disabled" and by["bob"]["status"] == "active")
         check("微信账号 extra.has_wechat=true，其他没有", by[wx["username"]]["extra"].get("has_wechat") is True
               and "has_wechat" not in by["alice"]["extra"])
+        check("extra.email_verified 恒为 null（产品没有按账号的验证标记）",
+              all("email_verified" in r["extra"] and r["extra"]["email_verified"] is None for r in rows))
         check("phone_last4 恒为 null（不存手机号），email_is_relay=false，usage_unit=数据请求",
               all(r["phone_last4"] is None and r["email_is_relay"] is False and r["usage_unit"] == "数据请求" for r in rows))
         check("近 30 天：bob 3 个北京自然日、7 次数据请求（窗口前那天不算）",

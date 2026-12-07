@@ -179,6 +179,8 @@ class MemberExport:
                 extra["trial_role"] = trial
             if u["has_wechat"]:
                 extra["has_wechat"] = True
+            # 产品没有按账号记「邮箱是否验证过」（只有全站开关 INSIGHT_EMAIL_VERIFY），按约定给 null
+            extra["email_verified"] = None
             paid = bool(u["member_role"] and u["member_expires_at"] and u["member_expires_at"] > now
                         and u["member_role"] != "admin" and u["base_role"] != "admin")
             seen = [t for t in (u["last_login_at"], u["last_session"], u["last_route"], u["last_mcp"]) if t is not None]
