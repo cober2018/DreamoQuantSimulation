@@ -36,6 +36,12 @@ RESOLVED_MAX = 20000
 VISIBLE_CUTOFF = dtime(21, 30)
 SHANGHAI = timezone(timedelta(hours=8))  # 中国不实行夏令时，固定 UTC+8
 FALLBACK_HOPS = 10  # 往前找有数据的日子最多试几次（国庆长假 8 天）
+# 上游连续失败后的冷却：同一键在冷却期内不再打上游，直接返回同样的错误。
+# 中台自身出问题或它的上游配额用尽时（例如 12-07 问财日配额耗尽），我们每次访问页面都会重打一次，
+# 等于放大故障。冷却让同一键短时间只试一次；到期后自动恢复，不影响恢复后的正常取数。
+FAIL_COOLDOWN = 60.0
+FAIL_COOLDOWN_MAX = 300.0     # 连续失败时冷却逐次延长到这个上限
+FAIL_STREAK_MIN = 3            # 连着这么多次失败才开始冷却，避免偶发错误就停手
 _RANGE_KEYS = ("start_date", "end_date", "from", "to")
 # 本次请求是否跟随最新日：不带日期、或带的日期晚于上限时为真。为真时页面里每个区块各自回落；
 # 为假（用户指定了历史日期）时各区块严格按那一天取，缺了就缺，和原来一样
@@ -223,6 +229,8 @@ class Upstream:
         self._cache_bytes = 0
         self._cache_max_bytes = settings.cache_max_mb * 1024 * 1024
         self._inflight: Dict[str, "asyncio.Future[FetchResult]"] = {}   # 正在向上游取的键：同时没命中的请求等同一次结果
+        # 键 → (到期时刻, 错误, 连续失败次数)：上游连续失败后的冷却，见 FAIL_COOLDOWN
+        self._fails: "OrderedDict[str, tuple[float, Exception, int]]" = OrderedDict()
         self._now = time.monotonic
         self._last_purge = 0.0
         self._router = router
@@ -302,13 +310,27 @@ class Upstream:
             self._resolved.popitem(last=False)
 
     def _purge(self) -> None:
-        """清掉过期的缓存条目和 _resolved 记录（不等同一个键再被请求）。"""
+        """清掉过期的缓存条目、冷却记录和 _resolved 记录（不等同一个键再被请求）。"""
         now = self._now()
         self._last_purge = now
         for k in [k for k, e in self._cache.items() if e[0] <= now]:
             self._cache_bytes -= self._cache.pop(k)[1]
+        for k in [k for k, e in self._fails.items() if e[0] <= now]:
+            del self._fails[k]
         for k in [k for k, e in self._resolved.items() if now - e[0] >= self._ttl]:
             del self._resolved[k]
+
+    def _note_fail(self, cache_key: str, error: Exception) -> None:
+        """记一次上游失败。连着失败到阈值才开始冷却，冷却时长随连续次数延长；取数成功会清掉。"""
+        now = self._now()
+        prev = self._fails.get(cache_key)
+        streak = (prev[2] + 1) if prev else 1
+        if streak < FAIL_STREAK_MIN:
+            self._fails[cache_key] = (now, error, streak)
+            return
+        span = min(FAIL_COOLDOWN * (streak - FAIL_STREAK_MIN + 1), FAIL_COOLDOWN_MAX)
+        self._fails[cache_key] = (now + span, error, streak)
+        self._fails.move_to_end(cache_key)
 
     def _store(self, cache_key: str, result: FetchResult, ttl: float) -> None:
         size = cache_size(result)
@@ -342,6 +364,13 @@ class Upstream:
             self._route_log.write(ctx, service_key, view, account, rule_version, True,
                                   "ok" if hit[2].rows else "empty", None, 0)
             return hit[2]
+        # 冷却中：这个键刚才连续失败过，直接返回同样的错误，不再打上游（保护上游不被访问放大）
+        cooled = self._fails.get(cache_key)
+        if cooled and now < cooled[0]:
+            self._fails.move_to_end(cache_key)
+            self._route_log.write(ctx, service_key, view, account, rule_version, True,
+                                  "cooldown", getattr(cooled[1], "status", None), 0)
+            raise cooled[1]
         # 同一个键同时没命中：只向上游取一次，其余的等这一次的结果；失败时一起收到同样的错误（不重试）。
         # 取数放在独立的任务里，发起它的请求被取消（用户关页面）也不影响其他等待的请求
         task = self._inflight.get(cache_key)
@@ -386,9 +415,11 @@ class Upstream:
             result_code = "upstream_4xx" if e.status and 400 <= e.status < 500 else "upstream_5xx"
             self._route_log.write(ctx, service_key, view, account, rule_version, False, result_code, e.status,
                                   int((time.monotonic() - started) * 1000))
+            self._note_fail(cache_key, e)
             raise
         self._route_log.write(ctx, service_key, view, account, rule_version, False, "ok" if rows else "empty", 200,
                               int((time.monotonic() - started) * 1000))
+        self._fails.pop(cache_key, None)      # 取到了：清掉冷却记录
 
         result = FetchResult(rows=[_scrub(r) for r in rows], issues=issues, meta=_scrub(meta))
         ttl = self._ttl_for(params)
