@@ -28,6 +28,13 @@ openspec/                规格与变更
 
 与旧平台**零代码引用**：唯一依赖是数据中台的 HTTP 接口 `GET /api/v1/data/apis/{service_key}/records`。
 
+## 2026-12-07 开盘五分钟曲线扩到 60 个交易日（分支 feat/open5-history-60d）
+
+用户看覆盖率曲线仍有低位，实为窗口只有 20 天：网关 open5_history 取 sessions=20（11-09 起），最左边就是
+10-13 拖累的 11-09/11-10（~89%），而修复后的 10 月段（99%+）不在显示范围。扩到 60（合同收 20/60），
+和参与度、卖压两条曲线同一窗口。10-13 本身按用户指示交中台走 Tushare 准入评估后修复，
+修复前 10-28..11-10 仍 ~89%，修复后随窗口重算恢复。
+
 ## 2026-12-07 开盘五分钟缺口说明跟着回看日走（分支 fix/open5-caption-hover）
 
 用户看 11-10 时问为什么只有 4,600 多只：那是 09-21、10-13 两天分钟底表缺开盘段的尾巴——受影响的股票缺「20 日量能基准」
@@ -57,7 +64,7 @@ series 视图按 `idx_type` 区分代码空间（行业、概念、地域的 BK 
 
 ## 2026-12-06 参与度、题材、日历七项跟进（分支 fix/1206-dashboard-followups）
 
-用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（51 项，不连中台）。
+用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（52 项，不连中台）。
 标「中台核对」的是数据中台那边的 Agent 读了线上数据和代码后给的结论，我没有独立复核那些数据。
 
 - **卖压缓和程度、近 3 日卖压趋势没有历史**：中台 `history` 视图有逐日的 `pressure_change_pp` / `pressure_trend_pp`（insight-svip-v1 已授权），网关以前没取。`participation_history` 现在取回并换算成 observation 的口径（比例，正值为缓和＝中台的百分点 ÷ −100），两张卡有了走势，和主动卖出占比、下方走势图共用回看。

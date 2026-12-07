@@ -85,7 +85,9 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
     },
     "open5_history": {
         "service": "public-daily-review-summary", "view": "open5-history", "perm": "page.history",
-        "params": {"sessions": "20"},
+        # 60：和参与度、卖压两条曲线同一窗口（合同收 20/60）。原先 20 天时，页面曲线最左边是 10-13 缺口
+        # 拖累的 11-09/11-10（~89%），修复后的 10 月段根本不在显示范围里，用户看不出修复效果（12-07 用户报）
+        "params": {"sessions": "60"},
         "fields": ["trade_date", "expected_stock_count", "open5_ready_count", "close_ready_count",
                    "open5_observed_count", "open5_incomplete_count", "open5_unavailable_count", "coverage_ratio",
                    "positive_open5_ratio", "continuation_ratio", "over_response_ratio", "data_status"],
