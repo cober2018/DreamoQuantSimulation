@@ -1,6 +1,6 @@
 # MB-001 会员总览导出接口：上线步骤（草稿）
 
-> 状态：**草稿，未上线**。下面每一步写服务器的动作（改 nginx、放令牌哈希、重启网关）都要按知数星耀发布流程，**由用户在执行窗口里另行批准**后再做。
+> 状态：2026-12-07 上线（用户批准）。nginx 配置已落到 `nginx/dk-memberhub-tailscale.conf` 和 `nginx/dk.dreamotech.cn.conf`；腾讯云 Tailscale 地址 100.83.66.39。
 > 接口约定：DreamoMemberHub 仓库 `docs/export-api.md` 第 1–5 节。代码：`backend/insight_api/memberhub_export.py`。
 
 ## 1. 接口和防线
