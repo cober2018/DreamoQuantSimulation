@@ -104,16 +104,18 @@ export function Component() {
   const open5 = useQuery({ queryKey: ['open5', env.trade_date], enabled: ready && canOpen5, queryFn: async () => (await getModule('history', { trade_date: env.trade_date }))?.data?.open5 ?? null }).data ?? null
   const open5Hist = ((useSupplementQuery('open5_history', env.trade_date, ready && canOpen5).data?.rows || []) as any[]).slice().sort((a, b) => String(a.trade_date).localeCompare(String(b.trade_date)))
   const o5Row = o5Hover == null ? open5 : open5Hist[o5Hover] ?? open5
-  const o5Partial = open5?.coverage_ratio != null && open5.coverage_ratio < 1
+  // 回看时说明跟着悬停的那天走（12-07 用户看 11-10 时卡片是 4,674 只，下面的说明还是 12-04 的 5,069 只，自相矛盾）。
+  // 10-21 至 11-10 覆盖率只有 87%–89% 是 09-21、10-13 两天分钟底表缺开盘段的尾巴：受影响的股票缺「20 日量能基准」里的一环，
+  // 要等 20 个交易日过去才恢复，11-11 起回到 96% 上下；10-13 在数据源里找不回来，那两天就是这个数
+  const o5Partial = o5Row?.coverage_ratio != null && o5Row.coverage_ratio < 1
   // 覆盖不全时写明差在哪：中台把每只股票分成计入（开盘头 5 分钟分钟线齐全、且前 20 个交易日都有有效的开盘成交额）、
   // 不完整、没有分钟线三种，只有计入的算进分子。「不完整」有两种：不足 5 根，或 5 根齐全但 20 日量能基准不够
   // （12-06 中台核对 12-04：151 只不完整的都属于后一种，不是漏采）。应覆盖数减去有开盘分钟记录的数，是当天没有记录的股票数。
-  // 分母是沪深上市股票，不含北交所（用户 12-06 在中台会话里定的；分钟线采集本来就不采北交所）。中台随下一次发布改口径并重写历史，
-  // 这句说明和那次发布一起上，不能先发：先发的话，页面写沪深、数字仍是全部上市
+  // 分母是沪深上市股票，不含北交所（用户 12-06 在中台会话里定的；分钟线采集本来就不采北交所），中台 12-07 已按新口径重写完历史
   const o5Uncovered = (() => {
-    const expected = num(open5?.expected_stock_count), observed = num(open5?.open5_observed_count)
+    const expected = num(o5Row?.expected_stock_count), observed = num(o5Row?.open5_observed_count)
     const none = expected != null && observed != null ? expected - observed : null
-    const inc = num(open5?.open5_incomplete_count), un = num(open5?.open5_unavailable_count)
+    const inc = num(o5Row?.open5_incomplete_count), un = num(o5Row?.open5_unavailable_count)
     return [
       inc != null && inc > 0 ? `开盘分钟线不完整的 ${fmt.num(inc, 0)} 只（不足 5 根，或 20 日量能基准不够）` : '',
       un != null && un > 0 ? `没有分钟线的 ${fmt.num(un, 0)} 只` : '',
@@ -373,7 +375,7 @@ export function Component() {
                   )
                 })}
               </div>
-              {o5Partial && <p className="mt-3 text-xs text-ink-3">当日覆盖不全：应覆盖 {fmt.num(open5.expected_stock_count, 0)} 只，开盘头 5 分钟数据可用的有 {fmt.num(open5.open5_ready_count, 0)} 只（覆盖率 {((open5.coverage_ratio as number) * 100).toFixed(1)}%）{o5Uncovered && `；${o5Uncovered}不计入`}，数值仅供参考。</p>}
+              {o5Partial && <p className="mt-3 text-xs text-ink-3">{o5Hover != null && o5Row?.trade_date ? `${o5Row.trade_date} 覆盖不全` : '当日覆盖不全'}：应覆盖 {fmt.num(o5Row.expected_stock_count, 0)} 只，开盘头 5 分钟数据可用的有 {fmt.num(o5Row.open5_ready_count, 0)} 只（覆盖率 {((o5Row.coverage_ratio as number) * 100).toFixed(1)}%）{o5Uncovered && `；${o5Uncovered}不计入`}，数值仅供参考。</p>}
               <Note>怎么读：第一项是开盘 5 分钟时上涨股票的占比，越高表示开盘上涨越普遍。「延续」是开盘不跌、收盘也不跌的股票占比，「过度反应」是开盘不跌、收盘却下跌的占比；延续越高，说明开盘的方向越多地保持到了收盘。覆盖率是开盘头 5 分钟数据可用的股票数（分钟线齐全，且 20 日量能基准够用）占沪深上市股票数的比例，不含北交所，只反映数据完整程度，不代表市场表现。</Note>
             </Panel>
           </BlurFade>
