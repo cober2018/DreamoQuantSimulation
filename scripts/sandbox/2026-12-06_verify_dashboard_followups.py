@@ -214,13 +214,16 @@ def frontend():
 
     # 5 开盘五分钟覆盖
     check("覆盖不全时写明差在哪（开盘分钟线不完整、没有分钟线、没有开盘分钟记录）",
-          "open5?.open5_incomplete_count" in part and "open5?.open5_unavailable_count" in part and "expected - observed" in part
+          "o5Row?.open5_incomplete_count" in part and "o5Row?.open5_unavailable_count" in part and "expected - observed" in part
           and "{o5Uncovered && `；${o5Uncovered}不计入`}" in part)
     check("「不完整」按中台的判定写：不足 5 根，或 20 日量能基准不够（不再只写「分钟线不足 5 根」）；计入的写「数据可用」",
           "开盘分钟线不完整的 ${fmt.num(inc, 0)} 只（不足 5 根，或 20 日量能基准不够）" in part and "分钟线不足 5 根的" not in part
           and "开盘头 5 分钟数据可用的有" in part and "分钟线齐全的有" not in part)
     check("覆盖率的分母写沪深、不含北交所，不再写「全部上市股票」",
           "占沪深上市股票数的比例，不含北交所" in part and "全部上市股票" not in part)
+    check("缺口说明跟着悬停的那天走：回看时写那天的日期和数字，不再永远是当日（12-07 用户看 11-10 时说明还是 12-04）",
+          "o5Partial = o5Row?.coverage_ratio" in part and "o5Row.expected_stock_count" in part
+          and "`${o5Row.trade_date} 覆盖不全`" in part and "9-21、10-13 两天分钟底表缺开盘段" in part)
 
     # 7 日历
     check("事件日历不再默认弹「所选时间范围超出了当日数据的覆盖范围」", "所选时间范围超出了当日数据的覆盖范围" not in cal)

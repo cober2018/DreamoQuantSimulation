@@ -28,6 +28,13 @@ openspec/                规格与变更
 
 与旧平台**零代码引用**：唯一依赖是数据中台的 HTTP 接口 `GET /api/v1/data/apis/{service_key}/records`。
 
+## 2026-12-07 开盘五分钟缺口说明跟着回看日走（分支 fix/open5-caption-hover）
+
+用户看 11-10 时问为什么只有 4,600 多只：那是 09-21、10-13 两天分钟底表缺开盘段的尾巴——受影响的股票缺「20 日量能基准」
+里的一环，要等 20 个交易日过去才恢复（10-21 至 11-10 只有 87%–89%，11-11 起回到 96% 上下；10-13 在数据源里找不回来）。
+数据没有新丢。同时修掉一处自相矛盾：卡片跟着悬停日变，下面的缺口说明却永远是当日的数字；现在说明也跟着悬停日走，
+回看时写那天的日期、期望、可用数和缺口构成。验证：`2026-12-06_verify_dashboard_followups.py`（51 项）。
+
 ## 2026-12-07 行业页概念板块序列查不到（分支 fix/industry-series-idx-type）
 
 用户报：概念板块点开写「可用的相对强度历史不足 2 个交易日，无法连线」。中台 12-07 00:38 的发布让 `public-industry-review` 的
@@ -38,7 +45,7 @@ series 视图按 `idx_type` 区分代码空间（行业、概念、地域的 BK 
 
 ## 2026-12-06 参与度、题材、日历七项跟进（分支 fix/1206-dashboard-followups）
 
-用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（50 项，不连中台）。
+用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（51 项，不连中台）。
 标「中台核对」的是数据中台那边的 Agent 读了线上数据和代码后给的结论，我没有独立复核那些数据。
 
 - **卖压缓和程度、近 3 日卖压趋势没有历史**：中台 `history` 视图有逐日的 `pressure_change_pp` / `pressure_trend_pp`（insight-svip-v1 已授权），网关以前没取。`participation_history` 现在取回并换算成 observation 的口径（比例，正值为缓和＝中台的百分点 ÷ −100），两张卡有了走势，和主动卖出占比、下方走势图共用回看。
@@ -158,6 +165,7 @@ web/src/{lib/auth.ts,pages/Login|Account|Admin|Terms.tsx}   登录、签名请�
 web/src/{lib/pageCatalog.ts,pages/Plans|Locked.tsx,components/shell/DateTag.tsx}   套餐页、锁定预告、分区数据日标注
 web/src/{pages/Landing|Follow|Stub.tsx,components/site/,intro/}   公开页：首页星图与历史演示、关注页、占位页与「没有这个页面」
 docs/launch-checklist.md      上线检查清单
+docs/upstream-data-services.md  数据中台 7 个 records 服务的调用与字段说明（供其他平台复用）
 web/scripts/{obfuscate,scan-dist}.mjs                   生产构建混淆与产物扫描
 miniprogram/                  uni-app 小程序 (npm run build:mp-weixin | build:h5)
 docs/goals/2026-10-15_five-phase-goal.md  五期目标与提案索引
