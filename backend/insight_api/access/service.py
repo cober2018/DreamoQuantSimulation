@@ -358,7 +358,13 @@ class AccessService:
             raise AccessError(401, GENERIC_LOGIN_ERROR)
         self.store.x("DELETE FROM login_attempts WHERE key=?", (key,))
         self.store.audit(username, "login", ip=ip, detail={"client": client})
-        return self._issue_session(user, client, ip)
+        out = self._issue_session(user, client, ip)
+        self.mark_login(user["id"])
+        return out
+
+    def mark_login(self, user_id: int) -> None:
+        """MB-001：记最近一次登录成功的时间（密码登录、微信登录；刷新会话不算）。"""
+        self.store.x("UPDATE users SET last_login_at=? WHERE id=?", (time.time(), user_id))
 
     def _issue_session(self, user, client: str, ip: str, rotate_from: Optional[int] = None) -> Dict[str, Any]:
         role = self.effective_role(user)

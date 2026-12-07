@@ -131,6 +131,9 @@ def create_app() -> FastAPI:
         access.policy_roles = lambda: router.active_roles
     if access:
         app.include_router(build_router(access, gate, settings, policies, scope))
+        # MB-001：会员总览的只读导出接口（只从 Tailscale 入口进；没配令牌时 503）
+        from .memberhub_export import install as install_memberhub_export
+        install_memberhub_export(app, access, settings)
     # ---- 在线购买（ZS-140 第二部分）：付费开关只管用户侧；渠道配置在就处理通知 ----
     orders = None
     if access:
