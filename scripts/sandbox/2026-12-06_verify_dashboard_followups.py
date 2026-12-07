@@ -51,8 +51,9 @@ AUTHORIZED = {"date", "turnover", "relative_turnover", "turnover_deviation_pct",
 HIST = ("public-market-participation", "history")
 BREADTH_H = ("public-market-participation", "breadth-history")
 INDEX_H = ("public-market-index-position", "history")
+OPEN5_H = ("public-daily-review-summary", "open5-history")
 # 中台合同里这两个日历来源的 sessions 只收这几个值，别的值整条 422
-SESSIONS = {BREADTH_H: (20, 60), INDEX_H: (20, 60, 252)}
+SESSIONS = {BREADTH_H: (20, 60), INDEX_H: (20, 60, 252), OPEN5_H: (20, 60)}
 # 模拟中台对这两天没有返回行（它的 history 视图不返回 data_status=missing 的日子）。只是构造的场景，
 # 不对应线上的哪一天：中台 12-06 核对线上 9 月每天都有值
 GAP = ("2026-09-08", "2026-09-09")
@@ -104,13 +105,12 @@ def strict_upstream(data):
     return up
 
 
-def harness(data):
+def harness(data, name="participation_history", trade_date="2026-12-04"):
     async def run(name="participation_history", trade_date="2026-12-04"):
         up = strict_upstream(data)
         up.follow_latest(trade_date)
         return await sup.load(up, name, trade_date)
-    return asyncio.run(run())
-
+    return asyncio.run(run(name, trade_date))
 
 def calendar_data():
     return {BREADTH_H: {"2026-12-04": [{"trade_date": d} for d in CAL]},
@@ -161,6 +161,21 @@ def gateway():
 
     got = harness({HIST: {"2026-12-04": []}, **calendar_data()})
     check("中台一行都没给时不编出 60 行缺口（照旧返回空）", got.get("rows") == [], len(got.get("rows") or []))
+
+    # open5 历史曲线：60 天窗口；上游标 unavailable 的日子没有可用值（分母还是老口径，如 09-04 的 5600），
+    # 丢掉它，否则图上是个贴地的假 0（12-07 用户看曲线时发现）
+    o5_spec = sup.SUPPLEMENT["open5_history"]
+    check("open5 历史取 60 个交易日（合同收 20/60）", o5_spec["params"]["sessions"] == "60", o5_spec["params"])
+    o5_rows = [{"trade_date": "2026-09-04", "expected_stock_count": 5600, "open5_ready_count": 0,
+                "coverage_ratio": 0.0, "data_status": "unavailable"},
+               {"trade_date": "2026-09-07", "expected_stock_count": 5241, "open5_ready_count": 5105,
+                "coverage_ratio": 0.974, "data_status": "partial"},
+               {"trade_date": "2026-09-08", "expected_stock_count": 5241, "open5_ready_count": 5107,
+                "coverage_ratio": 0.974, "data_status": "partial"}]
+    got = harness({OPEN5_H: {"2026-12-04": o5_rows}}, name="open5_history")
+    out = got.get("rows") or []
+    check("上游标 unavailable 的日子被丢掉，partial 的日子留着（有真实值）",
+          [r.get("trade_date") for r in out] == ["2026-09-07", "2026-09-08"], [r.get("trade_date") for r in out])
 
     rows = [hist_row(d) for d in CAL if d not in GAP]
     got = harness({HIST: {"2026-12-04": rows}})            # 两个日历来源都没有

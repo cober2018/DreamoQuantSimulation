@@ -88,6 +88,7 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
         # 60：和参与度、卖压两条曲线同一窗口（合同收 20/60）。原先 20 天时，页面曲线最左边是 10-13 缺口
         # 拖累的 11-09/11-10（~89%），修复后的 10 月段根本不在显示范围里，用户看不出修复效果（12-07 用户报）
         "params": {"sessions": "60"},
+        "drop_unavailable": True,
         "fields": ["trade_date", "expected_stock_count", "open5_ready_count", "close_ready_count",
                    "open5_observed_count", "open5_incomplete_count", "open5_unavailable_count", "coverage_ratio",
                    "positive_open5_ratio", "continuation_ratio", "over_response_ratio", "data_status"],
@@ -137,6 +138,10 @@ async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, 
         rows = got
     if spec.get("tail"):
         rows = rows[-spec["tail"]:]
+    if spec.get("drop_unavailable"):
+        # 上游标 unavailable 的日子没有可用值（分母也还是老口径，如 09-04 的 5600），画在曲线上是个贴地的假 0，
+        # 丢掉它。partial 的日子有真实值，留着（12-07 用户看曲线时发现 09-04 是 0%）
+        rows = [r for r in rows if r.get("data_status") != "unavailable"]
     if spec.get("pressure_change"):
         rows = _with_pressure_change(rows)
     if spec.get("fill_days") and rows:

@@ -64,7 +64,7 @@ series 视图按 `idx_type` 区分代码空间（行业、概念、地域的 BK 
 
 ## 2026-12-06 参与度、题材、日历七项跟进（分支 fix/1206-dashboard-followups）
 
-用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（52 项，不连中台）。
+用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（54 项，不连中台）。
 标「中台核对」的是数据中台那边的 Agent 读了线上数据和代码后给的结论，我没有独立复核那些数据。
 
 - **卖压缓和程度、近 3 日卖压趋势没有历史**：中台 `history` 视图有逐日的 `pressure_change_pp` / `pressure_trend_pp`（insight-svip-v1 已授权），网关以前没取。`participation_history` 现在取回并换算成 observation 的口径（比例，正值为缓和＝中台的百分点 ÷ −100），两张卡有了走势，和主动卖出占比、下方走势图共用回看。
