@@ -69,6 +69,8 @@ class Settings:
     # MCP 内部封闭测试：=1 才挂 /mcp 与令牌接口；名单外只有管理员可用
     mcp_enabled: bool = False
     mcp_users: frozenset = frozenset()
+    # MB-001 会员总览导出接口：服务令牌的 sha256（十六进制，可写两个用于轮换）。没配时导出接口回 503
+    memberhub_token_sha256: tuple = ()
     # 公安联网备案号（如「浙公网安备33010602000000号」）。没填时页面不显示；备案下来后填上并重启即可
     psb_record: str = ""
     # 微信服务号名称（客服渠道）。没填时页面和协议只显示邮箱
@@ -211,7 +213,13 @@ def load_settings() -> Settings:
         wxpay_public_key_id=os.getenv("INSIGHT_WXPAY_PUBLIC_KEY_ID", "").strip(),
         wxpay_public_key_file=os.getenv("INSIGHT_WXPAY_PUBLIC_KEY_FILE", "").strip(),
         mcp_users=frozenset(x.strip().lower() for x in os.getenv("INSIGHT_MCP_USERS", "").split(",") if x.strip()),
+        memberhub_token_sha256=tuple(x.strip().lower() for x in os.getenv("MEMBERHUB_EXPORT_TOKEN_SHA256", "").split(",")
+                                     if x.strip()),
     )
+    # 只报格式，不打印值
+    if len(settings.memberhub_token_sha256) > 2 or \
+            any(not re.fullmatch(r"[0-9a-f]{64}", h) for h in settings.memberhub_token_sha256):
+        raise ConfigError("MEMBERHUB_EXPORT_TOKEN_SHA256 须是一到两个 64 位十六进制 sha256，用逗号分隔")
     if settings.email_verify and not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.mail_from):
         raise ConfigError("INSIGHT_EMAIL_VERIFY=1 时必须设置 INSIGHT_SMTP_HOST / USER / PASSWORD 和 INSIGHT_MAIL_FROM")
     if settings.ops_feishu_webhook_url and not settings.ops_feishu_webhook_url.startswith("https://"):

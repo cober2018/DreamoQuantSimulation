@@ -396,6 +396,9 @@ def build_router(access: AccessService, gate: Gate, settings, policies=None, sco
             out = access._issue_session(user, "mp", ip)
         except AccessError as e:
             raise _err(e)
+        # MB-001：微信登录也记一条登录记录和最近登录时间（以前只在首次注册时记 wechat_register）
+        access.store.audit(user["username"], "login", ip=ip, detail={"client": "mp", "method": "wechat"})
+        access.mark_login(user["id"])
         out["mock"] = mock
         return out
 

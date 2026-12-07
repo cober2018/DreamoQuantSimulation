@@ -108,6 +108,10 @@ CREATE TABLE IF NOT EXISTS mcp_call_log(
   token_prefix TEXT NOT NULL, role_at_request TEXT NOT NULL, tool TEXT NOT NULL, params_hash TEXT NOT NULL,
   result TEXT NOT NULL, latency_ms INTEGER);
 CREATE INDEX IF NOT EXISTS ix_mcp_call_log_at ON mcp_call_log(at);
+-- MB-001 会员导出：按人聚合 30 天活跃、详情按用户名查登录记录（登录记录里的用户名是用户输入的原样，所以不分大小写）
+CREATE INDEX IF NOT EXISTS ix_refresh_user_created ON refresh_tokens(user_id, created_at);
+CREATE INDEX IF NOT EXISTS ix_mcp_call_log_user ON mcp_call_log(user_id, at);
+CREATE INDEX IF NOT EXISTS ix_audit_actor_at ON audit_log(actor COLLATE NOCASE, at);
 """
 
 
@@ -141,6 +145,15 @@ class Store:
                 self._conn.execute("ALTER TABLE email_send_daily ADD COLUMN failed INTEGER NOT NULL DEFAULT 0")
                 self._conn.execute("ALTER TABLE email_send_daily ADD COLUMN alerted INTEGER NOT NULL DEFAULT 0")
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email ON users(email) WHERE email IS NOT NULL")
+            if "last_login_at" not in cols:
+                # MB-001：最近一次登录成功（密码、微信都写）。历史数据回填一次：取登录记录和会话记录里最晚的时间。
+                # 会话记录分不出新登录和刷新轮换，回填只能这样近似；以后的值都是真正的登录时间
+                self._conn.execute("ALTER TABLE users ADD COLUMN last_login_at REAL")
+                self._conn.execute(
+                    "UPDATE users SET last_login_at=(SELECT MAX(t) FROM ("
+                    " SELECT MAX(at) t FROM audit_log WHERE actor=users.username COLLATE NOCASE AND action='login'"
+                    " UNION ALL SELECT MAX(created_at) FROM refresh_tokens WHERE user_id=users.id)) "
+                    "WHERE deleted_at IS NULL")
         self._seed()
 
     # ---- 基础 ----
