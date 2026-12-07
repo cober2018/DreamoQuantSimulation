@@ -28,6 +28,7 @@
 import asyncio
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -224,6 +225,9 @@ def frontend():
     check("缺口说明跟着悬停的那天走：回看时写那天的日期和数字，不再永远是当日（12-07 用户看 11-10 时说明还是 12-04）",
           "o5Partial = o5Row?.coverage_ratio" in part and "o5Row.expected_stock_count" in part
           and "`${o5Row.trade_date} 覆盖不全`" in part and "9-21、10-13 两天分钟底表缺开盘段" in part)
+    sup = (ROOT / "backend/insight_api/supplement.py").read_text(encoding="utf-8")
+    check("open5 历史曲线取 60 个交易日（原 20 天时，页面最左边是 10-13 拖累的 11-09/11-10，修复后的 10 月段看不到）",
+          '"open5_history"' in sup and re.search(r'"open5_history".*?"sessions": "60"', sup, re.S) is not None)
 
     # 7 日历
     check("事件日历不再默认弹「所选时间范围超出了当日数据的覆盖范围」", "所选时间范围超出了当日数据的覆盖范围" not in cal)
