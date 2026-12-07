@@ -28,6 +28,14 @@ openspec/                规格与变更
 
 与旧平台**零代码引用**：唯一依赖是数据中台的 HTTP 接口 `GET /api/v1/data/apis/{service_key}/records`。
 
+## 2026-12-07 行业页概念板块序列查不到（分支 fix/industry-series-idx-type）
+
+用户报：概念板块点开写「可用的相对强度历史不足 2 个交易日，无法连线」。中台 12-07 00:38 的发布让 `public-industry-review` 的
+series 视图按 `idx_type` 区分代码空间（行业、概念、地域的 BK 代码共用一套编号，不传只搜默认的「行业板块」）；网关的序列请求
+从来不带类型，概念板块的代码查出来是 0 行（12-07 只读实测：概念 BK0477 不带 0 行、带 20 行 rs 全有值；行业代码不带仍能查到）。
+修法：网页路由、MCP 工具 `get_industry_series`、前端四个调用方（领涨行业、表格迷你线、选中明细、旋转图轨迹）都把当前页签的
+板块类型带过来；不带的调用维持原样，由中台按默认类型解析。验证：`scripts/sandbox/2026-12-07_verify_industry_series_idx.py`（15 项）。
+
 ## 2026-12-06 参与度、题材、日历七项跟进（分支 fix/1206-dashboard-followups）
 
 用户报的七项，逐项结论。验证：`scripts/sandbox/2026-12-06_verify_dashboard_followups.py`（49 项，不连中台）。

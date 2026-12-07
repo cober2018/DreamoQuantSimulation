@@ -12,11 +12,12 @@ async function limited<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn() } finally { active--; waiting.shift()?.() }
 }
 
-export const industrySeriesQuery = (code: string, endDate: string, days?: number) => ({
-  queryKey: ['industry-series', endDate, code, days ?? null] as const,
+export const industrySeriesQuery = (code: string, endDate: string, days?: number, idxType?: string) => ({
+  // 行业、概念、地域的板块代码共用一套编号，中台 12-07 起按 idx_type 区分：不带的请求只在行业里找，概念的查出来是 0 行
+  queryKey: ['industry-series', endDate, code, days ?? null, idxType ?? null] as const,
   staleTime: 5 * 60_000,
-  queryFn: () => limited(() => getModule(`industries/${encodeURIComponent(code)}/series`, { end_date: endDate, ...(days ? { days: String(days) } : {}) })),
+  queryFn: () => limited(() => getModule(`industries/${encodeURIComponent(code)}/series`, { end_date: endDate, ...(days ? { days: String(days) } : {}), ...(idxType ? { idx_type: idxType } : {}) })),
 })
 
-export const useIndustrySeries = (code: string, endDate: string, enabled: boolean, days?: number) =>
-  useQuery({ ...industrySeriesQuery(code, endDate, days), enabled: enabled && !!code && !!endDate })
+export const useIndustrySeries = (code: string, endDate: string, enabled: boolean, days?: number, idxType?: string) =>
+  useQuery({ ...industrySeriesQuery(code, endDate, days, idxType), enabled: enabled && !!code && !!endDate })

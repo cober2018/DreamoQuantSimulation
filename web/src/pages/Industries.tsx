@@ -104,7 +104,7 @@ export function Component() {
 
   // 领涨行业：当前级别里当日涨幅最大的 3 个（成分股不少于 MIN_MEMBERS 只），看之前几天是否也在涨。序列与近期序列面板共用缓存
   const leaders = useMemo(() => items.filter((r) => r.sector_return != null && big(r)).sort((a, b) => b.sector_return - a.sector_return).slice(0, LEADERS), [items])
-  const leaderQs = useQueries({ queries: leaders.map((r) => ({ ...industrySeriesQuery(r.sector_code, day), enabled: canDetail && !!day })) })
+  const leaderQs = useQueries({ queries: leaders.map((r) => ({ ...industrySeriesQuery(r.sector_code, day, undefined, idxType), enabled: canDetail && !!day })) })
   const leaderCharts = leaders.map((r, i) => ({
     code: r.sector_code as string, name: r.sector_name as string, pct: r.sector_return as number, pending: leaderQs[i]?.isPending,
     points: ((leaderQs[i]?.data?.data?.points || []) as any[]).map((p) => ({ date: String(p.trade_date), ret: p.sector_return == null || p.trade_date < INDUSTRY_FLOOR ? null : +(p.sector_return * 100).toFixed(2) })),
@@ -140,7 +140,7 @@ export function Component() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {/* 板块多（概念板块有几百个）时，旋转图和成交地图各占一整行，否则点和色块挤不下 */}
         <ModuleGate module="rrg">
-          <BlurFade className={wide}><RrgChart items={items} day={day} inWindow={inWindow} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} selected={selected} onSelect={toggle} /></BlurFade>
+          <BlurFade className={wide}><RrgChart items={items} day={day} inWindow={inWindow} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} selected={selected} onSelect={toggle} idxType={idxType} /></BlurFade>
         </ModuleGate>
         <BlurFade delay={0.06} className={wide}><TreemapPanel items={items} day={day} selected={selected} onSelect={toggle} /></BlurFade>
 
@@ -186,7 +186,7 @@ export function Component() {
         </BlurFade>
 
         <BlurFade delay={0.24} className="xl:col-span-2">
-          <IndustryTable title={hasLevel ? `${LEVEL_NAMES[curLevel!]}表` : isIndustry ? '全行业表' : `${idxType}表`} items={items} keyword={keyword} day={day} endDate={day} canDetail={canDetail} lockText={lockText} selected={selected} onSelect={toggle}
+          <IndustryTable title={hasLevel ? `${LEVEL_NAMES[curLevel!]}表` : isIndustry ? '全行业表' : `${idxType}表`} items={items} keyword={keyword} day={day} endDate={day} canDetail={canDetail} lockText={lockText} selected={selected} onSelect={toggle} idxType={idxType}
             note={otherHits.length > 0 && (
               <p className="mb-3 text-xs text-ink-3">其他级别里也有匹配「{kw}」的行业：
                 {otherHits.map((h) => <button key={h.lv} type="button" onClick={() => setLevel(h.lv)} className="ml-2 cursor-pointer text-primary underline">{LEVEL_NAMES[h.lv]} {h.n} 个</button>)}
@@ -209,7 +209,7 @@ export function Component() {
               initial="hidden" animate="shown" exit="gone">
               <motion.div variants={{ hidden: { opacity: reduce ? 1 : 0 }, shown: { opacity: 1, transition: { delay: reduce ? 0 : 0.15, duration: reduce ? 0 : 0.15 } }, gone: { opacity: 1 } }}>
                 <div id="industry-detail" className="scroll-mt-4" />
-                <IndustryDetail code={selected} name={selectedName} endDate={env.trade_date || ''} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} />
+                <IndustryDetail code={selected} name={selectedName} endDate={env.trade_date || ''} rrgRef={rrgRef} canDetail={canDetail} lockText={lockText} idxType={idxType} />
                 <div className="mt-4"><IndustryMembers code={selected} name={selectedName} idxType={idxType} tradeDate={env.trade_date || ''} allowed={canMembers} lockText={membersLock} /></div>
               </motion.div>
             </motion.div>

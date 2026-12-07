@@ -276,10 +276,10 @@ def create_app() -> FastAPI:
     async def load_industries(u: Upstream, p, trade_date=None, idx_type="行业板块"):
         return out_for("industries", await src("industries", p).industries(u, trade_date, idx_type), p)
 
-    async def load_industry_series(u: Upstream, p, sector_code, end_date=None, days=5):
+    async def load_industry_series(u: Upstream, p, sector_code, end_date=None, days=5, idx_type=None):
         if not series_ok(p):
             raise HTTPException(403, "板块序列属于下钻明细，需要更高等级")
-        out = await src("industries").industry_series(u, sector_code, end_date, min(days, p.history_days))
+        out = await src("industries").industry_series(u, sector_code, end_date, min(days, p.history_days), idx_type)
         return gate.stamp(trim("industries", out, p.extra.get("indicators"), only_module="series"), p)
 
     async def load_industry_members(u: Upstream, p, sector_code, trade_date=None, idx_type="行业板块",
@@ -338,9 +338,11 @@ def create_app() -> FastAPI:
         sector_code: str = Path(..., pattern=r"^[A-Za-z0-9._-]{1,32}$"),
         end_date: Optional[str] = Query(None, pattern=DATE_PATTERN),
         days: int = Query(5, ge=2, le=20),
+        # 中台 12-07 起 series 按 idx_type 区分代码空间：概念板块的代码不带类型查出来是 0 行。不填时由中台按默认「行业板块」解析
+        idx_type: Optional[IdxType] = Query(None),
     ):
         p = entitled(request, "page.industries", end_date)
-        return await load_industry_series(up(request), p, sector_code, end_date, days)
+        return await load_industry_series(up(request), p, sector_code, end_date, days, idx_type)
 
     @app.get("/api/v1/industries/{sector_code}/members")
     async def industry_members(

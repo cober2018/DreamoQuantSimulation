@@ -9,9 +9,9 @@ import { useTokens } from '@/lib/useTokens'
 import { rrgScale } from './RrgChart'
 
 // 选中某一行后的近期序列：左为涨跌幅（柱）和净流入（线），右为 RS 轨迹
-export function IndustryDetail({ code, name, endDate, rrgRef, canDetail, lockText }: { code: string; name: string; endDate: string; rrgRef: number; canDetail: boolean; lockText: string }) {
+export function IndustryDetail({ code, name, endDate, rrgRef, canDetail, lockText, idxType }: { code: string; name: string; endDate: string; rrgRef: number; canDetail: boolean; lockText: string; idxType?: string }) {
   const t = useTokens()
-  const q = useIndustrySeries(code, endDate, canDetail)
+  const q = useIndustrySeries(code, endDate, canDetail, undefined, idxType)
   const series = q.data
   const pts = ((series?.data?.points || []) as any[])
   const data = pts.map((p) => ({ date: p.trade_date as string, ret: p.sector_return == null ? null : +(p.sector_return * 100).toFixed(2), flow: p.net_flow_1d ?? null }))

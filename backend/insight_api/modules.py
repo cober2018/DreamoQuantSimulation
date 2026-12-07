@@ -378,9 +378,11 @@ async def industries(up: Upstream, trade_date: Optional[str], idx_type: str) -> 
 SERIES_FIELDS = ["sector_return", "net_flow_1d", "amount", "rs_ratio", "rs_momentum", "di"]
 
 
-async def industry_series(up: Upstream, sector_code: str, end_date: Optional[str], days: int) -> Dict[str, Any]:
+async def industry_series(up: Upstream, sector_code: str, end_date: Optional[str], days: int,
+                          idx_type: Optional[str] = None) -> Dict[str, Any]:
     ids = ["CNT-032", "CNT-015"]
-    res = await up.fetch_range(INDUSTRY, end_date, days, {"industry_code": sector_code})
+    params = {"industry_code": sector_code, **({"idx_type": idx_type} if idx_type else {})}
+    res = await up.fetch_range(INDUSTRY, end_date, days, params)
     rows = sorted(res.rows, key=lambda r: str(r.get("trade_date")))
     if not rows:
         return envelope("industry_series", ids, up.data_mode, status="empty", trade_date=end_date)
