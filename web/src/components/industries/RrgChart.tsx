@@ -7,7 +7,7 @@ import { rollingMask } from '@/lib/industryPending'
 import { QUADRANTS, quadrantOf, quadrantToken } from '@/lib/rrg'
 import { useTokens } from '@/lib/useTokens'
 
-interface Props { items: any[]; day: string; inWindow: boolean; rrgRef: number; canDetail: boolean; lockText: string; selected: string; onSelect: (code: string) => void }
+interface Props { items: any[]; day: string; inWindow: boolean; rrgRef: number; canDetail: boolean; lockText: string; selected: string; onSelect: (code: string) => void; idxType?: string }
 // 只有选中的行业画轨迹，回看近 5 个交易日；其余行业只画当日位置
 const STAR_DAYS = 5
 // 整条轨迹从起点画到当日位置的时长
@@ -17,7 +17,7 @@ export const CHART_H = 'clamp(380px, 58vh, 640px)'
 // 参考线为 0 时，中台给的是小数（0.01 = 1 个百分点），图上按百分点画；参考线为 100 的旧口径原样画
 export const rrgScale = (rrgRef: number) => (rrgRef === 0 ? 100 : 1)
 
-export function RrgChart({ items, day, inWindow, rrgRef, canDetail, lockText, selected, onSelect }: Props) {
+export function RrgChart({ items, day, inWindow, rrgRef, canDetail, lockText, selected, onSelect, idxType }: Props) {
   const t = useTokens()
   const k = rrgScale(rrgRef)
   const unit = k === 100 ? ' 个百分点' : ''
@@ -27,7 +27,7 @@ export function RrgChart({ items, day, inWindow, rrgRef, canDetail, lockText, se
 
   // 选中行业的轨迹单独取数。取 20 天是为了和表格迷你线共用同一份缓存，只用最后 STAR_DAYS 天
   const starOn = !!selected && canDetail && !inWindow
-  const starQ = useQuery({ ...industrySeriesQuery(selected, day, 20), enabled: starOn && !!day })
+  const starQ = useQuery({ ...industrySeriesQuery(selected, day, 20, idxType), enabled: starOn && !!day })
   const star = !starOn ? [] : ((starQ.data?.data?.points || []) as any[])
     .filter((p) => p.rs_ratio != null && p.rs_momentum != null && !rollingMask(p.trade_date).rs).slice(-STAR_DAYS)
     .map((p) => ({ x: sc(p.rs_ratio as number), y: sc(p.rs_momentum as number), date: p.trade_date as string }))

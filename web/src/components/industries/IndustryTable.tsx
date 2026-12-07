@@ -51,10 +51,10 @@ const statusText = (key: string, r: Row): string | null => {
 }
 
 // 近 20 日累计涨跌的迷你线：进入视口才取数；累计涨跌幅自窗口首日起算，缺值日不计入累计，不当作 0
-function SparkCell({ code, name, endDate, canDetail }: { code: string; name: string; endDate: string; canDetail: boolean }) {
+function SparkCell({ code, name, endDate, canDetail, idxType }: { code: string; name: string; endDate: string; canDetail: boolean; idxType?: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   const seen = useInView(ref, { once: true, margin: '160px' })
-  const q = useIndustrySeries(code, endDate, canDetail && seen, 20)
+  const q = useIndustrySeries(code, endDate, canDetail && seen, 20, idxType)
   const vals = useMemo(() => {
     let cum = 1
     return ((q.data?.data?.points || []) as any[]).map((p) => { if (p.sector_return != null) cum *= 1 + p.sector_return; return cum - 1 })
@@ -70,9 +70,9 @@ function SparkCell({ code, name, endDate, canDetail }: { code: string; name: str
   )
 }
 
-interface Props { title?: string; note?: React.ReactNode; items: Row[]; keyword: string; day: string; endDate: string; canDetail: boolean; lockText: string; selected: string; onSelect: (code: string) => void }
+interface Props { title?: string; note?: React.ReactNode; items: Row[]; keyword: string; day: string; endDate: string; canDetail: boolean; lockText: string; selected: string; onSelect: (code: string) => void; idxType?: string }
 
-export function IndustryTable({ title = '全行业表', note, items, keyword, day, endDate, canDetail, lockText, selected, onSelect }: Props) {
+export function IndustryTable({ title = '全行业表', note, items, keyword, day, endDate, canDetail, lockText, selected, onSelect, idxType }: Props) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'sector_return', desc: true }])
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE })
   const kw = keyword.trim()
@@ -148,7 +148,7 @@ export function IndustryTable({ title = '全行业表', note, items, keyword, da
                   </td>
                   <td className="tnum px-2 text-right text-ink-2">{r.member_count ?? <span className="text-ink-3">—</span>}</td>
                   {row.getAllCells().map((cell) => <td key={cell.id} className="tnum px-2 text-right whitespace-nowrap"><table.FlexRender cell={cell} /></td>)}
-                  <td className="px-2 text-center"><SparkCell key={`${endDate}|${r.sector_code}`} code={r.sector_code} name={r.sector_name} endDate={endDate} canDetail={canDetail} /></td>
+                  <td className="px-2 text-center"><SparkCell key={`${endDate}|${idxType ?? ''}|${r.sector_code}`} code={r.sector_code} name={r.sector_name} endDate={endDate} canDetail={canDetail} idxType={idxType} /></td>
                 </tr>
               )
             })}

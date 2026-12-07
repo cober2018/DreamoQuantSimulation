@@ -434,9 +434,16 @@ async def industries(up: Upstream, trade_date: Optional[str], idx_type: str) -> 
                     sources=[_industry_source(res, res.rows)], gaps=issue_gaps("CNT-014", res.issues), data=data)
 
 
-async def industry_series(up: Upstream, sector_code: str, end_date: Optional[str], days: int) -> Dict[str, Any]:
+async def industry_series(up: Upstream, sector_code: str, end_date: Optional[str], days: int,
+                          idx_type: Optional[str] = None) -> Dict[str, Any]:
     ids = ["CNT-032", "CNT-015"]
-    res = await _get(up, SERIES, end_date, industry_code=sector_code, sessions=str(days))
+    # 中台 12-07 起 series 按板块类型区分代码空间（行业/概念/地域的 BK 代码共用一套编号），
+    # 不带 idx_type 只在默认的「行业板块」里找，概念板块的代码查出来是 0 行，页面写「不足 2 个交易日」。
+    # 网页端把当前页签的板块类型带过来；不带的调用（旧客户端）维持原样，由中台按默认类型解析
+    params: Dict[str, str] = {"industry_code": sector_code, "sessions": str(days)}
+    if idx_type:
+        params["idx_type"] = idx_type
+    res = await _get(up, SERIES, end_date, **params)
     rows = sorted(res.rows, key=lambda r: str(r.get("trade_date")))
     if not rows:
         return envelope("industry_series", ids, up.data_mode, status="empty", trade_date=end_date)
