@@ -1684,5 +1684,1176 @@
     "change_20d_pct": null
    }
   ]
+ },
+ "index-history|2026-12-02|index_code=DJI|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "DJI",
+    "date": "2026-11-03",
+    "close": 44120.3
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-04",
+    "close": 44409.02
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-05",
+    "close": 44665.95
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-06",
+    "close": 44862.82
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-07",
+    "close": 44977.94
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-08",
+    "close": 44998.65
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-09",
+    "close": 44922.67
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-10",
+    "close": 44758.36
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-11",
+    "close": 44523.8
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-12",
+    "close": 44244.83
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-13",
+    "close": 43952.14
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-14",
+    "close": 43677.97
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-15",
+    "close": 43452.49
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-16",
+    "close": 43300.53
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-17",
+    "close": 43238.82
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-18",
+    "close": 43274.14
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-19",
+    "close": 43402.61
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-20",
+    "close": 43610.09
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-11-21",
+    "close": 43873.74
+   },
+   {
+    "index_code": "DJI",
+    "date": "2026-12-01",
+    "close": 44164.53
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=SPX|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "SPX",
+    "date": "2026-11-03",
+    "close": 6113.89
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-04",
+    "close": 6129.58
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-05",
+    "close": 6132.4
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-06",
+    "close": 6122.05
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-07",
+    "close": 6099.65
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-08",
+    "close": 6067.69
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-09",
+    "close": 6029.67
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-10",
+    "close": 5989.78
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-11",
+    "close": 5952.42
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-12",
+    "close": 5921.69
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-13",
+    "close": 5900.98
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-14",
+    "close": 5892.57
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-15",
+    "close": 5897.39
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-16",
+    "close": 5914.89
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-17",
+    "close": 5943.17
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-18",
+    "close": 5979.1
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-19",
+    "close": 6018.73
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-20",
+    "close": 6057.69
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-11-21",
+    "close": 6091.71
+   },
+   {
+    "index_code": "SPX",
+    "date": "2026-12-01",
+    "close": 6117.02
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=IXIC|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-03",
+    "close": 19691.82
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-04",
+    "close": 19619.79
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-05",
+    "close": 19516.97
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-06",
+    "close": 19394.69
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-07",
+    "close": 19266.39
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-08",
+    "close": 19146.21
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-09",
+    "close": 19047.37
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-10",
+    "close": 18980.76
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-11",
+    "close": 18953.7
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-12",
+    "close": 18969.19
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-13",
+    "close": 19025.5
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-14",
+    "close": 19116.45
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-15",
+    "close": 19232.02
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-16",
+    "close": 19359.49
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-17",
+    "close": 19484.82
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-18",
+    "close": 19594.22
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-19",
+    "close": 19675.65
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-20",
+    "close": 19720.14
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-11-21",
+    "close": 19722.79
+   },
+   {
+    "index_code": "IXIC",
+    "date": "2026-12-01",
+    "close": 19683.31
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=NDX|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "NDX",
+    "date": "2026-11-03",
+    "close": 27444.79
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-04",
+    "close": 27263.24
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-05",
+    "close": 27093.18
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-06",
+    "close": 26953.31
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-07",
+    "close": 26859.05
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-08",
+    "close": 26820.77
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-09",
+    "close": 26842.68
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-10",
+    "close": 26922.37
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-11",
+    "close": 27051.07
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-12",
+    "close": 27214.61
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-13",
+    "close": 27394.99
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-14",
+    "close": 27572.34
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-15",
+    "close": 27727.15
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-16",
+    "close": 27842.38
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-17",
+    "close": 27905.33
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-18",
+    "close": 27909.08
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-19",
+    "close": 27853.21
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-20",
+    "close": 27743.88
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-11-21",
+    "close": 27593.12
+   },
+   {
+    "index_code": "NDX",
+    "date": "2026-12-01",
+    "close": 27417.53
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=SOX|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "SOX",
+    "date": "2026-11-03",
+    "close": 9481.09
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-04",
+    "close": 9447.93
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-05",
+    "close": 9434.47
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-06",
+    "close": 9442.17
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-07",
+    "close": 9470.2
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-08",
+    "close": 9515.48
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-09",
+    "close": 9573.0
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-10",
+    "close": 9636.45
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-11",
+    "close": 9698.84
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-12",
+    "close": 9753.29
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-13",
+    "close": 9793.82
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-14",
+    "close": 9815.97
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-15",
+    "close": 9817.29
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-16",
+    "close": 9797.64
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-17",
+    "close": 9759.18
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-18",
+    "close": 9706.15
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-19",
+    "close": 9644.38
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-20",
+    "close": 9580.68
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-11-21",
+    "close": 9522.06
+   },
+   {
+    "index_code": "SOX",
+    "date": "2026-12-01",
+    "close": 9474.96
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=NBI|sessions=60": {
+  "trade_date": "2026-12-01",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "NBI",
+    "date": "2026-11-03",
+    "close": 7549.05
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-04",
+    "close": 7571.46
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-05",
+    "close": 7607.66
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-06",
+    "close": 7653.65
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-07",
+    "close": 7704.38
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-08",
+    "close": 7754.25
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-09",
+    "close": 7797.79
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-10",
+    "close": 7830.2
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-11",
+    "close": 7847.9
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-12",
+    "close": 7848.96
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-13",
+    "close": 7833.24
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-14",
+    "close": 7802.5
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-15",
+    "close": 7760.1
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-16",
+    "close": 7710.72
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-17",
+    "close": 7659.79
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-18",
+    "close": 7612.92
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-19",
+    "close": 7575.27
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-20",
+    "close": 7550.98
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-11-21",
+    "close": 7542.73
+   },
+   {
+    "index_code": "NBI",
+    "date": "2026-12-01",
+    "close": 7551.42
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=HSI|sessions=60": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "HSI",
+    "date": "2026-11-03",
+    "close": 20097.56
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-04",
+    "close": 20230.76
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-05",
+    "close": 20361.74
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-06",
+    "close": 20476.06
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-07",
+    "close": 20561.15
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-08",
+    "close": 20607.64
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-09",
+    "close": 20610.41
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-10",
+    "close": 20569.15
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-11",
+    "close": 20488.42
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-12",
+    "close": 20377.08
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-13",
+    "close": 20247.41
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-14",
+    "close": 20113.68
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-15",
+    "close": 19990.6
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-16",
+    "close": 19891.73
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-17",
+    "close": 19827.96
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-18",
+    "close": 19806.29
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-19",
+    "close": 19829.13
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-20",
+    "close": 19893.95
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-11-21",
+    "close": 19993.61
+   },
+   {
+    "index_code": "HSI",
+    "date": "2026-12-02",
+    "close": 20117.15
+   },
+   {
+    "index_code": "FTSE",
+    "date": "2026-12-02",
+    "close": 8100.0
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=HSTECH|sessions=60": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-03",
+    "close": 4560.34
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-04",
+    "close": 4579.3
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-05",
+    "close": 4589.65
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-06",
+    "close": 4590.27
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-07",
+    "close": 4581.08
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-08",
+    "close": 4563.1
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-09",
+    "close": 4538.3
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-10",
+    "close": 4509.42
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-11",
+    "close": 4479.64
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-12",
+    "close": 4452.23
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-13",
+    "close": 4430.21
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-14",
+    "close": 4416.0
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-15",
+    "close": 4411.18
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-16",
+    "close": 4416.26
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-17",
+    "close": 4430.7
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-18",
+    "close": 4452.9
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-19",
+    "close": 4480.41
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-20",
+    "close": 4510.21
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-11-21",
+    "close": 4539.03
+   },
+   {
+    "index_code": "HSTECH",
+    "date": "2026-12-02",
+    "close": 4563.67
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=HSCEI|sessions=60": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-03",
+    "close": 7447.3
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-04",
+    "close": 7432.39
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-05",
+    "close": 7403.22
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-06",
+    "close": 7362.99
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-07",
+    "close": 7316.14
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-08",
+    "close": 7267.81
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-09",
+    "close": 7223.34
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-10",
+    "close": 7187.62
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-11",
+    "close": 7164.57
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-12",
+    "close": 7156.75
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-13",
+    "close": 7165.0
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-14",
+    "close": 7188.42
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-15",
+    "close": 7224.43
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-16",
+    "close": 7269.07
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-17",
+    "close": 7317.42
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-18",
+    "close": 7364.17
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-19",
+    "close": 7404.16
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-20",
+    "close": 7432.99
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-11-21",
+    "close": 7447.48
+   },
+   {
+    "index_code": "HSCEI",
+    "date": "2026-12-02",
+    "close": 7446.05
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=N225|sessions=60": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "N225",
+    "date": "2026-11-03",
+    "close": 38968.57
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-04",
+    "close": 38720.59
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-05",
+    "close": 38464.84
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-06",
+    "close": 38229.47
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-07",
+    "close": 38040.4
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-08",
+    "close": 37918.44
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-09",
+    "close": 37877.01
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-10",
+    "close": 37920.67
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-11",
+    "close": 38044.63
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-12",
+    "close": 38235.23
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-13",
+    "close": 38471.49
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-14",
+    "close": 38727.4
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-15",
+    "close": 38974.79
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-16",
+    "close": 39186.42
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-17",
+    "close": 39339.01
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-18",
+    "close": 39415.74
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-19",
+    "close": 39408.17
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-20",
+    "close": 39317.15
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-11-21",
+    "close": 39152.67
+   },
+   {
+    "index_code": "N225",
+    "date": "2026-12-02",
+    "close": 38932.86
+   }
+  ]
+ },
+ "index-history|2026-12-02|index_code=KS11|sessions=60": {
+  "trade_date": "2026-12-02",
+  "data_status": "ready",
+  "rows": [
+   {
+    "index_code": "KS11",
+    "date": "2026-11-03",
+    "close": 2483.09
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-04",
+    "close": 2470.81
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-05",
+    "close": 2462.88
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-06",
+    "close": 2460.19
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-07",
+    "close": 2463.03
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-08",
+    "close": 2471.08
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-09",
+    "close": 2483.46
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-10",
+    "close": 2498.81
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-11",
+    "close": 2515.43
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-12",
+    "close": 2531.5
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-13",
+    "close": 2545.24
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-14",
+    "close": 2555.15
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-15",
+    "close": 2560.14
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-16",
+    "close": 2559.65
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-17",
+    "close": 2553.73
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-18",
+    "close": 2543.05
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-19",
+    "close": 2528.77
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-20",
+    "close": 2512.47
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-11-21",
+    "close": 2495.94
+   },
+   {
+    "index_code": "KS11",
+    "date": "2026-12-02",
+    "close": 2481.01
+   }
+  ]
  }
 }

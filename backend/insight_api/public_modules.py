@@ -99,6 +99,13 @@ FACTOR_PUBLIC_KEYS = {key: key for key, _ in SMART_MONEY_FACTOR_KEYS.values()}
 FACTOR_PUBLIC_KEYS["uncrowded_liquidity"] = "uncongested_liquidity"
 
 
+# ZS-173 第二档（R1–R5，中台对外层改名后开放）：facts 9 个、series 4 个，键名照中台契约原样输出。
+# 中台发布前请求这些字段会被整条拒绝（4xx），所以先带上请求，被拒就退回原来的字段清单，页面照常、这些字段为空
+INDUSTRY_TIER2_FIELDS = ["di_change_5d", "strong_member_count", "trading_heat_pctile_60d", "trading_heat_level",
+                         "trading_heat_warming_up", "rotation_quadrant", "rotation_strength_score",
+                         "rotation_momentum_score", "top_member_drop_state"]
+SERIES_TIER2_FIELDS = ["di_change_5d", "rotation_quadrant", "rotation_strength_score", "rotation_momentum_score"]
+
 # 每个视图只请求本平台用到的字段（field-inventory.md 第五节）；上游多返回的字段由投影丢弃
 REQUEST_FIELDS = {
     BREADTH: ["index_code", "index_change_pct", "up_count", "down_count", "turnover_yi", "up_turnover_share"],
@@ -155,10 +162,18 @@ def _latest(res: FetchResult) -> Optional[str]:
     return str(d)[:10] if d else None
 
 
-async def _get(up: Upstream, target, trade_date: Optional[str], **params) -> FetchResult:
+async def _get(up: Upstream, target, trade_date: Optional[str], extra_fields: Optional[List[str]] = None,
+               **params) -> FetchResult:
+    """extra_fields：中台可能还没开放的字段，先一起请求；被拒（4xx）就只用 REQUEST_FIELDS 再取一次。"""
     service, view = target
-    return await up.fetch(service, {"view": view, "trade_date": trade_date or "latest",
-                                    "fields": ",".join(REQUEST_FIELDS[target]), **params})
+    base = {"view": view, "trade_date": trade_date or "latest", **params}
+    if extra_fields:
+        try:
+            return await up.fetch(service, {**base, "fields": ",".join([*REQUEST_FIELDS[target], *extra_fields])})
+        except UpstreamError as e:
+            if not (e.status and 400 <= e.status < 500):
+                raise
+    return await up.fetch(service, {**base, "fields": ",".join(REQUEST_FIELDS[target])})
 
 
 def _rename(row: Dict[str, Any], fields: List[str], rename: Dict[str, str]) -> Dict[str, Any]:
@@ -381,7 +396,7 @@ def _industry_source(res: FetchResult, rows: List[Dict[str, Any]]) -> Dict[str, 
 
 
 async def _facts(up: Upstream, trade_date: Optional[str], idx_type: str) -> FetchResult:
-    return await _get(up, FACTS, trade_date, idx_type=idx_type)
+    return await _get(up, FACTS, trade_date, extra_fields=INDUSTRY_TIER2_FIELDS, idx_type=idx_type)
 
 
 # 最近一次成功取到的层级表。层级是板块代码的分类属性（一级 31、二级 128、三级 337，各交易日相同），不是当日行情；
@@ -420,7 +435,7 @@ async def industries(up: Upstream, trade_date: Optional[str], idx_type: str) -> 
     levels = await _levels(up, _date(res), res.rows) if idx_type == "行业板块" else {}
     items = []
     for idx, r in enumerate(res.rows):
-        it = _rename(r, [*INDUSTRY_FIELDS, "level"], INDUSTRY_RENAME)
+        it = _rename(r, [*INDUSTRY_FIELDS, "level", *INDUSTRY_TIER2_FIELDS], INDUSTRY_RENAME)
         it["level"] = levels.get(it["sector_code"])
         st = {k: v for k, v in (fs_map.get(str(idx)) or {}).items() if not (k == "level" and it["level"])}
         if st:
@@ -443,13 +458,13 @@ async def industry_series(up: Upstream, sector_code: str, end_date: Optional[str
     params: Dict[str, str] = {"industry_code": sector_code, "sessions": str(days)}
     if idx_type:
         params["idx_type"] = idx_type
-    res = await _get(up, SERIES, end_date, **params)
+    res = await _get(up, SERIES, end_date, extra_fields=SERIES_TIER2_FIELDS, **params)
     rows = sorted(res.rows, key=lambda r: str(r.get("trade_date")))
     if not rows:
         return envelope("industry_series", ids, up.data_mode, status="empty", trade_date=end_date)
     head = rows[-1]
     c = _ctx(res)
-    points = [{"trade_date": str(r["trade_date"])[:10], **pick(r, SERIES_FIELDS)} for r in rows[-days:]]
+    points = [{"trade_date": str(r["trade_date"])[:10], **pick(r, [*SERIES_FIELDS, *SERIES_TIER2_FIELDS])} for r in rows[-days:]]
     gaps = []
     if len(points) < days or c.get("series_partial"):
         gaps.append(gap("CNT-032", f"查找窗口内仅找到 {len(points)}/{days} 个有数交易日，未插值"))

@@ -1,5 +1,5 @@
 {
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "generated_at": "2026-12-09",
   "fixed_constraints": [
     "不输出买卖、超配或低配、仓位、目标价、个股推荐；不预测涨跌。",
@@ -78,6 +78,49 @@
         {
           "key": "turnover_yi",
           "origin": "public-market-participation/breadth/turnover_yi"
+        }
+      ]
+    },
+    "index_overview": {
+      "name": "主要指数当日位置：二十日涨跌、距近一年高点回撤、市盈率及其近 5 年位置",
+      "tier": "免费（估值两项 VIP）",
+      "history": false,
+      "fields": [
+        {
+          "key": "date",
+          "origin": "public-market-index-position/overview/date"
+        },
+        {
+          "key": "index_code",
+          "origin": "public-market-index-position/overview/index_code"
+        },
+        {
+          "key": "index_name",
+          "origin": "public-market-index-position/overview/index_name"
+        },
+        {
+          "key": "close",
+          "origin": "public-market-index-position/overview/close"
+        },
+        {
+          "key": "return_1d_pct",
+          "origin": "public-market-index-position/overview/return_1d_pct"
+        },
+        {
+          "key": "return_20d_pct",
+          "origin": "public-market-index-position/overview/return_20d_pct"
+        },
+        {
+          "key": "drawdown_pct",
+          "origin": "public-market-index-position/overview/drawdown_pct"
+        },
+        {
+          "key": "valuation",
+          "origin": "public-market-index-position/overview/valuation"
+        },
+        {
+          "key": "valuation_position_5y_pct",
+          "origin": "public-market-index-position/overview/valuation_position_5y_pct"
         }
       ]
     },
@@ -606,6 +649,46 @@
         {
           "key": "is_fallback",
           "origin": "public-industry-review/facts/is_fallback"
+        },
+        {
+          "key": "level",
+          "origin": "public-industry-review/facts/level"
+        },
+        {
+          "key": "di_change_5d",
+          "origin": "public-industry-review/facts/di_change_5d"
+        },
+        {
+          "key": "strong_member_count",
+          "origin": "public-industry-review/facts/strong_member_count"
+        },
+        {
+          "key": "trading_heat_pctile_60d",
+          "origin": "public-industry-review/facts/trading_heat_pctile_60d"
+        },
+        {
+          "key": "trading_heat_level",
+          "origin": "public-industry-review/facts/trading_heat_level"
+        },
+        {
+          "key": "trading_heat_warming_up",
+          "origin": "public-industry-review/facts/trading_heat_warming_up"
+        },
+        {
+          "key": "rotation_quadrant",
+          "origin": "public-industry-review/facts/rotation_quadrant"
+        },
+        {
+          "key": "rotation_strength_score",
+          "origin": "public-industry-review/facts/rotation_strength_score"
+        },
+        {
+          "key": "rotation_momentum_score",
+          "origin": "public-industry-review/facts/rotation_momentum_score"
+        },
+        {
+          "key": "top_member_drop_state",
+          "origin": "public-industry-review/facts/top_member_drop_state"
         }
       ]
     },
@@ -641,6 +724,22 @@
         {
           "key": "di",
           "origin": "public-industry-review/series/di"
+        },
+        {
+          "key": "di_change_5d",
+          "origin": "public-industry-review/series/di_change_5d"
+        },
+        {
+          "key": "rotation_quadrant",
+          "origin": "public-industry-review/series/rotation_quadrant"
+        },
+        {
+          "key": "rotation_strength_score",
+          "origin": "public-industry-review/series/rotation_strength_score"
+        },
+        {
+          "key": "rotation_momentum_score",
+          "origin": "public-industry-review/series/rotation_momentum_score"
         }
       ]
     },
@@ -1036,7 +1135,7 @@
       ]
     },
     "macro": {
-      "name": "中美宏观和利率（小程序公开接口，每个指标最新一期和上一期；美债 10 年、2 年和联储目标利率上限也在 us_macro 里，只有这三行有 date，其余行只有 period）",
+      "name": "中美宏观和利率（每个指标最新一期和上一期）。登录接口（R11）把美债、联储利率、美元兑人民币、上海金、WTI 单列在 markets 里，带 date 和近 20 日变化；网关仍用小程序接口时这几项混在 us_macro 里、markets 为空",
       "tier": "免登录",
       "history": false,
       "fields": [
@@ -1091,6 +1190,34 @@
         {
           "key": "us_macro.date",
           "origin": "public-macro-overview/markets/date"
+        },
+        {
+          "key": "markets.code",
+          "origin": "public-macro-overview/markets/indicator_code"
+        },
+        {
+          "key": "markets.name",
+          "origin": "public-macro-overview/markets/indicator_name"
+        },
+        {
+          "key": "markets.date",
+          "origin": "public-macro-overview/markets/date"
+        },
+        {
+          "key": "markets.value",
+          "origin": "public-macro-overview/markets/value"
+        },
+        {
+          "key": "markets.prev",
+          "origin": "public-macro-overview/markets/previous_value"
+        },
+        {
+          "key": "markets.change_20d_pct",
+          "origin": "public-macro-overview/markets/change_20d_pct"
+        },
+        {
+          "key": "markets.unit",
+          "origin": "public-macro-overview/markets/unit"
         }
       ]
     }
@@ -1218,9 +1345,12 @@
         "market_overview.index_code",
         "market_overview.index_change_pct",
         "index_history.close",
-        "index_history.valuation"
+        "index_history.valuation",
+        "index_overview.return_20d_pct",
+        "index_overview.drawdown_pct",
+        "index_overview.valuation_position_5y_pct"
       ],
-      "note": "指数的二十日涨跌、距一年高点回撤、5 年估值位置在对外模板里有（public-market-index-position/overview），网关也有 supplement/index_overview，但不在复盘工作台的 16 个块里，见对外需求 R10。"
+      "note": "二十日涨跌、距一年高点回撤、近 5 年估值位置在 index_overview 块（v1.1）。"
     },
     {
       "id": "limit_counts",
@@ -1468,9 +1598,12 @@
         "unit": "倍；分档"
       },
       "public": [
-        "industries.amount_ratio_ma20"
+        "industries.amount_ratio_ma20",
+        "industries.trading_heat_pctile_60d",
+        "industries.trading_heat_level",
+        "industries.trading_heat_warming_up"
       ],
-      "note": "倍数对外可用；分位和分档不对外，见对外需求 R2。底稿规则里的 1.2、1.5、2.0 倍阈值直接用倍数判断，不受影响。",
+      "note": "倍数、60 日位置和分档都已对外（v1.1，分档 normal、warm、hot、overheat，位置不足时为 data_insufficient）；2026-09-17 及以前位置和分档对外为空。底稿规则的 1.2、1.5、2.0 倍阈值直接用倍数判断。",
       "external_request": "R2"
     },
     {
@@ -1486,7 +1619,7 @@
         "industries.di",
         "industry_series.di"
       ],
-      "note": "对外合同把 di 标成「方向指标」，和实际含义不符，已报中台待改。写进提示词时按「市值加权站上 20 日线占比」解释。"
+      "note": "对外标签已改为「市值加权站上二十日线占比」（v1.1 对应中台 ZS-173）；键名 di 不变。"
     },
     {
       "id": "above_ma20",
@@ -1511,9 +1644,10 @@
         "unit": "比例"
       },
       "public": [
-        "industry_series.di"
+        "industries.di_change_5d",
+        "industry_series.di_change_5d"
       ],
-      "note": "截面块没有这个字段。SVIP 可以用板块序列的 di 自己算当日减 5 个交易日前；拿不到序列时写「无此数据」。见对外需求 R5。",
+      "note": "v1.1 起截面直接给出，不用自己从序列算。",
       "external_request": "R5"
     },
     {
@@ -1554,7 +1688,9 @@
         "caliber": "当日涨幅大于 3% 的成分股只数",
         "unit": "只"
       },
-      "public": [],
+      "public": [
+        "industries.strong_member_count"
+      ],
       "external_request": "R4"
     },
     {
@@ -1582,8 +1718,13 @@
         "caliber": "平台口径：相对净值 10 日均值及其 5 日变化，在同类板块里按 5%～95% 截尾后做标准分，两个标准分都不小于 0 为领先、强度小于 0 动能不小于 0 为改善、强度不小于 0 动能小于 0 为转弱、都小于 0 为落后",
         "unit": "四档"
       },
-      "public": [],
-      "note": "平台象限不对外。对外的 rs_ratio、rs_momentum 是另一套口径，按它们的正负号划出来的「简化象限」和平台象限在 12-08 的 496 个行业里有 358 个不一致。方法论里只能写「简化象限」，并说明和页面轮动图可能不同。见对外需求 R3。",
+      "public": [
+        "industries.rotation_quadrant",
+        "industries.rotation_strength_score",
+        "industries.rotation_momentum_score",
+        "industry_series.rotation_quadrant"
+      ],
+      "note": "v1.1 起对外给平台象限（V3），「简化象限」作废。看板轮动图已改用排名口径（V4），12-08 两者 35/496 不一致，字段说明写明可能不同。",
       "external_request": "R3"
     },
     {
@@ -1611,7 +1752,10 @@
         "caliber": "前三龙头里有一只当日跌幅超过 7% 为风险，超过 5% 为预警，都没有为正常；成分股价格覆盖率不足 80% 或龙头不全为数据不足。底稿里的负反馈数量在现行 ADS 路径下没有值",
         "unit": "四档"
       },
-      "public": [],
+      "note": "对外键名 top_member_drop_state（上游名含 leader，不能原样对外），取值 ok、warning、risk、data_insufficient。底稿的负反馈数平台无数据。",
+      "public": [
+        "industries.top_member_drop_state"
+      ],
       "external_request": "R1"
     },
     {
@@ -1691,7 +1835,7 @@
         "macro.us_macro.period",
         "macro.us_macro.date"
       ],
-      "note": "网页里美债 10 年（US_10Y）、2 年（US_2Y）、联储目标利率上限（US_FED_TARGET_HIGH）和 CPI、失业率、非农混在 us_macro 里；利率三行有 date 没有近 20 日变化，宏观三行只有 period。"
+      "note": "登录接口的 markets 视图单列美债、联储利率、美元兑人民币、上海金、WTI，带 date 和近 20 日变化（v1.1 网页块 macro.markets）；网关仍用小程序接口时它们混在 us_macro 里，只有 date、没有近 20 日变化，CPI、失业率、非农只有 period。"
     },
     {
       "id": "global_index",
@@ -1742,7 +1886,11 @@
         "global_markets.commodity_fx.close",
         "global_markets.commodity_fx.change_pct",
         "global_markets.commodity_fx.change_20d_pct",
-        "global_markets.commodity_fx.date"
+        "global_markets.commodity_fx.date",
+        "macro.markets.code",
+        "macro.markets.value",
+        "macro.markets.prev",
+        "macro.markets.change_20d_pct"
       ]
     },
     {
@@ -1788,6 +1936,7 @@
   "external_requests": [
     {
       "id": "R1",
+      "status": "已开放（v1.1，键名 top_member_drop_state）",
       "what": "龙头反馈（状态和分数）",
       "platform": "quant.ads_industry_lifecycle_daily_df.leader_feedback_status / leader_feedback_score",
       "used_by": [
@@ -1798,6 +1947,7 @@
     },
     {
       "id": "R2",
+      "status": "已开放（v1.1，trading_heat_pctile_60d / trading_heat_level / trading_heat_warming_up）",
       "what": "成交热度分位和分档",
       "platform": "quant.ads_industry_lifecycle_daily_df.crowding_percentile_60d / crowding_level",
       "used_by": [
@@ -1809,6 +1959,7 @@
     },
     {
       "id": "R3",
+      "status": "已开放（v1.1，rotation_quadrant / rotation_strength_score / rotation_momentum_score）",
       "what": "平台 RRG 象限",
       "platform": "quant.ads_industry_lifecycle_daily_df.rrg_quadrant（= rrg_v3_quadrant），以及 rrg_v3_rs_z / rrg_v3_momentum_z",
       "used_by": [
@@ -1820,6 +1971,7 @@
     },
     {
       "id": "R4",
+      "status": "已开放（v1.1，strong_member_count）",
       "what": "当日强势股数（涨幅大于 3% 的成分股只数）",
       "platform": "quant.ads_industry_lifecycle_daily_df.daily_gain_gt3_count",
       "used_by": [
@@ -1830,6 +1982,7 @@
     },
     {
       "id": "R5",
+      "status": "已开放（v1.1，di_change_5d）",
       "what": "扩散 5 日变化",
       "platform": "quant.ads_industry_lifecycle_daily_df.di_delta_5d",
       "used_by": [
@@ -1840,6 +1993,7 @@
     },
     {
       "id": "R6",
+      "status": "契约已定，暂不开放（retail_flow_position_90d / retail_flow_state / retail_flow_extremity_90d）",
       "what": "散户极值",
       "platform": "quant.dws_retail_fund_flow_extremes_df.score_90d（按板块）",
       "used_by": [
@@ -1850,6 +2004,7 @@
     },
     {
       "id": "R7",
+      "status": "契约已定，暂不开放（trend_stage）",
       "what": "行业生命周期阶段",
       "platform": "public-industry-lifecycle（知数星耀网关未接）",
       "used_by": [
@@ -1861,6 +2016,7 @@
     },
     {
       "id": "R8",
+      "status": "已开放（v1.1，industries.level）",
       "what": "行业层级（一级、二级、三级）",
       "platform": "对外模板 public-industry-review/facts 已有 level，网关 industries 块没有选这一列",
       "used_by": [
@@ -1873,6 +2029,7 @@
     },
     {
       "id": "R9",
+      "status": "契约已定，暂不开放（pe_ttm_overall 等 6 个字段）",
       "what": "行业估值（行业市盈率、市净率及历史分位）",
       "platform": "中台目前没有对外的行业估值视图",
       "used_by": [
@@ -1883,6 +2040,7 @@
     },
     {
       "id": "R10",
+      "status": "已开放（v1.1，index_overview 块）",
       "what": "指数位置（二十日涨跌、距一年高点回撤、5 年估值位置）",
       "platform": "对外模板 public-market-index-position/overview 已有；网关 supplement/index_overview 已实现，但不在复盘工作台 16 个块里",
       "used_by": [
@@ -1894,6 +2052,7 @@
     },
     {
       "id": "R11",
+      "status": "已开放（v1.1，网关改用登录接口；macro.markets）",
       "what": "外围市场和宏观的登录接口（含历史）",
       "platform": "public-global-markets、public-macro-overview 对外模板已有，网关只有小程序免登录接口，只给最新一天",
       "used_by": [
@@ -1906,6 +2065,7 @@
     },
     {
       "id": "R12",
+      "status": "契约已定，暂不开放（个股页用，不进提示词）",
       "what": "个股日线（收盘价、涨跌幅）",
       "platform": "quant.dwd_astock_daily_his_hfq_df（对外合同 public-stock-daily-bars 已有，未进 insight-svip-v1 模板）",
       "used_by": [],
@@ -1955,9 +2115,10 @@
       "steps": [
         {
           "title": "确定对象和日期",
-          "instruction": "只看用户选定的行业。每个行业先写出名称、数据日期、当日涨跌幅、5 日和 20 日涨跌幅、成交额。数据覆盖率低于 0.8 或是回退行的，在名称后注明「数据不全」，后面三个视角的结论都降级为参考。",
+          "instruction": "只看用户选定的行业。每个行业先写出名称、层级（一级、二级、三级）、数据日期、当日涨跌幅、5 日和 20 日涨跌幅、成交额。数据覆盖率低于 0.8 或是回退行的，在名称后注明「数据不全」，后面三个视角的结论都降级为参考。",
           "uses": [
             "industries.sector_name",
+            "industries.level",
             "industries.sector_return",
             "industries.sector_return_5d",
             "industries.sector_return_20d",
@@ -1968,41 +2129,47 @@
         },
         {
           "title": "准备三个视角要用的读数",
-          "instruction": "成交热度 = 成交额相对 20 日均量的倍数。扩散 = 市值加权站上 20 日线占比（字段名叫 di，含义以这里为准）。站上 20 日线占比为等权口径。相对动能为正表示相对表现在改善。简化象限按相对强度和相对动能的正负划分：都为正叫领先，强度为负动能为正叫改善，强度为正动能为负叫转弱，都为负叫落后；它和平台页面的轮动图口径不同，写的时候注明「简化象限」。扩散 5 日变化用板块序列里当日扩散减 5 个交易日前的扩散，没有序列时写「无此数据」。散户情绪、龙头反馈、当日强势股数这三项提示词里没有，一律视为缺失。",
+          "instruction": "成交热度 = 成交额相对 20 日均量的倍数；交易热度分档是平台按成交占比、量比、换手三项 60 日位置给的 normal、warm、hot、overheat 四档，分档为 data_insufficient 或为空时只看倍数。扩散 = 市值加权站上 20 日线占比（字段名叫 di），扩散 5 日变化直接取截面里的值。站上 20 日线占比为等权口径。轮动象限取平台轮动象限：leading 领先、improving 改善、weakening 转弱、lagging 落后，data_insufficient 视为缺失；它和看板轮动图可能不同，不要拿去对照看板。相对动能为正表示相对表现在改善。涨幅前三成员回落：risk 表示近 20 日涨幅前三的成分股当日有一只跌超 7%，warning 表示跌超 5%，ok 表示都没有，data_insufficient 视为缺失。当日强势股数是当日涨幅超过 3% 的成分股只数。散户情绪提示词里没有，视为缺失。",
           "uses": [
             "industries.amount_ratio_ma20",
+            "industries.trading_heat_level",
+            "industries.trading_heat_pctile_60d",
             "industries.di",
+            "industries.di_change_5d",
             "industries.above_ma20_ratio",
-            "industries.rs_ratio",
+            "industries.rotation_quadrant",
             "industries.rs_momentum",
-            "industry_series.di",
-            "industry_series.trade_date"
+            "industries.top_member_drop_state",
+            "industries.strong_member_count"
           ]
         },
         {
           "title": "资金视角（按顺序判断，命中第一条就停）",
-          "instruction": "第 1 条：成交热度不低于 2.0 倍且散户情绪过热，标「过热迹象」，写成交爆量和散户过热两点，并提示后续要看是否分化；散户情绪缺失时，只要成交热度不低于 2.0 倍也标「过热迹象」，注明散户情绪无此数据。第 2 条：成交热度不低于 1.5 倍，标「热度上升」，写资金热度上升但未到极端。第 3 条：成交热度低于 1.2 倍、散户情绪中性或恐慌、站上 20 日线占比不低于 0.4，标「资金平静」，写成交没有放大、站上 20 日线的成员仍有四成以上；散户情绪缺失时这一条不判断，直接看下一条。第 4 条：散户情绪恐慌且成交热度低于 1.5 倍，标「情绪低位」；散户情绪缺失时不判断。第 5 条：散户情绪缺失，标「观察」，写只能按成交热度描述，并写出热度读数。第 6 条：以上都不符合，标「中性」，写热度读数处在中间区。",
+          "instruction": "第 1 条：成交热度不低于 2.0 倍且散户情绪过热，标「过热迹象」，写成交爆量和散户过热两点，并提示后续要看是否分化；散户情绪缺失时，只要成交热度不低于 2.0 倍也标「过热迹象」，注明散户情绪无此数据。第 2 条：成交热度不低于 1.5 倍，或交易热度分档为 hot、overheat，标「热度上升」，写资金热度上升但未到极端，并写出倍数和分档。第 3 条：成交热度低于 1.2 倍、散户情绪中性或恐慌、站上 20 日线占比不低于 0.4，标「资金平静」，写成交没有放大、站上 20 日线的成员仍有四成以上；散户情绪缺失时这一条不判断，直接看下一条。第 4 条：散户情绪恐慌且成交热度低于 1.5 倍，标「情绪低位」；散户情绪缺失时不判断。第 5 条：散户情绪缺失，标「观察」，写只能按成交热度描述，并写出倍数和分档。第 6 条：以上都不符合，标「中性」，写热度读数处在中间区。",
           "uses": [
             "industries.amount_ratio_ma20",
+            "industries.trading_heat_level",
             "industries.above_ma20_ratio"
           ]
         },
         {
           "title": "技术视角（按顺序判断，命中第一条就停）",
-          "instruction": "第 1 条：扩散不低于 0.6、站上 20 日线占比不低于 0.5、简化象限为领先或改善、相对动能不小于 0，标「结构偏强」，写多项结构指标同向。第 2 条：扩散不低于 0.5、站上 20 日线占比不低于 0.4、扩散 5 日变化不小于 0，标「结构未坏」，写结构没有走坏但也没有强化；扩散 5 日变化无此数据时这一条不判断。第 3 条：扩散低于 0.4、站上 20 日线占比低于 0.5、当日强势股数缺失或不超过 2 只，标「结构走弱迹象」，写扩散和站上 20 日线占比都偏低。第 4 条：以上都不符合，标「中性」，写出扩散和站上 20 日线占比的读数。",
+          "instruction": "第 1 条：扩散不低于 0.6、站上 20 日线占比不低于 0.5、轮动象限为领先或改善、相对动能不小于 0，标「结构偏强」，写多项结构指标同向。第 2 条：扩散不低于 0.5、站上 20 日线占比不低于 0.4、扩散 5 日变化不小于 0，标「结构未坏」，写结构没有走坏但也没有强化；扩散 5 日变化为空时这一条不判断。第 3 条：扩散低于 0.4、站上 20 日线占比低于 0.5、当日强势股数为空或不超过 2 只，标「结构走弱迹象」，写扩散和站上 20 日线占比都偏低，并写出强势股数。第 4 条：以上都不符合，标「中性」，写出扩散和站上 20 日线占比的读数。",
           "uses": [
             "industries.di",
             "industries.above_ma20_ratio",
-            "industries.rs_ratio",
+            "industries.rotation_quadrant",
             "industries.rs_momentum",
-            "industry_series.di"
+            "industries.di_change_5d",
+            "industries.strong_member_count"
           ]
         },
         {
           "title": "风险视角（按顺序判断，命中第一条就停）",
-          "instruction": "第 1、2 条要用龙头反馈（近 20 日涨幅前三的成分股当日是否大跌：跌幅超过 7% 为风险，超过 5% 为预警），提示词里没有这项数据，写「龙头反馈无此数据」后跳过。第 3 条：简化象限为领先或改善且相对动能不小于 0，标「相对偏强」，写相对主基准走强。第 4 条：简化象限为转弱或落后且相对动能小于 0，标「相对走弱」，写相对表现在退潮。第 5 条：成交热度不低于 2.0 倍，标「成交过热」，写走势尚可但成交过热。第 6 条：以上都不符合，标「中性」。原规则第 3 到 5 条都要求龙头反馈正常，缺这项数据时在结论后注明「未核对龙头反馈」。",
+          "instruction": "第 1 条：涨幅前三成员回落为 risk，标「前三成员大跌」，写板块里近期涨得最多的成员当日明显回落。第 2 条：涨幅前三成员回落为 warning，标「前三成员回落预警」。原规则这两条还用到负反馈数，这项无此数据，只按回落状态判断。第 3 条：回落状态为 ok、轮动象限为领先或改善、相对动能不小于 0，标「相对偏强」，写相对主基准走强。第 4 条：回落状态为 ok、轮动象限为转弱或落后、相对动能小于 0，标「相对走弱」，写相对表现在退潮。第 5 条：回落状态为 ok、成交热度不低于 2.0 倍，标「成交过热」，写走势尚可但成交过热。第 6 条：以上都不符合，标「中性」。回落状态缺失时第 1 到 5 条都不判断，标「中性」并注明「前三成员回落无此数据」。",
           "uses": [
-            "industries.rs_ratio",
+            "industries.top_member_drop_state",
+            "industries.rotation_quadrant",
             "industries.rs_momentum",
             "industries.amount_ratio_ma20"
           ]
@@ -2036,12 +2203,12 @@
         {
           "lens": "资金",
           "order": 2,
-          "when": "成交热度 ≥ 1.5 或 热度分档为热、过热",
+          "when": "成交热度 ≥ 1.5 或 交易热度分档为 hot、overheat",
           "label": "热度上升",
           "needs": [
             "trading_heat"
           ],
-          "fallback": "热度分档不对外，只看倍数"
+          "fallback": "分档缺失时只看倍数"
         },
         {
           "lens": "资金",
@@ -2082,12 +2249,12 @@
         {
           "lens": "技术",
           "order": 1,
-          "when": "扩散 ≥ 0.6 且 站上 20 日线占比 ≥ 0.5 且 象限为领先或改善 且 相对动能 ≥ 0",
+          "when": "扩散 ≥ 0.6 且 站上 20 日线占比 ≥ 0.5 且 轮动象限为领先或改善 且 相对动能 ≥ 0",
           "label": "结构偏强",
           "needs": [
             "rrg_quadrant"
           ],
-          "fallback": "用简化象限"
+          "fallback": "象限缺失时不判断"
         },
         {
           "lens": "技术",
@@ -2097,15 +2264,17 @@
           "needs": [
             "diffusion_change"
           ],
-          "fallback": "没有板块序列时不判断"
+          "fallback": "变化为空时不判断"
         },
         {
           "lens": "技术",
           "order": 3,
-          "when": "扩散 < 0.4 且 站上 20 日线占比 < 0.5 且（当日强势股数缺失或 ≤ 2）",
+          "when": "扩散 < 0.4 且 站上 20 日线占比 < 0.5 且（当日强势股数为空或 ≤ 2）",
           "label": "结构走弱迹象",
-          "needs": [],
-          "fallback": "强势股数缺失按原规则照常判断"
+          "needs": [
+            "strong_stock_count"
+          ],
+          "fallback": "强势股数为空按原规则照常判断"
         },
         {
           "lens": "技术",
@@ -2118,38 +2287,38 @@
         {
           "lens": "风险",
           "order": 1,
-          "when": "龙头反馈 = 风险 或 负反馈数 ≥ 2",
-          "label": "龙头大跌",
+          "when": "涨幅前三成员回落 = risk（原规则另有 负反馈数 ≥ 2）",
+          "label": "前三成员大跌",
           "needs": [
             "leader_feedback"
           ],
-          "fallback": "缺失时跳过"
+          "fallback": "负反馈数无此数据，只按状态"
         },
         {
           "lens": "风险",
           "order": 2,
-          "when": "龙头反馈 = 预警 且 负反馈数 ≥ 1",
-          "label": "龙头预警",
+          "when": "涨幅前三成员回落 = warning（原规则另要求 负反馈数 ≥ 1）",
+          "label": "前三成员回落预警",
           "needs": [
             "leader_feedback"
           ],
-          "fallback": "缺失时跳过"
+          "fallback": "负反馈数无此数据，只按状态"
         },
         {
           "lens": "风险",
           "order": 3,
-          "when": "龙头反馈 = 正常 且 象限为领先或改善 且 相对动能 ≥ 0",
+          "when": "回落 = ok 且 轮动象限为领先或改善 且 相对动能 ≥ 0",
           "label": "相对偏强",
           "needs": [
             "leader_feedback",
             "rrg_quadrant"
           ],
-          "fallback": "龙头缺失时注明未核对，用简化象限"
+          "fallback": "回落状态缺失时不判断"
         },
         {
           "lens": "风险",
           "order": 4,
-          "when": "龙头反馈 = 正常 且 象限为转弱或落后 且 相对动能 < 0",
+          "when": "回落 = ok 且 轮动象限为转弱或落后 且 相对动能 < 0",
           "label": "相对走弱",
           "needs": [
             "leader_feedback",
@@ -2160,12 +2329,12 @@
         {
           "lens": "风险",
           "order": 5,
-          "when": "龙头反馈 = 正常 且 负反馈数 = 0 且 成交热度 ≥ 2.0",
+          "when": "回落 = ok 且 成交热度 ≥ 2.0（原规则另有 负反馈数 = 0）",
           "label": "成交过热",
           "needs": [
             "leader_feedback"
           ],
-          "fallback": "龙头缺失时注明未核对"
+          "fallback": "同上"
         },
         {
           "lens": "风险",
@@ -2183,7 +2352,7 @@
         },
         {
           "title": "逐个行业三视角表",
-          "content": "每行一个行业：资金标签和热度读数、技术标签和扩散与站上 20 日线读数、风险标签和简化象限，最后一列写一致或分歧。"
+          "content": "每行一个行业：资金标签和热度倍数、分档；技术标签和扩散、站上 20 日线读数；风险标签、轮动象限和前三成员回落状态；最后一列写一致或分歧。"
         },
         {
           "title": "分歧说明",
@@ -2191,16 +2360,10 @@
         },
         {
           "title": "数据说明",
-          "content": "写明简化象限和平台轮动图口径不同，散户情绪、龙头反馈、当日强势股数无此数据，以及覆盖率不足的行业。"
+          "content": "写明散户情绪无此数据、轮动象限和看板轮动图可能不同，以及覆盖率不足或状态为 data_insufficient 的行业。"
         }
       ],
       "missing_data": [
-        {
-          "blocks": [
-            "industry_series"
-          ],
-          "text": "没有板块序列（VIP）时，扩散 5 日变化写「无此数据」，技术视角第 2 条不判断，直接看第 3 条。"
-        },
         {
           "blocks": [
             "industries"
@@ -2210,14 +2373,14 @@
       ],
       "data_notes": [
         {
-          "text": "简化象限按相对强度、相对动能的正负划分，和平台轮动图的象限口径不同（平台用同类板块里的标准分），2026-12-08 有超过七成行业两者不一致，不要拿简化象限去对照页面轮动图。",
+          "text": "轮动象限是平台口径（同日同类板块里的标准分），看板轮动图已改用排名口径，2026-12-08 两者约有 7% 的行业不一致，不要拿来对照看板。",
           "until": null,
           "blocks": [
             "industries"
           ]
         },
         {
-          "text": "行业截面里一级、二级、三级行业混在一起，没有层级字段；全市场对比时要说明这一点。",
+          "text": "交易热度的位置和分档在 2026-09-17 及以前为空（回看窗口含未更正数据），这段历史只看成交热度倍数。",
           "until": null,
           "blocks": [
             "industries"
@@ -2231,10 +2394,10 @@
       "source": {
         "type": "self",
         "based_on": "skills/trading-strategies/review_methodology/flow_crowding_sector.json、technical_structure_sector.json、risk_manager_sector.json（平台自写，2026-05 起）",
-        "note": "三套规则的条件顺序和阈值原样保留；stance 改成描述性标签；字段改成知数星耀网页返回的字段；不对外的字段列入对外需求 R1～R6。",
+        "note": "三套规则的条件顺序和阈值原样保留；stance 改成描述性标签；字段改成知数星耀网页返回的字段；v1.1 起改用平台轮动象限、交易热度分档、涨幅前三成员回落、强势股数和扩散 5 日变化；散户情绪（对外需求 R6）仍未开放；负反馈数平台无数据。",
         "license": null
       },
-      "prompt_budget_chars": 2100
+      "prompt_budget_chars": 2400
     },
     {
       "id": "industry_rotation_four_dims",
@@ -2278,9 +2441,10 @@
       "steps": [
         {
           "title": "确定范围",
-          "instruction": "用户选了行业就只看选定的行业；选的是全市场时，只看板块类型为行业板块的行，并说明一、二、三级行业混在一起。按用户选的周期取对应涨跌幅：今日看当日和 5 日，本周看 5 日和 20 日，本月看 20 日和 60 日。",
+          "instruction": "用户选了行业就只看选定的行业；选的是全市场时，只看板块类型为行业板块、层级为 1 的一级行业，层级为空时（网关未给）说明一、二、三级行业混在一起。按用户选的周期取对应涨跌幅：今日看当日和 5 日，本周看 5 日和 20 日，本月看 20 日和 60 日。",
           "uses": [
             "industries.idx_type",
+            "industries.level",
             "industries.sector_name",
             "industries.sector_return",
             "industries.sector_return_5d",
@@ -2290,24 +2454,28 @@
         },
         {
           "title": "动量维度",
-          "instruction": "写出所选周期的涨跌幅，以及相对强度和相对动能。相对强度为正表示近 20 日跑赢主基准，相对动能为正表示这种相对表现在改善。按两者正负写出简化象限，并注明它不同于页面轮动图。",
+          "instruction": "写出所选周期的涨跌幅，以及相对强度和相对动能。相对强度为正表示近 20 日跑赢主基准，相对动能为正表示这种相对表现在改善。再写出平台轮动象限（领先、改善、转弱、落后）和轮动强弱分、动能分（0 为同类平均），象限和看板轮动图可能不同。",
           "uses": [
             "industries.sector_return_5d",
             "industries.sector_return_20d",
             "industries.sector_return_60d",
             "industries.rs_ratio",
-            "industries.rs_momentum"
+            "industries.rs_momentum",
+            "industries.rotation_quadrant",
+            "industries.rotation_strength_score",
+            "industries.rotation_momentum_score"
           ]
         },
         {
           "title": "资金维度",
-          "instruction": "写出 1 日、5 日、20 日资金净流入（订单流代理口径，不是真实机构资金），成交占全市场比例，以及成交额相对 20 日均量的倍数。资金方向和涨跌方向相反的，标「资金价格背离」。",
+          "instruction": "写出 1 日、5 日、20 日资金净流入（订单流代理口径，不是真实机构资金），成交占全市场比例，成交额相对 20 日均量的倍数，以及交易热度分档（normal、warm、hot、overheat）。资金方向和涨跌方向相反的，标「资金价格背离」。",
           "uses": [
             "industries.net_flow_1d",
             "industries.net_flow_5d",
             "industries.net_flow_20d",
             "industries.market_amount_share",
             "industries.amount_ratio_ma20",
+            "industries.trading_heat_level",
             "industries.sector_return"
           ]
         },
@@ -2339,7 +2507,7 @@
         },
         {
           "title": "四维对照表",
-          "content": "每行一个行业，列为动量（涨跌幅和简化象限）、资金（净流入和成交倍数）、参与广度（站上 20 日线占比和扩散）、估值（无此数据）。"
+          "content": "每行一个行业，列为动量（涨跌幅和轮动象限）、资金（净流入、成交倍数和热度分档）、参与广度（站上 20 日线占比和扩散）、估值（无此数据）。"
         },
         {
           "title": "背离点",
@@ -2347,7 +2515,7 @@
         },
         {
           "title": "数据说明",
-          "content": "写明简化象限口径、资金是订单流代理、估值维度缺数据、层级混在一起。"
+          "content": "写明轮动象限和看板轮动图可能不同、资金是订单流代理、估值维度缺数据。"
         }
       ],
       "missing_data": [
@@ -2906,7 +3074,7 @@
         },
         {
           "title": "海外利率和汇率",
-          "instruction": "从美国宏观里写出 CPI、失业率、非农（写所属期），美债 10 年和 2 年收益率（以及两者之差）、联储目标利率上限（写数据日期），每项和上一期对比；利率没有近 20 日变化，不要编。10 年减 2 年为负表示收益率曲线倒挂。如果给了外围数据，写出美元兑人民币的最新值和近 20 日涨跌。",
+          "instruction": "从美国宏观里写出 CPI、失业率、非农（写所属期），美债 10 年和 2 年收益率（以及两者之差）、联储目标利率上限（写数据日期），每项和上一期对比。利率、美元兑人民币、上海金有单独的市场数据（markets）时从那里取，那里有近 20 日变化；没有时利率在美国宏观里，只能和上一期比，不要编近 20 日变化。10 年减 2 年为负表示收益率曲线倒挂。美元兑人民币的最新值和近 20 日涨跌也可以从外围商品汇率里取。",
           "uses": [
             "macro.us_macro.code",
             "macro.us_macro.name",
@@ -2914,6 +3082,12 @@
             "macro.us_macro.prev",
             "macro.us_macro.period",
             "macro.us_macro.date",
+            "macro.markets.code",
+            "macro.markets.name",
+            "macro.markets.date",
+            "macro.markets.value",
+            "macro.markets.prev",
+            "macro.markets.change_20d_pct",
             "global_markets.commodity_fx.name",
             "global_markets.commodity_fx.close",
             "global_markets.commodity_fx.change_20d_pct"
@@ -3066,11 +3240,15 @@
         },
         {
           "title": "海外利率和事件",
-          "instruction": "如果给了宏观数据，写出美债 10 年、2 年收益率和联储目标利率。如果给了经济日历，写出隔夜已公布的海外重要数据（公布值和预期值）。",
+          "instruction": "如果给了宏观数据，写出美债 10 年、2 年收益率和联储目标利率上限，优先取单独的市场数据（markets，带日期和近 20 日变化），没有时取美国宏观里的利率行。如果给了经济日历，写出隔夜已公布的海外重要数据（公布值和预期值）。",
           "uses": [
             "macro.us_macro.code",
             "macro.us_macro.value",
             "macro.us_macro.prev",
+            "macro.markets.code",
+            "macro.markets.value",
+            "macro.markets.prev",
+            "macro.markets.date",
             "calendar.events.country",
             "calendar.events.title",
             "calendar.events.actual_value",
@@ -3154,7 +3332,7 @@
         "note": "用平台外围数据重写；资本流动、地缘政治打分平台没有数据，已删去；去掉跨资产信号。",
         "license": null
       },
-      "prompt_budget_chars": 900
+      "prompt_budget_chars": 1000
     },
     {
       "id": "event_calendar_review",
@@ -3551,6 +3729,7 @@
         ],
         "optional": [
           "compensation_history",
+          "index_overview",
           "index_history"
         ]
       },
@@ -3587,6 +3766,18 @@
           ]
         },
         {
+          "title": "指数估值位置",
+          "instruction": "如果给了指数位置，写出主要指数的市盈率、市盈率在近 5 年里的位置（0 最低、100 最高）、距近一年高点的回撤和二十日涨跌。位置在 20 以下写「处在近 5 年偏低位置」，80 以上写「偏高位置」，其余写「中间位置」（经验分档）；回撤只说明离高点多远，不代表会反弹。",
+          "uses": [
+            "index_overview.index_name",
+            "index_overview.date",
+            "index_overview.valuation",
+            "index_overview.valuation_position_5y_pct",
+            "index_overview.drawdown_pct",
+            "index_overview.return_20d_pct"
+          ]
+        },
+        {
           "title": "指数估值走势",
           "instruction": "如果给了指数历史，写出主要指数近 60 日市盈率的起点、终点和变化方向。",
           "uses": [
@@ -3615,8 +3806,8 @@
           "content": "市盈率中位数、破净占比。"
         },
         {
-          "title": "指数估值走势",
-          "content": "主要指数近 60 日市盈率变化。"
+          "title": "指数估值位置和走势",
+          "content": "主要指数市盈率在近 5 年的位置、距一年高点回撤，以及近 60 日市盈率变化。"
         },
         {
           "title": "数据说明",
@@ -3628,7 +3819,7 @@
           "blocks": [
             "participation"
           ],
-          "text": "没有参与度数据（免费用户）时，股债收益差和全市场估值写「无此数据」，只用指数历史写市盈率走势。"
+          "text": "没有参与度数据（免费用户）时，股债收益差和全市场估值写「无此数据」，只用指数位置和指数历史写指数估值。"
         }
       ],
       "data_notes": [
@@ -3641,10 +3832,10 @@
           ]
         },
         {
-          "text": "指数在 5 年估值里的位置、距一年高点回撤目前不在复盘工作台的数据块里。",
+          "text": "指数估值位置按滚动市盈率计算，估值样本不足 5 年的指数位置为空。",
           "until": null,
           "blocks": [
-            "index_history"
+            "index_overview"
           ]
         }
       ],
@@ -3658,7 +3849,7 @@
         "note": "只保留市场层面的估值读法，用平台字段重写；个股 DCF、买卖区间删去。",
         "license": null
       },
-      "prompt_budget_chars": 800
+      "prompt_budget_chars": 1000
     }
   ]
 }

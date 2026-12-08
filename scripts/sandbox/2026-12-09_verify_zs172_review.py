@@ -156,7 +156,9 @@ for (const [name, pack] of Object.entries(cases)) for (const t of opts.target) f
 }}
 out.notes = [activeNotes([{{ text: 'old', until: '2026-12-01' }}, {{ text: 'live', until: '2026-12-31' }}, 'plain'], '2026-12-09'),];
 out.table = toTable({{ data: {{ trade_date: '2026-12-08', board_tiers: [{{ tier: '首板', count: 40, stocks: [{{ stock_code: '600000.SH', stock_name: 'X' }}] }}] }} }}, ['tier', 'count'], 10);
-out.reqs = requestCount(['market_overview', 'index_history', 'themes', 'seal_time', 'global_markets', 'macro']);
+const reqIds = ['market_overview', 'index_history', 'themes', 'seal_time', 'global_markets', 'macro'];
+out.reqs = requestCount(reqIds, () => false);
+out.reqsVip = requestCount(reqIds, () => true);
 // 本机网关（fixture 模式）的真实返回：参与度一份、空的涨跌停序列一份
 const fs = await import('node:fs');
 const part = JSON.parse(fs.readFileSync({json.dumps(str(FIX / 'zs172_gateway_participation.json'))}, 'utf8'));
@@ -194,6 +196,9 @@ console.log(JSON.stringify(out));
           and r["table"]["date"] == "2026-12-08", r["table"])
     check("4c 同一个接口一次只请求一次（themes 和 seal_time 共用；外围和宏观 7 个公开接口）",
           r["reqs"] == {"gateway": 3, "public": 7}, r["reqs"])
+    # ZS-173 R11：VIP 起外围和宏观走登录接口（5 + 3 个，含 macro_markets），一个公开接口都不用
+    check("4g 外围和宏观按等级选来源：免费档 7 个公开接口，VIP 起改走登录接口、不占公开接口的限流",
+          r["reqsVip"] == {"gateway": 11, "public": 0}, r["reqsVip"])
     gp = r["gwPart"]["text"]
     tables = gp.split("\n\n")
     check("4d 网关真实返回（参与度）：按字段组分表（股债收益差、估值、涨停结构、衍生品各一张），没有整行都是「—」的行",

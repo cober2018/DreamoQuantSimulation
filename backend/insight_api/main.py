@@ -386,8 +386,35 @@ def create_app() -> FastAPI:
         p = entitled(request, spec["perm"], trade_date)
         got = await sup.load(up(request), name, trade_date)
         out = {"status": "ok" if got["rows"] is not None else "upstream_error", "name": name,
-               "trade_date": trade_date, "reason": got["reason"], "rows": got["rows"] or []}
+               "trade_date": trade_date, "reason": got["reason"], "rows": sup.strip_fields(name, got["rows"] or [], p.can)}
         return gate.stamp(out, p)
+
+    async def dataset_out(u: Upstream, ds, p):
+        """mp_datasets 里的一个数据集：按表里的服务、视图、字段取数并改名（公开接口和登录后的 /markets 共用）。"""
+        from .mp_datasets import normalize
+        try:
+            got = []
+            for part in ds.parts:
+                base = {"view": part.view, "fields": ",".join(part.fields), **part.params}
+                reqs = [{**base, part.each[0]: v} for v in part.each[1]] if part.each else [base]
+                res = await asyncio.gather(*[u.fetch(part.service, q, visible_cap=ds.a_share) for q in reqs])
+                got.append([r for x in res for r in x.rows])
+        except (UpstreamError, RouteRejected):
+            return {"status": "upstream_error", "dataset": ds.key, "rows": []}     # 公开接口不进缓存
+        rows = normalize(ds, got)
+        return gate.stamp({"status": "ok" if rows else "empty", "dataset": ds.key, "rows": rows}, p)
+
+    @app.get("/api/v1/markets/{dataset}")
+    async def markets(request: Request, dataset: str = Path(..., pattern=r"^[a-z_]{1,30}$")):
+        """ZS-173 R11：登录后的外围和宏观（VIP 起），走用户等级的账号；只给最新，不接受日期参数。"""
+        from .mp_datasets import LOGIN_DATASETS, MARKETS_PERM
+        ds = LOGIN_DATASETS.get(dataset)
+        if ds is None:
+            raise HTTPException(404, "没有这个数据")
+        if request.query_params:
+            raise HTTPException(400, "这个接口只提供最新数据，不接受参数")
+        p = entitled(request, MARKETS_PERM)
+        return await dataset_out(up(request), ds, p)
 
     @app.get("/api/v1/calendar")
     async def calendar(
@@ -448,7 +475,7 @@ def create_app() -> FastAPI:
         @app.get("/api/v1/public/mp/{dataset}")
         async def public_mp(request: Request, dataset: str = Path(..., pattern=r"^[a-z_]{1,30}$")):
             """小程序二期数据集（ZS-146）：服务名、字段、单位、是否按 21:30 都只看 mp_datasets 表。不接受任何参数。"""
-            from .mp_datasets import DATASETS, normalize
+            from .mp_datasets import DATASETS
             ds = DATASETS.get(dataset)
             if ds is None:
                 raise HTTPException(404, "没有这个公开数据")
@@ -457,17 +484,7 @@ def create_app() -> FastAPI:
             p = public_gate(request, None)          # 限流和一期共用；二期数据集不按看板勾选，白名单在表里
 
             async def produce():
-                try:
-                    got = []
-                    for part in ds.parts:
-                        base = {"view": part.view, "fields": ",".join(part.fields), **part.params}
-                        reqs = [{**base, part.each[0]: v} for v in part.each[1]] if part.each else [base]
-                        res = await asyncio.gather(*[up(request).fetch(part.service, q, visible_cap=ds.a_share) for q in reqs])
-                        got.append([r for x in res for r in x.rows])
-                except (UpstreamError, RouteRejected):
-                    return {"status": "upstream_error", "dataset": dataset, "rows": []}     # 不进缓存
-                rows = normalize(ds, got)
-                return gate.stamp({"status": "ok" if rows else "empty", "dataset": dataset, "rows": rows}, p)
+                return await dataset_out(up(request), ds, p)
             return await public_cached(request, ["mp", dataset], produce)
 
         @app.get("/api/v1/public/{page}")
