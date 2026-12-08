@@ -1,0 +1,44 @@
+{
+  "pack_version": "0.0.0-mock",
+  "generated_at": "2026-12-09",
+  "_note": "占位用的假方法论包（ZS-172 P2 搭页面用），c3 交付 ZS-171 第一版后整份替换，不上线。",
+  "fixed_constraints": ["不输出买卖、超配或低配、仓位、目标价、个股推荐；不预测涨跌。"],
+  "closing_line": "内容仅作复盘参考，不构成投资建议。",
+  "methods": [
+    {
+      "id": "mock_market_temperature",
+      "name": "（占位）市场情绪温度",
+      "summary": "占位文字：用参与度、涨跌家数和涨跌停结构，描述当天市场的整体温度。",
+      "targets": ["market"], "periods": ["day", "week"], "compare_windows": [5, 20, 60],
+      "data_blocks": { "required": ["market_overview", "participation"], "optional": ["limit_pool", "breadth_history"] },
+      "steps": [
+        { "title": "整体", "instruction": "占位文字：先看指数涨跌和涨跌家数，说明当天是普涨、普跌还是分化。", "uses": ["market_overview.up_count", "market_overview.down_count"] },
+        { "title": "参与度", "instruction": "占位文字：看成交额历史分位，说明成交相对近 60 日处在什么位置。", "uses": ["participation.participation_pctile_60d"] }
+      ],
+      "output_sections": [
+        { "title": "整体温度", "content": "一句话描述，加两三个数字。" },
+        { "title": "结构", "content": "涨跌家数和涨跌停的分布。" }
+      ],
+      "data_notes": [{ "text": "占位：开盘五分钟 09-07～11-10 正在重算。", "until": "2026-12-31" }],
+      "forbidden": [],
+      "source": { "type": "self", "note": "占位", "license": null },
+      "prompt_budget_chars": 600
+    },
+    {
+      "id": "mock_industry_rotation",
+      "name": "（占位）行业轮动对比",
+      "summary": "占位文字：用 1/5/20 日涨跌、资金和相对强弱，对比各行业的表现差异。",
+      "targets": ["market", "industry"], "periods": ["day", "week", "month"], "compare_windows": [5, 20],
+      "data_blocks": { "required": ["industries"], "optional": ["calendar"] },
+      "steps": [
+        { "title": "动量", "instruction": "占位文字：按 5 日和 20 日涨跌列出表现最好和最差的行业。", "uses": ["industries.sector_return_5d", "industries.sector_return_20d"] },
+        { "title": "资金", "instruction": "占位文字：对照资金净流入，看涨跌和资金方向是否一致。", "uses": ["industries.net_flow_1d"] }
+      ],
+      "output_sections": [{ "title": "行业对比", "content": "一张表，加三句解读。" }],
+      "data_notes": [],
+      "forbidden": [],
+      "source": { "type": "self", "note": "占位", "license": null },
+      "prompt_budget_chars": 500
+    }
+  ]
+}

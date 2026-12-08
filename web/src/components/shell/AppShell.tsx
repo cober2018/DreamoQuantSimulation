@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useNavigation, useNavigationType } from 'react-router'
-import { CreditCard, Info, Menu, ShieldCheck, UserRound, X } from 'lucide-react'
+import { CreditCard, Info, Menu, NotebookPen, ShieldCheck, UserRound, X } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { ComponentType } from 'react'
 import { PAGES } from '@/lib/pageCatalog'
@@ -139,6 +139,8 @@ export function AppShell() {
               {!can(p.perm) && <span className="ml-auto text-[11px] text-ink-3">{minRole(p.perm)}</span>}
             </NavItem>
           ))}
+          {/* 复盘工作台（ZS-172）：所有登录用户都能进来看；能不能生成提示词在页面里按权限判断 */}
+          <NavItem to="/review" icon={NotebookPen} active={selected === '/review'} onClick={onNav('/review')}>复盘工作台</NavItem>
           <NavItem to="/about" icon={Info} active={selected === '/about'} onClick={onNav('/about')}>数据与内容说明</NavItem>
         </nav>
         <div className="mt-4 border-t px-3 pt-2">
