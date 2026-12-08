@@ -11,12 +11,15 @@ export const CLOSING_LINE = '内容仅作复盘参考，不构成投资建议。
 export interface PackField { key: string; label?: string; unit?: string }
 export interface PackStep { title: string; instruction: string; uses?: string[] }
 export interface PackSection { title: string; content: string }
-export interface PackNote { text: string; until?: string | null }
+export interface PackNote { text: string; until?: string | null; blocks?: string[] }
+export interface PackRule { lens?: string; order?: number; when: string; label: string; fallback?: string }
+export interface PackMissing { blocks: string[]; text: string }
 export interface PackMethod {
   id: string; name: string; summary: string
   targets: string[]; periods: string[]; compare_windows?: number[]
   data_blocks: { required: string[]; optional?: string[] }
-  steps: PackStep[]; output_sections: PackSection[]
+  steps: PackStep[]; rules?: PackRule[]; output_sections: PackSection[]
+  missing_data?: PackMissing[]
   data_notes?: (PackNote | string)[]; forbidden?: string[]
   source: { type: string; note: string; license: string | null }
   prompt_budget_chars?: number
@@ -24,6 +27,7 @@ export interface PackMethod {
 export interface Pack {
   pack_version: string; generated_at?: string
   fixed_constraints?: string[]; closing_line?: string
+  writing_rules?: string[]; common_forbidden?: string[]; common_data_notes?: PackNote[]
   data_blocks?: Record<string, { name?: string; fields?: PackField[] }>
   methods: PackMethod[]
 }
@@ -77,11 +81,12 @@ const TONE_HINT: Record<Tone, string> = {
 // 不支持网页或富格式输出的模型：看板改成纯表格
 const NO_HTML: Model[] = ['general', 'deepseek', 'doubao', 'kimi', 'qwen']
 
-/** 数据注意事项：过了 until 日期的不再写进提示词 */
-export function activeNotes(notes: (PackNote | string)[] | undefined, today: string): string[] {
+/** 数据注意事项：过了 until 日期的不再写进提示词；带 blocks 的只在选了其中某块时写 */
+export function activeNotes(notes: (PackNote | string)[] | undefined, today: string, blockIds?: string[]): string[] {
   return (notes ?? [])
-    .map((n) => (typeof n === 'string' ? { text: n, until: null } : n))
+    .map((n): PackNote => (typeof n === 'string' ? { text: n, until: null } : n))
     .filter((n) => !n.until || n.until >= today)
+    .filter((n) => !blockIds || !n.blocks?.length || n.blocks.some((b) => blockIds.includes(b)))
     .map((n) => n.text)
 }
 
@@ -115,7 +120,17 @@ export function buildPrompt(pack: Pack, choice: Choice, snaps: Record<string, Bl
     L.push(`## 方法 ${i + 1}：${m.name}`)
     L.push(m.summary)
     m.steps.forEach((s, j) => L.push(`${j + 1}. ${s.title}：${s.instruction}`))
-    const notes = activeNotes(m.data_notes, today)
+    if (m.rules?.length) {
+      L.push('判断规则（每个视角从上往下，命中第一条即停）：')
+      for (const lens of dedupe(m.rules.map((r) => r.lens ?? ''))) {
+        const rs = m.rules.filter((r) => (r.lens ?? '') === lens).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        if (lens) L.push(`${lens}：`)
+        rs.forEach((r) => L.push(`- ${r.when} → ${r.label}${r.fallback ? `（${r.fallback}）` : ''}`))
+      }
+    }
+    // 选了的块里有取不到的（没权限、没数据、没勾选），按方法论包的说法告诉模型怎么写
+    for (const md of m.missing_data ?? []) if (md.blocks.some((b) => snaps[b]?.status !== 'ok')) L.push(`缺数据时：${md.text}`)
+    const notes = activeNotes(m.data_notes, today, choice.blockIds)
     if (notes.length) { L.push('数据注意：'); notes.forEach((n) => L.push(`- ${n}`)) }
     const extra = dedupe(m.forbidden ?? [])
     if (extra.length) { L.push('本方法另外不写：'); extra.forEach((f) => L.push(`- ${f}`)) }
@@ -123,6 +138,8 @@ export function buildPrompt(pack: Pack, choice: Choice, snaps: Record<string, Bl
   })
 
   L.push('# 数据')
+  const common = activeNotes(pack.common_data_notes, today, choice.blockIds)
+  if (common.length) { L.push('数据注意：'); common.forEach((n) => L.push(`- ${n}`)); L.push('') }
   if (choice.mode === 'mcp') {
     L.push('数据不在本提示词里。请用「知数星耀数据」MCP 工具按需取数，只调用下面列出的数据，取不到的写「无此数据」：')
     choice.blockIds.forEach((id) => L.push(`- ${snaps[id]?.name ?? id}`))
@@ -143,11 +160,16 @@ export function buildPrompt(pack: Pack, choice: Choice, snaps: Record<string, Bl
   const sections = dedupe(methods.flatMap((m) => m.output_sections.map((s) => `${s.title}：${s.content}`)))
   if (sections.length) { L.push('小节：'); sections.forEach((s) => L.push(`- ${s}`)) }
   L.push(`长短：${LENGTH_HINT[choice.length]}${TONE_HINT[choice.tone]}`)
+  const rules = dedupe(pack.writing_rules ?? [])
+  if (rules.length) { L.push('写法：'); rules.forEach((r) => L.push(`- ${r}`)) }
   L.push('')
 
   // 红线：写死的三条在前，方法论包顶层的通用约束跟在后面（只能加，不能删）
   L.push('# 必须遵守')
-  dedupe([...FIXED_CONSTRAINTS, ...(pack.fixed_constraints ?? [])]).forEach((c) => L.push(`- ${c}`))
+  // 包里那条「结尾固定一句」和下面写死的结尾句重复，不再写
+  dedupe([...FIXED_CONSTRAINTS, ...(pack.fixed_constraints ?? []).filter((c) => !c.includes(CLOSING_LINE))]).forEach((c) => L.push(`- ${c}`))
+  const never = dedupe(pack.common_forbidden ?? [])
+  if (never.length) { L.push('- 以下内容一律不写：'); never.forEach((c) => L.push(`  - ${c}`)) }
   L.push(`- 结尾单独一行写：「${CLOSING_LINE}」`)
   return L.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n'
 }

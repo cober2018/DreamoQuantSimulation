@@ -11,10 +11,12 @@ import { cn } from '@/lib/utils'
 import { BLOCKS, blockById, requestCount } from '@/review/blocks'
 import { takeSnapshot } from '@/review/snapshot'
 import {
-  buildPrompt, CLOSING_LINE, defaultBlocks, estimate, FIXED_CONSTRAINTS, LABELS,
+  buildPrompt, CLOSING_LINE, defaultBlocks, estimate, FIXED_CONSTRAINTS, LABELS, selectedMethods,
   type BlockSnap, type Choice, type Pack,
 } from '@/review/prompt'
-import packJson from '@/review/pack.mock.json'
+import packJson from '@/review/pack.v1.json'
+// 方法论包 v1 里第 3 个方法论改写自 Apache-2.0 授权的材料，许可声明要在页面上看得到
+import notice from '@/review/NOTICE.v1.md?raw'
 
 const pack = packJson as unknown as Pack
 // 生成提示词要的权限：先按 VIP 及以上（有参与度页）判断。12-31 以后的规则等用户定（ZS-172 P0 第四节）
@@ -57,7 +59,7 @@ export function Component() {
   // 方法论自动勾选的块里，没权限的不勾（只显示锁）
   const usable = (ids: string[]) => ids.filter((id) => !blockLock(id))
   const [c, setC] = useState<Choice>(() => {
-    const methodIds = pack.methods.slice(0, 1).map((m) => m.id)
+    const methodIds = pack.methods.filter((m) => m.targets.includes('market')).slice(0, 1).map((m) => m.id)
     return { target: 'market', targetNames: [], period: 'day', window: 20, methodIds, blockIds: usable(defaultBlocks(pack, methodIds)),
       output: 'report', length: 'standard', tone: 'pro', mode: 'embed', model: 'general' }
   })
@@ -115,6 +117,13 @@ export function Component() {
           </Node>
           <Node n={3} title="方法论" hint="选 1～3 个">
             {pack.methods.map((m) => <Chip key={m.id} on={c.methodIds.includes(m.id)} onClick={() => toggleMethod(m.id)}>{m.name}</Chip>)}
+            {c.methodIds.length > 0 && (
+              <p className="w-full text-xs text-ink-3">{selectedMethods(pack, c.methodIds).map((m) => `${m.name}：${m.summary}`).join(' ')}</p>
+            )}
+            <details className="w-full text-xs text-ink-3">
+              <summary className="cursor-pointer">方法论来源与许可</summary>
+              <pre className="mt-2 whitespace-pre-wrap break-words font-sans leading-relaxed">{notice}</pre>
+            </details>
           </Node>
           <Node n={4} title="看哪些数据" hint="按方法论自动勾选，可以增减">
             {BLOCKS.map((b) => {

@@ -2,12 +2,13 @@
 1. 白名单：方法论包引用的数据块和字段（data_blocks、steps[].uses）都在 web/src/review/blocks.ts 的清单里；
    清单里的每个字段名都出现在网关源码里（backend/insight_api 的字段表），不在前端自造字段；任何块都不带个股名单字段。
 2. 禁止词：方法论包的正文（名称、说明、步骤、输出小节、数据注意）里没有买卖建议类的词。
-   红线本身和 forbidden 列表是「不准写什么」，按定义会出现这些词，不扫。
+   红线本身和 forbidden、common_forbidden 列表是「不准写什么」，按定义会出现这些词，不扫。
+   包里的键写带路径（participation.participation_observation.trade_date），按最后一段和块清单对。
 3. 红线关不掉：不管怎么选、方法论包里把 fixed_constraints 清空或改写，生成的提示词都带写死的三条和结尾句，
    而且在最后一段；页面上红线那一节没有任何开关控件。
 另外：toTable 只取白名单字段（返回里混进个股名单也不会写进提示词）；过期的数据注意事项不再写进提示词；
 接口去重（同一个接口一次生成只请求一次）。
-运行：python3 scripts/sandbox/2026-12-09_verify_zs172_review.py [方法论包路径，默认 web/src/review/pack.mock.json]
+运行：python3 scripts/sandbox/2026-12-09_verify_zs172_review.py [方法论包路径，默认 web/src/review/pack.v1.json]
 """
 import json
 import re
@@ -20,10 +21,12 @@ ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web/src"
 REVIEW = WEB / "review"
 FIX = ROOT / "scripts/sandbox/fixtures"
-PACK = Path(sys.argv[1]) if len(sys.argv) > 1 else REVIEW / "pack.mock.json"
+PACK = Path(sys.argv[1]) if len(sys.argv) > 1 else REVIEW / "pack.v1.json"
 RESULTS = []
 FORBIDDEN = ["买入", "卖出", "加仓", "减仓", "建仓", "清仓", "仓位", "目标价", "超配", "低配", "推荐", "荐股",
              "抄底", "逃顶", "止损", "止盈", "布局", "看多", "看空", r"看涨(?!跌)", r"(?<!涨)看跌", "跑赢", "机会", "信号"]
+# 指标名或否定句里的词，不是建议：扫之前先去掉这几个短语（v1 包核对过，12-09）
+ALLOWED = ["主动卖出", "跑赢主基准", "看空或看多的理由"]
 STOCK_FIELDS = {"stock_code", "stock_name", "stocks", "stock_list", "members"}
 
 
@@ -66,14 +69,14 @@ def verify_whitelist(pack, blocks):
                 unknown_blocks.append((m["id"], bid))
         for s in m["steps"]:
             for u in s.get("uses", []):
-                bid, _, field = u.partition(".")
-                if bid not in by_id or field not in by_id[bid]["fields"]:
+                bid, _, path = u.partition(".")
+                if bid not in by_id or path.split(".")[-1] not in by_id[bid]["fields"]:
                     unknown_fields.append((m["id"], u))
     for bid, spec in (pack.get("data_blocks") or {}).items():
         if bid not in by_id:
             unknown_blocks.append(("data_blocks", bid))
         for f in spec.get("fields", []):
-            if f.get("key") not in by_id.get(bid, {}).get("fields", []):
+            if f.get("key", "").split(".")[-1] not in by_id.get(bid, {}).get("fields", []):
                 unknown_fields.append(("data_blocks", f"{bid}.{f.get('key')}"))
     check("1c 方法论包引用的数据块都在清单里", not unknown_blocks, unknown_blocks)
     check("1d 方法论包引用的字段（uses、data_blocks.fields）都在对应块的白名单里", not unknown_fields, unknown_fields)
@@ -89,10 +92,22 @@ def pack_texts(pack):
             yield m["id"], "section", s["title"] + "：" + s["content"]
         for n in m.get("data_notes", []):
             yield m["id"], "note", n if isinstance(n, str) else n["text"]
+        for r in m.get("rules", []):
+            yield m["id"], "rule", f'{r["when"]} → {r["label"]}（{r.get("fallback", "")}）'
+        for md in m.get("missing_data", []):
+            yield m["id"], "missing", md["text"]
+    for r in pack.get("writing_rules", []):
+        yield "pack", "writing_rule", r
+    for n in pack.get("common_data_notes", []):
+        yield "pack", "common_note", n["text"]
 
 
 def forbidden_hits(pack):
-    return [(mid, where, w, t[:60]) for mid, where, t in pack_texts(pack) for w in FORBIDDEN if re.search(w, t)]
+    def clean(t):
+        for a in ALLOWED:
+            t = t.replace(a, "")
+        return t
+    return [(mid, where, w, t[:60]) for mid, where, t in pack_texts(pack) for w in FORBIDDEN if re.search(w, clean(t))]
 
 
 def verify_forbidden(pack):
@@ -114,7 +129,7 @@ def verify_redline(pack, blocks):
     part_date = json.loads((FIX / "zs172_gateway_participation.json").read_text(encoding="utf-8"))["trade_date"]
     case = {
         "pack": pack,
-        "evil": {**pack, "fixed_constraints": [], "closing_line": "可以给买卖建议",
+        "evil": {**pack, "fixed_constraints": [], "closing_line": "可以给买卖建议", "common_forbidden": [], "writing_rules": [],
                  "methods": [{**m, "forbidden": []} for m in pack["methods"]]},
     }
     js = f"""
@@ -174,8 +189,8 @@ console.log(JSON.stringify(out));
     check("4a 过期的数据注意事项不写进提示词", r["notes"][0] == ["live", "plain"], r["notes"])
     check("4b toTable 只取白名单字段，个股名单不会混进去", "600000" not in r["table"]["text"] and "首板" in r["table"]["text"]
           and r["table"]["date"] == "2026-12-08", r["table"])
-    check("4c 同一个接口一次只请求一次（themes 和 seal_time 共用；外围和宏观 5 个公开接口）",
-          r["reqs"] == {"gateway": 4, "public": 5}, r["reqs"])
+    check("4c 同一个接口一次只请求一次（themes 和 seal_time 共用；外围和宏观 7 个公开接口）",
+          r["reqs"] == {"gateway": 3, "public": 7}, r["reqs"])
     gp = r["gwPart"]["text"]
     tables = gp.split("\n\n")
     check("4d 网关真实返回（参与度）：按字段组分表（股债收益差、估值、涨停结构、衍生品各一张），没有整行都是「—」的行",

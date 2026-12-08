@@ -16,7 +16,10 @@ function collect(node: unknown, fields: Set<string>, out: Row[], seen: Set<unkno
   for (const [k, v] of Object.entries(obj)) if (!fields.has(k) && v && typeof v === 'object') collect(v, fields, out, seen)
 }
 
-const cell = (v: unknown): string => (v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+// 网关里比率常写成 { value, numerator, denominator }：表里只写 value
+const cell = (v: unknown): string => (v === null || v === undefined ? '—'
+  : typeof v === 'object' && !Array.isArray(v) && 'value' in v ? cell((v as Row).value)
+  : typeof v === 'object' ? JSON.stringify(v) : String(v))
 
 function table(rows: Row[], cols: string[], maxRows: number): string {
   const shown = rows.slice(-maxRows)   // 序列按日期升序：留最近的
