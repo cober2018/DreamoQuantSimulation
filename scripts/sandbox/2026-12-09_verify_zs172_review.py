@@ -62,6 +62,9 @@ def verify_whitelist(pack, blocks):
     check("1a 块清单的每个字段都出现在网关源码里（不在前端自造字段）", not not_in_gw, not_in_gw)
     stock = [(b["id"], f) for b in blocks for f in b["fields"] if f in STOCK_FIELDS]
     check("1b 任何块都不带个股名单字段", not stock, stock)
+    # 网关字段名里带禁止词的（如 oi_volume_crowding_zscore_60d），改名还是去掉由 ZS-173 定；在那之前不进提示词
+    risky = [(b["id"], f) for b in blocks for f in b["fields"] if re.search(r"crowd", f)]
+    check("1e 带禁止词的网关字段（crowd）不在任何块的白名单里，不会写进提示词", not risky, risky)
     unknown_blocks, unknown_fields = [], []
     for m in pack["methods"]:
         for bid in m["data_blocks"]["required"] + m["data_blocks"].get("optional", []):

@@ -71,7 +71,7 @@ export const BLOCKS: BlockDef[] = [
     fields: ['code', 'name', 'market', 'date', 'close', 'change_pct', 'change_20d_pct', 'unit'], maxRows: 200 },   // global_trend 是各指数近 20 日收盘，要整段给
   { id: 'macro', name: '中美宏观', perms: null,
     sources: [{ kind: 'public', dataset: 'cn_macro' }, { kind: 'public', dataset: 'us_macro' }],
-    fields: ['code', 'name', 'period', 'value', 'prev', 'unit', 'date', 'change_20d_pct'], maxRows: 20 },
+    fields: ['code', 'name', 'period', 'value', 'prev', 'unit', 'date'], maxRows: 20 },
 ]
 
 export const blockById = (id: string) => BLOCKS.find((b) => b.id === id)

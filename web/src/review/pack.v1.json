@@ -1036,7 +1036,7 @@
       ]
     },
     "macro": {
-      "name": "中美宏观和利率（小程序公开接口，每个指标最新一期和上一期）",
+      "name": "中美宏观和利率（小程序公开接口，每个指标最新一期和上一期；美债 10 年、2 年和联储目标利率上限也在 us_macro 里，只有这三行有 date，其余行只有 period）",
       "tier": "免登录",
       "history": false,
       "fields": [
@@ -1091,26 +1091,6 @@
         {
           "key": "us_macro.date",
           "origin": "public-macro-overview/markets/date"
-        },
-        {
-          "key": "markets.code",
-          "origin": "public-macro-overview/markets/indicator_code"
-        },
-        {
-          "key": "markets.name",
-          "origin": "public-macro-overview/markets/indicator_name"
-        },
-        {
-          "key": "markets.value",
-          "origin": "public-macro-overview/markets/value"
-        },
-        {
-          "key": "markets.prev",
-          "origin": "public-macro-overview/markets/previous_value"
-        },
-        {
-          "key": "markets.change_20d_pct",
-          "origin": "public-macro-overview/markets/change_20d_pct"
         }
       ]
     }
@@ -1710,7 +1690,8 @@
         "macro.us_macro.prev",
         "macro.us_macro.period",
         "macro.us_macro.date"
-      ]
+      ],
+      "note": "网页里美债 10 年（US_10Y）、2 年（US_2Y）、联储目标利率上限（US_FED_TARGET_HIGH）和 CPI、失业率、非农混在 us_macro 里；利率三行有 date 没有近 20 日变化，宏观三行只有 period。"
     },
     {
       "id": "global_index",
@@ -1761,10 +1742,7 @@
         "global_markets.commodity_fx.close",
         "global_markets.commodity_fx.change_pct",
         "global_markets.commodity_fx.change_20d_pct",
-        "global_markets.commodity_fx.date",
-        "macro.markets.code",
-        "macro.markets.value",
-        "macro.markets.prev"
+        "global_markets.commodity_fx.date"
       ]
     },
     {
@@ -2928,16 +2906,17 @@
         },
         {
           "title": "海外利率和汇率",
-          "instruction": "写出美国 CPI、失业率、非农，美债 10 年和 2 年收益率（以及两者之差）、联储目标利率上限，美元兑人民币的最新值和近 20 日涨跌。10 年减 2 年为负表示收益率曲线倒挂。",
+          "instruction": "从美国宏观里写出 CPI、失业率、非农（写所属期），美债 10 年和 2 年收益率（以及两者之差）、联储目标利率上限（写数据日期），每项和上一期对比；利率没有近 20 日变化，不要编。10 年减 2 年为负表示收益率曲线倒挂。如果给了外围数据，写出美元兑人民币的最新值和近 20 日涨跌。",
           "uses": [
+            "macro.us_macro.code",
             "macro.us_macro.name",
             "macro.us_macro.value",
             "macro.us_macro.prev",
+            "macro.us_macro.period",
             "macro.us_macro.date",
-            "macro.markets.code",
-            "macro.markets.value",
-            "macro.markets.prev",
-            "macro.markets.change_20d_pct"
+            "global_markets.commodity_fx.name",
+            "global_markets.commodity_fx.close",
+            "global_markets.commodity_fx.change_20d_pct"
           ]
         },
         {
@@ -3013,7 +2992,7 @@
         "note": "按平台宏观接口实际提供的指标重写；去掉大类资产配置倾向。",
         "license": null
       },
-      "prompt_budget_chars": 1000
+      "prompt_budget_chars": 1100
     },
     {
       "id": "global_transmission",
@@ -3082,10 +3061,7 @@
             "global_markets.commodity_fx.date",
             "global_markets.commodity_fx.close",
             "global_markets.commodity_fx.change_pct",
-            "global_markets.commodity_fx.change_20d_pct",
-            "macro.markets.code",
-            "macro.markets.value",
-            "macro.markets.prev"
+            "global_markets.commodity_fx.change_20d_pct"
           ]
         },
         {
