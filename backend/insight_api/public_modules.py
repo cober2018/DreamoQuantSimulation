@@ -722,6 +722,22 @@ async def themes(up: Upstream, trade_date: Optional[str]) -> Dict[str, Any]:
                                 "broken_board_rate": c["broken_board_rate"]["value"],
                                 "max_ladder": max((k for k, v in c["ladder"].items() if v and k), key=_tier_rank, default=None),
                                 "max_limit_times": to_int(r.get("max_limit_times"))})
+        # 历史行缺 max_limit_times 时（中台历史视图尚未逐日给，12-08 实测 11-23..12-04 全空），按日调 current 视图
+        # 补真实最高连板——粗分档的「高板」会把 5 连板、6 连板吞成「4 板及以上」（12-08 用户报：12-01 实际 5 连板）。
+        # 每天最多 10 次请求且历史日缓存 24h；中台上线逐日字段后 rows 自带，这里自动不再多发
+        missing_max = [h["trade_date"] for h in history if h.get("max_limit_times") is None]
+        if missing_max:
+            async def _max_for(day: str) -> tuple[str, Optional[int]]:
+                try:
+                    row = first((await _pool_fetch(up, day, ["max_limit_times"])).rows)
+                    return day, to_int(row.get("max_limit_times")) if isinstance(row, dict) else None
+                except UpstreamError:
+                    return day, None
+            got_max = await asyncio.gather(*[_max_for(d) for d in missing_max])
+            by_day = dict(got_max)
+            for h in history:
+                if h.get("max_limit_times") is None and by_day.get(h["trade_date"]) is not None:
+                    h["max_limit_times"] = by_day[h["trade_date"]]
         # 整天缺的交易日补一行（全 None、missing），页面保留这一天并标出缺口
         history = trade_days.fill_missing_days(history, await trade_days.calendar(up, td, 10), 10,
                                                ("limit_up_count", "broken_board_count", "limit_down_count", "broken_board_rate", "max_ladder", "max_limit_times"))
