@@ -1,0 +1,203 @@
+{
+ "module": "participation",
+ "content_ids": [
+  "CNT-006",
+  "CNT-007",
+  "CNT-008",
+  "CNT-009",
+  "CNT-010",
+  "CNT-011",
+  "CNT-013"
+ ],
+ "trade_date": "2026-09-09",
+ "status": "partial",
+ "data_mode": "fixture",
+ "sources": [
+  {
+   "service_key": "public-market-participation",
+   "source_date": "2026-09-09",
+   "snapshot_time": "2026-10-14T11:28:43+08:00",
+   "coverage_ratio": 0.8333,
+   "missing_sources": [
+    "fund_tide"
+   ]
+  }
+ ],
+ "gaps": [
+  {
+   "content_id": "CNT-006",
+   "item": "市场参与与压力观察（统计部分）",
+   "reason": "参与观察上游标记缺失: observation_compute_failed"
+  },
+  {
+   "content_id": "CNT-009",
+   "item": "聪明钱五因子（截面统计部分）",
+   "reason": "聪明钱五因子当日不可用: 上游缺数或门禁未通过"
+  },
+  {
+   "content_id": "CNT-011",
+   "item": "风格轮动（相对强度序列部分）",
+   "reason": "风格轮动序列当日不可用"
+  }
+ ],
+ "data": {
+  "erp": {
+   "earnings_yield": 0.073189,
+   "erp_value_pct": 5.6373,
+   "yield_10y": 1.6816,
+   "erp_change_5d_pct": 0.0195,
+   "erp_change_20d_pct": 0.4169,
+   "erp_percentile_252d": null,
+   "erp_percentile_3y": null,
+   "erp_percentile_5y": null,
+   "yield_source_flag": "cn_10y",
+   "available_count": 4,
+   "total_count": 6
+  },
+  "valuation": {
+   "current_pe_median": 40.3736,
+   "hist_90d_pe_median": 40.7621,
+   "break_ratio_pct": 7.02,
+   "discount_pct": 0.95,
+   "available_count": 5,
+   "total_count": 5
+  },
+  "limit_up_structure": {
+   "seal_rate": 0.3878,
+   "consecutive_board_count": 21,
+   "max_consecutive_days": 5,
+   "first_board_premium": -0.32,
+   "broken_repair_rate": 0.0741,
+   "note": "首板溢价为历史观察值，不代表未来收益"
+  },
+  "participation_observation": null,
+  "derivatives": [
+   {
+    "instrument": "CSI1000",
+    "basis_value": -0.160116,
+    "basis_zscore_60d": -1.2945,
+    "position_ratio": 1.155751,
+    "pcr_value": null,
+    "pcr_zscore_60d": null,
+    "oi_volume_crowding_zscore_60d": -1.3204,
+    "basis_source_date": "2026-09-09",
+    "pcr_source_date": null,
+    "position_source_date": "2026-09-09",
+    "missing_reason": "没有对应的 ETF 期权，认沽认购比不提供",
+    "missing_code": "no_etf_option"
+   },
+   {
+    "instrument": "CSI500",
+    "basis_value": -0.154041,
+    "basis_zscore_60d": -1.0332,
+    "position_ratio": 1.085971,
+    "pcr_value": 0.947494,
+    "pcr_zscore_60d": -0.2477,
+    "oi_volume_crowding_zscore_60d": -1.5896,
+    "basis_source_date": "2026-09-09",
+    "pcr_source_date": "2026-09-09",
+    "position_source_date": "2026-09-09",
+    "missing_reason": null,
+    "missing_code": null
+   },
+   {
+    "instrument": "HS300",
+    "basis_value": -0.111748,
+    "basis_zscore_60d": -0.7739,
+    "position_ratio": 1.128999,
+    "pcr_value": 0.886473,
+    "pcr_zscore_60d": 1.0931,
+    "oi_volume_crowding_zscore_60d": -1.4024,
+    "basis_source_date": "2026-09-09",
+    "pcr_source_date": "2026-09-09",
+    "position_source_date": "2026-09-09",
+    "missing_reason": null,
+    "missing_code": null
+   },
+   {
+    "instrument": "LEGACY50ETF",
+    "basis_value": -0.128218,
+    "basis_zscore_60d": -1.3573,
+    "position_ratio": 1.226774,
+    "pcr_value": 0.828137,
+    "pcr_zscore_60d": -0.3504,
+    "oi_volume_crowding_zscore_60d": null,
+    "basis_source_date": null,
+    "pcr_source_date": "2026-09-09",
+    "position_source_date": null,
+    "missing_reason": "部分指标暂不提供",
+    "missing_code": "no_index_futures"
+   },
+   {
+    "instrument": "SSE50",
+    "basis_value": -0.128218,
+    "basis_zscore_60d": -1.3573,
+    "position_ratio": 1.226774,
+    "pcr_value": 0.828137,
+    "pcr_zscore_60d": -0.3504,
+    "oi_volume_crowding_zscore_60d": -1.725,
+    "basis_source_date": "2026-09-09",
+    "pcr_source_date": "2026-09-09",
+    "position_source_date": "2026-09-09",
+    "missing_reason": null,
+    "missing_code": null
+   },
+   {
+    "instrument": "STAR50",
+    "basis_value": -0.160116,
+    "basis_zscore_60d": -1.2945,
+    "position_ratio": 1.155751,
+    "pcr_value": 0.5939,
+    "pcr_zscore_60d": -0.6274,
+    "oi_volume_crowding_zscore_60d": null,
+    "basis_source_date": "2026-09-09",
+    "pcr_source_date": "2026-09-09",
+    "position_source_date": "2026-09-09",
+    "missing_reason": "没有对应的股指期货，基差、持仓比、成交持仓比不提供",
+    "missing_code": "no_index_futures"
+   }
+  ],
+  "derivatives_history": [],
+  "smart_money_factors": null,
+  "style_strength": null,
+  "bottom_conditions": {
+   "trade_date": "2026-09-09",
+   "history_obs": 16,
+   "data_status": "WARN",
+   "calc_version": "next_state_v1_2026-09-12",
+   "conditions": [
+    {
+     "key": "breadth",
+     "label": "宽度承接",
+     "value": 61.38,
+     "threshold": 70.0,
+     "condition": "unmet",
+     "condition_label": "未达到阈值"
+    },
+    {
+     "key": "risk",
+     "label": "风险偏好",
+     "value": 56.544,
+     "threshold": 57.68,
+     "condition": "near",
+     "condition_label": "接近阈值"
+    },
+    {
+     "key": "liquidity",
+     "label": "流动性",
+     "value": 30.73,
+     "threshold": 50.837,
+     "condition": "unmet",
+     "condition_label": "未达到阈值"
+    }
+   ],
+   "note": "每一项是当日观察值与固定阈值的对比，只说明当日数值在阈值的哪一侧，不构成状态预测"
+  }
+ },
+ "disclaimer": "本平台提供市场数据与历史统计，仅供研究和学习参考，不构成任何投资建议、证券推荐或交易指令。数据可能存在延迟、缺失或误差，请以交易所及上市公司的官方披露为准。投资有风险，决策请独立判断。",
+ "entitlement": {
+  "role": "dev",
+  "history_days": 250,
+  "detail": true
+ }
+}

@@ -68,6 +68,7 @@ export const router = createBrowserRouter([{
     { ...dataPage('/participation'), ...lazyPage(() => import('./pages/Participation')) },
     { ...dataPage('/industries'), ...lazyPage(() => import('./pages/Industries')) },
     { ...dataPage('/calendar'), ...lazyPage(() => import('./pages/Calendar')) },
+    { path: '/review', ...lazyPage(() => import('./pages/Review')), handle: { title: '复盘工作台' } satisfies Handle },
     { path: '/locked/:key', ...lazyPage(() => import('./pages/Locked')), handle: { title: '会员内容' } satisfies Handle },
     { path: '/plans', ...lazyPage(() => import('./pages/Plans')), handle: { title: '会员套餐' } satisfies Handle },
     { path: '/about', ...lazyPage(() => import('./pages/About')), handle: { title: '数据与内容说明' } satisfies Handle },

@@ -34,7 +34,7 @@ def main():
     check("侧栏项带 viewTransition", "<Link to={to} viewTransition" in shell)
     check("选中底色按正在进行的跳转目标（useNavigation().location）",
           "navigation.location?.pathname ?? pathname" in shell and "useNavigation()" in shell)
-    check("所有侧栏项走 onNav（方向、焦点、抽屉）", shell.count("onClick={onNav(") == 5 and "onClick={close}>" not in shell)
+    check("所有侧栏项走 onNav（方向、焦点、抽屉）", shell.count("onClick={onNav(") == shell.count("<NavItem ") >= 5 and "onClick={close}>" not in shell)
     check("方向写在 html[data-nav-dir]，按目标项和当前项的先后", "dataset.navDir = dest > from ? 'down' : 'up'" in shell)
     check("抽屉开着时先收起，抽屉自己的位移结束（或 450ms 兜底）后再带 viewTransition 跳转",
           "e.preventDefault()" in shell and "navigate(to, { viewTransition: true })" in shell and "window.setTimeout(go, 450)" in shell

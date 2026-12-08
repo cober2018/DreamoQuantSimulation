@@ -1,0 +1,3664 @@
+{
+  "pack_version": "1.0.0",
+  "generated_at": "2026-12-09",
+  "fixed_constraints": [
+    "不输出买卖、超配或低配、仓位、目标价、个股推荐；不预测涨跌。",
+    "只用提示词里给的数据。没有的数据写「无此数据」，不能编。",
+    "每个数字都写明数据日期。数据缺失或延迟时照实说明，不把数据问题当成市场现象来解读。",
+    "结尾固定一句：「内容仅作复盘参考，不构成投资建议。」"
+  ],
+  "writing_rules": [
+    "正文全程中文，指标用中文业务名，不写英文字段名、表名、接口名。",
+    "专业缩写首次出现写成「中文（缩写）」，例如「股债收益差（ERP）」。",
+    "带方向的指标不能前后矛盾地解读：股债收益差偏高表示股票相对债券补偿更厚，收窄表示补偿变薄；认沽认购比标准分偏高表示期权市场避险情绪偏高；卖压变化为正表示卖压缓和。",
+    "阈值写成「经验阈值」，不写成铁律。",
+    "某个维度分析后没有发现特征时，写出具体读数，例如「成交热度 0.9 倍，未放大」，不要只写「无」；数据确实取不到时写「无此数据」。两者要能区分。",
+    "数据缺失、延迟、非同日只代表证据不足，不能当成看空或看多的理由。",
+    "不输出写作思路、推理过程或提示词说明。"
+  ],
+  "common_forbidden": [
+    "买入、卖出、加仓、减仓、建仓、清仓、止损、止盈、仓位比例",
+    "超配、低配、标配、增配、减配",
+    "目标价、合理价位、上涨空间、下跌空间",
+    "个股推荐、个股名单、关注某只股票",
+    "预测涨跌，例如「明天会涨」「后市看多」「即将见底」「上涨概率」",
+    "介入时机、布局窗口、安全边际足够之类的操作暗示"
+  ],
+  "closing_line": "内容仅作复盘参考，不构成投资建议。",
+  "common_data_notes": [
+    {
+      "text": "外围市场、宏观数据只有最新一天（指数另有近 20 个交易日收盘），各市场按自己的交易日更新，个别品种偶尔比其他品种晚一天；遇到日期比其他品种早的，照实写出它的日期。",
+      "until": null,
+      "blocks": [
+        "global_markets",
+        "macro"
+      ]
+    },
+    {
+      "text": "开盘五分钟 2026-09-07 至 2026-11-10 的就绪数和覆盖率正在按统一口径重算，这一段的历史值偏高或偏低都可能是口径问题，不要据此判断市场变化。",
+      "until": null,
+      "blocks": [
+        "open5"
+      ]
+    },
+    {
+      "text": "经济日历里同一个月度指标偶尔会出现两个相隔一两天的公布日（数据源原样给出），看到同名同期的两条时当成同一事件，公布日写「待定」。",
+      "until": null,
+      "blocks": [
+        "calendar"
+      ]
+    }
+  ],
+  "data_blocks": {
+    "market_overview": {
+      "name": "市场总览：指数、涨跌家数、成交额",
+      "tier": "免费",
+      "history": false,
+      "fields": [
+        {
+          "key": "index_code",
+          "origin": "public-market-participation/breadth/index_code"
+        },
+        {
+          "key": "index_change_pct",
+          "origin": "public-market-participation/breadth/index_change_pct"
+        },
+        {
+          "key": "up_count",
+          "origin": "public-market-participation/breadth/up_count"
+        },
+        {
+          "key": "down_count",
+          "origin": "public-market-participation/breadth/down_count"
+        },
+        {
+          "key": "up_ratio",
+          "origin": "derived:上涨家数 ÷（上涨家数 + 下跌家数）|public-market-participation/breadth/up_count,public-market-participation/breadth/down_count"
+        },
+        {
+          "key": "turnover_yi",
+          "origin": "public-market-participation/breadth/turnover_yi"
+        }
+      ]
+    },
+    "index_history": {
+      "name": "主要指数近 60 个交易日收盘和市盈率",
+      "tier": "免费",
+      "history": true,
+      "fields": [
+        {
+          "key": "date",
+          "origin": "public-market-index-position/history/date"
+        },
+        {
+          "key": "index_code",
+          "origin": "public-market-index-position/history/index_code"
+        },
+        {
+          "key": "close",
+          "origin": "public-market-index-position/history/close"
+        },
+        {
+          "key": "valuation",
+          "origin": "public-market-index-position/history/valuation"
+        }
+      ]
+    },
+    "breadth_history": {
+      "name": "全市场涨跌家数、成交额近 60 个交易日",
+      "tier": "免费",
+      "history": true,
+      "fields": [
+        {
+          "key": "trade_date",
+          "origin": "public-market-participation/breadth-history/trade_date"
+        },
+        {
+          "key": "index_code",
+          "origin": "public-market-participation/breadth-history/index_code"
+        },
+        {
+          "key": "index_change_pct",
+          "origin": "public-market-participation/breadth-history/index_change_pct"
+        },
+        {
+          "key": "up_count",
+          "origin": "public-market-participation/breadth-history/up_count"
+        },
+        {
+          "key": "down_count",
+          "origin": "public-market-participation/breadth-history/down_count"
+        },
+        {
+          "key": "turnover_yi",
+          "origin": "public-market-participation/breadth-history/turnover_yi"
+        },
+        {
+          "key": "up_turnover_share",
+          "origin": "public-market-participation/breadth-history/up_turnover_share"
+        },
+        {
+          "key": "data_status",
+          "origin": "public-market-participation/breadth-history/data_status"
+        },
+        {
+          "key": "up_ratio",
+          "origin": "derived:上涨家数 ÷（上涨家数 + 下跌家数）|public-market-participation/breadth-history/up_count,public-market-participation/breadth-history/down_count"
+        }
+      ]
+    },
+    "limit_pool": {
+      "name": "涨停、炸板、跌停家数（当天和近 60 个交易日）及各股票池只数",
+      "tier": "免费",
+      "history": true,
+      "fields": [
+        {
+          "key": "trade_date",
+          "origin": "public-limit-pool-structure/history/trade_date"
+        },
+        {
+          "key": "limit_up_count",
+          "origin": "derived:各连板梯队个股数之和|public-limit-pool-structure/history/tier_counts"
+        },
+        {
+          "key": "broken_board_count",
+          "origin": "public-limit-pool-structure/history/broken_board_count"
+        },
+        {
+          "key": "limit_down_count",
+          "origin": "public-limit-pool-structure/history/limit_down_count"
+        },
+        {
+          "key": "broken_board_rate",
+          "origin": "derived:炸板数 ÷（涨停数 + 炸板数）|public-limit-pool-structure/history/tier_counts,public-limit-pool-structure/history/broken_board_count"
+        },
+        {
+          "key": "pool",
+          "origin": "public-limit-pool-structure/pool-counts/pool"
+        },
+        {
+          "key": "window_days",
+          "origin": "public-limit-pool-structure/pool-counts/window_days"
+        },
+        {
+          "key": "count",
+          "origin": "public-limit-pool-structure/pool-counts/count"
+        },
+        {
+          "key": "status",
+          "origin": "public-limit-pool-structure/pool-counts/status"
+        },
+        {
+          "key": "latest_date",
+          "origin": "public-limit-pool-structure/pool-counts/latest_date"
+        },
+        {
+          "key": "lag_days",
+          "origin": "public-limit-pool-structure/pool-counts/lag_days"
+        }
+      ]
+    },
+    "participation": {
+      "name": "参与度页：成交与卖压、股债收益差、估值、衍生品、风格、资金行为、短线接力",
+      "tier": "VIP",
+      "history": false,
+      "fields": [
+        {
+          "key": "participation_observation.trade_date",
+          "origin": "public-market-participation/observation/trade_date"
+        },
+        {
+          "key": "participation_observation.source_trade_date",
+          "origin": "public-market-participation/observation/source_trade_date"
+        },
+        {
+          "key": "participation_observation.total_amount_billion",
+          "origin": "public-market-participation/observation/total_amount_yi"
+        },
+        {
+          "key": "participation_observation.count_stocks",
+          "origin": "public-market-participation/observation/count_stocks"
+        },
+        {
+          "key": "participation_observation.amount_ratio_20d",
+          "origin": "public-market-participation/observation/amount_ratio_20d"
+        },
+        {
+          "key": "participation_observation.participation_pctile_60d",
+          "origin": "public-market-participation/observation/participation_pctile_60d"
+        },
+        {
+          "key": "participation_observation.participation_pctile_250d",
+          "origin": "public-market-participation/observation/participation_pctile_250d"
+        },
+        {
+          "key": "participation_observation.low_participation_streak",
+          "origin": "public-market-participation/observation/low_participation_streak"
+        },
+        {
+          "key": "participation_observation.active_sell_ratio",
+          "origin": "public-market-participation/observation/active_sell_ratio"
+        },
+        {
+          "key": "participation_observation.sell_pressure_change_1d",
+          "origin": "public-market-participation/observation/sell_pressure_change_1d"
+        },
+        {
+          "key": "participation_observation.sell_pressure_change_3d",
+          "origin": "public-market-participation/observation/sell_pressure_change_3d"
+        },
+        {
+          "key": "participation_observation.order_imbalance",
+          "origin": "public-market-participation/observation/order_imbalance"
+        },
+        {
+          "key": "participation_observation.order_imbalance_delta_1d",
+          "origin": "public-market-participation/observation/order_imbalance_delta_1d"
+        },
+        {
+          "key": "participation_observation.data_status",
+          "origin": "public-market-participation/observation/data_status"
+        },
+        {
+          "key": "erp.earnings_yield",
+          "origin": "public-market-compensation/erp-filter/earnings_yield"
+        },
+        {
+          "key": "erp.erp_value_pct",
+          "origin": "public-market-compensation/erp-filter/erp_value_pct"
+        },
+        {
+          "key": "erp.yield_10y",
+          "origin": "public-market-compensation/erp-filter/yield_10y"
+        },
+        {
+          "key": "erp.erp_change_5d_pct",
+          "origin": "public-market-compensation/erp-filter/erp_change_5d_pct"
+        },
+        {
+          "key": "erp.erp_change_20d_pct",
+          "origin": "public-market-compensation/erp-filter/erp_change_20d_pct"
+        },
+        {
+          "key": "erp.erp_percentile_252d",
+          "origin": "public-market-compensation/erp-filter/erp_percentile_252d"
+        },
+        {
+          "key": "erp.erp_percentile_3y",
+          "origin": "public-market-compensation/erp-filter/erp_percentile_3y"
+        },
+        {
+          "key": "erp.erp_percentile_5y",
+          "origin": "public-market-compensation/erp-filter/erp_percentile_5y"
+        },
+        {
+          "key": "valuation.current_pe_median",
+          "origin": "public-market-compensation/valuation-breadth/current_pe_median"
+        },
+        {
+          "key": "valuation.hist_90d_pe_median",
+          "origin": "public-market-compensation/valuation-breadth/hist_90d_pe_median"
+        },
+        {
+          "key": "valuation.break_ratio_pct",
+          "origin": "public-market-compensation/valuation-breadth/break_ratio_pct"
+        },
+        {
+          "key": "valuation.discount_pct",
+          "origin": "public-market-compensation/valuation-breadth/discount_pct"
+        },
+        {
+          "key": "limit_up_structure.seal_rate",
+          "origin": "public-market-short-feedback/current/seal_rate_pct"
+        },
+        {
+          "key": "limit_up_structure.consecutive_board_count",
+          "origin": "public-market-short-feedback/current/consecutive_count"
+        },
+        {
+          "key": "limit_up_structure.max_consecutive_days",
+          "origin": "public-market-short-feedback/current/maximum_boards"
+        },
+        {
+          "key": "limit_up_structure.first_board_premium",
+          "origin": "public-market-short-feedback/current/first_board_return_pct"
+        },
+        {
+          "key": "limit_up_structure.broken_repair_rate",
+          "origin": "public-market-short-feedback/current/repair_rate_pct"
+        },
+        {
+          "key": "derivatives.instrument",
+          "origin": "public-market-derivatives/raw-stats/instrument"
+        },
+        {
+          "key": "derivatives.basis_value",
+          "origin": "public-market-derivatives/raw-stats/basis_value"
+        },
+        {
+          "key": "derivatives.basis_zscore_60d",
+          "origin": "public-market-derivatives/raw-stats/basis_zscore_60d"
+        },
+        {
+          "key": "derivatives.position_ratio",
+          "origin": "public-market-derivatives/raw-stats/position_ratio"
+        },
+        {
+          "key": "derivatives.pcr_value",
+          "origin": "public-market-derivatives/raw-stats/pcr_value"
+        },
+        {
+          "key": "derivatives.pcr_zscore_60d",
+          "origin": "public-market-derivatives/raw-stats/pcr_zscore_60d"
+        },
+        {
+          "key": "derivatives.basis_source_date",
+          "origin": "public-market-derivatives/raw-stats/basis_source_date"
+        },
+        {
+          "key": "derivatives.pcr_source_date",
+          "origin": "public-market-derivatives/raw-stats/pcr_source_date"
+        },
+        {
+          "key": "derivatives.missing_reason",
+          "origin": "public-market-derivatives/raw-stats/missing_reason"
+        },
+        {
+          "key": "smart_money_factors.factors.label",
+          "origin": "public-market-capital-behavior/factor-breadth/factor"
+        },
+        {
+          "key": "smart_money_factors.factors.net_breadth_pct",
+          "origin": "public-market-capital-behavior/factor-breadth/display"
+        },
+        {
+          "key": "smart_money_factors.factors.pos_share",
+          "origin": "public-market-capital-behavior/factor-breadth/pos_share"
+        },
+        {
+          "key": "smart_money_factors.factors.neg_share",
+          "origin": "public-market-capital-behavior/factor-breadth/neg_share"
+        },
+        {
+          "key": "style_strength.camps.label",
+          "origin": "public-market-style-rotation/current/name"
+        },
+        {
+          "key": "style_strength.camps.index_name",
+          "origin": "public-market-style-rotation/current/index_name"
+        },
+        {
+          "key": "style_strength.camps.strength_score",
+          "origin": "public-market-style-rotation/current/strength"
+        },
+        {
+          "key": "style_strength.camps.z_score",
+          "origin": "public-market-style-rotation/current/z_score"
+        },
+        {
+          "key": "style_strength.camps.strength_series",
+          "origin": "public-market-style-rotation/current/strength_series"
+        },
+        {
+          "key": "style_strength.camps.source_date",
+          "origin": "public-market-style-rotation/current/date"
+        },
+        {
+          "key": "bottom_conditions.conditions.label",
+          "origin": "public-market-participation/bottom-observation/conditions"
+        },
+        {
+          "key": "bottom_conditions.conditions.value",
+          "origin": "public-market-participation/bottom-observation/conditions"
+        },
+        {
+          "key": "bottom_conditions.conditions.threshold",
+          "origin": "public-market-participation/bottom-observation/conditions"
+        },
+        {
+          "key": "bottom_conditions.conditions.condition_label",
+          "origin": "public-market-participation/bottom-observation/conditions"
+        }
+      ]
+    },
+    "participation_history": {
+      "name": "成交与卖压近 60 个交易日",
+      "tier": "VIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "date",
+          "origin": "public-market-participation/history/date"
+        },
+        {
+          "key": "turnover",
+          "origin": "public-market-participation/history/turnover"
+        },
+        {
+          "key": "relative_turnover",
+          "origin": "public-market-participation/history/relative_turnover"
+        },
+        {
+          "key": "recent_position_pct",
+          "origin": "public-market-participation/history/recent_position_pct"
+        },
+        {
+          "key": "low_participation_days",
+          "origin": "public-market-participation/history/low_participation_days"
+        },
+        {
+          "key": "selling_pressure_pct",
+          "origin": "public-market-participation/history/selling_pressure_pct"
+        },
+        {
+          "key": "selling_share_reference_pct",
+          "origin": "public-market-participation/history/selling_share_reference_pct"
+        },
+        {
+          "key": "sell_pressure_change_1d",
+          "origin": "derived:−当日卖压变化 ÷ 100|public-market-participation/history/pressure_change_pp"
+        },
+        {
+          "key": "sell_pressure_change_3d",
+          "origin": "derived:−近期卖压趋势 ÷ 100|public-market-participation/history/pressure_trend_pp"
+        }
+      ]
+    },
+    "compensation_history": {
+      "name": "股权风险补偿近 60 个交易日",
+      "tier": "VIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "date",
+          "origin": "public-market-compensation/history-position/date"
+        },
+        {
+          "key": "compensation_pct",
+          "origin": "public-market-compensation/history-position/compensation_pct"
+        }
+      ]
+    },
+    "style_history": {
+      "name": "风格强弱近 20 个交易日",
+      "tier": "VIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "name",
+          "origin": "public-market-style-rotation/history/name"
+        },
+        {
+          "key": "strength",
+          "origin": "public-market-style-rotation/history/strength"
+        },
+        {
+          "key": "z_score",
+          "origin": "public-market-style-rotation/history/z_score"
+        },
+        {
+          "key": "strength_series",
+          "origin": "public-market-style-rotation/history/strength_series"
+        }
+      ]
+    },
+    "industries": {
+      "name": "行业、概念、地域板块当日截面",
+      "tier": "VIP",
+      "history": false,
+      "fields": [
+        {
+          "key": "sector_code",
+          "origin": "public-industry-review/facts/industry_code"
+        },
+        {
+          "key": "sector_name",
+          "origin": "public-industry-review/facts/industry_name"
+        },
+        {
+          "key": "idx_type",
+          "origin": "public-industry-review/facts/idx_type"
+        },
+        {
+          "key": "sector_return",
+          "origin": "public-industry-review/facts/sector_return"
+        },
+        {
+          "key": "sector_return_5d",
+          "origin": "public-industry-review/facts/sector_return_5d"
+        },
+        {
+          "key": "sector_return_20d",
+          "origin": "public-industry-review/facts/sector_return_20d"
+        },
+        {
+          "key": "sector_return_60d",
+          "origin": "public-industry-review/facts/sector_return_60d"
+        },
+        {
+          "key": "amount",
+          "origin": "public-industry-review/facts/amount"
+        },
+        {
+          "key": "turnover_rate",
+          "origin": "public-industry-review/facts/turnover_rate_1d"
+        },
+        {
+          "key": "up_num",
+          "origin": "public-industry-review/facts/up_num"
+        },
+        {
+          "key": "down_num",
+          "origin": "public-industry-review/facts/down_num"
+        },
+        {
+          "key": "member_count",
+          "origin": "public-industry-review/facts/member_count"
+        },
+        {
+          "key": "up_stock_ratio",
+          "origin": "public-industry-review/facts/up_stock_ratio"
+        },
+        {
+          "key": "above_ma20_ratio",
+          "origin": "public-industry-review/facts/above_ma20_ratio"
+        },
+        {
+          "key": "new_high_20d_ratio",
+          "origin": "public-industry-review/facts/new_high_20d_ratio"
+        },
+        {
+          "key": "di",
+          "origin": "public-industry-review/facts/di"
+        },
+        {
+          "key": "market_amount_share",
+          "origin": "public-industry-review/facts/market_amount_share"
+        },
+        {
+          "key": "amount_ratio_ma20",
+          "origin": "public-industry-review/facts/amount_ratio_ma20"
+        },
+        {
+          "key": "rs_ratio",
+          "origin": "public-industry-review/facts/rs_ratio"
+        },
+        {
+          "key": "rs_momentum",
+          "origin": "public-industry-review/facts/rs_momentum"
+        },
+        {
+          "key": "net_flow_1d",
+          "origin": "public-industry-review/facts/net_flow_1d"
+        },
+        {
+          "key": "net_flow_5d",
+          "origin": "public-industry-review/facts/net_flow_5d"
+        },
+        {
+          "key": "net_flow_20d",
+          "origin": "public-industry-review/facts/net_flow_20d"
+        },
+        {
+          "key": "coverage_ratio",
+          "origin": "public-industry-review/facts/coverage_ratio"
+        },
+        {
+          "key": "is_fallback",
+          "origin": "public-industry-review/facts/is_fallback"
+        }
+      ]
+    },
+    "industry_series": {
+      "name": "单个板块的逐日序列",
+      "tier": "SVIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "trade_date",
+          "origin": "public-industry-review/series/trade_date"
+        },
+        {
+          "key": "sector_return",
+          "origin": "public-industry-review/series/sector_return"
+        },
+        {
+          "key": "net_flow_1d",
+          "origin": "public-industry-review/series/net_flow_1d"
+        },
+        {
+          "key": "amount",
+          "origin": "public-industry-review/series/amount"
+        },
+        {
+          "key": "rs_ratio",
+          "origin": "public-industry-review/series/rs_ratio"
+        },
+        {
+          "key": "rs_momentum",
+          "origin": "public-industry-review/series/rs_momentum"
+        },
+        {
+          "key": "di",
+          "origin": "public-industry-review/series/di"
+        }
+      ]
+    },
+    "themes": {
+      "name": "题材页：涨停行业、连板梯队、涨跌停结构和近 10 日",
+      "tier": "VIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "themes.industry",
+          "origin": "public-theme-limit-stats/themes/theme"
+        },
+        {
+          "key": "themes.up_count",
+          "origin": "public-theme-limit-stats/themes/up_count"
+        },
+        {
+          "key": "themes.broken_count",
+          "origin": "public-theme-limit-stats/themes/broken_count"
+        },
+        {
+          "key": "themes.highest_tier",
+          "origin": "public-theme-limit-stats/themes/highest_tier"
+        },
+        {
+          "key": "themes.avg_return_pct",
+          "origin": "public-theme-limit-stats/themes/avg_pct"
+        },
+        {
+          "key": "board_tiers.tier",
+          "origin": "public-theme-limit-stats/ladder/tier"
+        },
+        {
+          "key": "board_tiers.count",
+          "origin": "public-theme-limit-stats/ladder/count"
+        },
+        {
+          "key": "structure.limit_up_count",
+          "origin": "derived:各连板梯队个股数之和|public-limit-pool-structure/current/tier_counts"
+        },
+        {
+          "key": "structure.broken_board_count",
+          "origin": "public-limit-pool-structure/current/broken_board_count"
+        },
+        {
+          "key": "structure.limit_down_count",
+          "origin": "public-limit-pool-structure/current/limit_down_count"
+        },
+        {
+          "key": "structure.broken_board_rate",
+          "origin": "derived:炸板数 ÷（涨停数 + 炸板数）|public-limit-pool-structure/current/tier_counts,public-limit-pool-structure/current/broken_board_count"
+        },
+        {
+          "key": "structure.limit_up_down_ratio",
+          "origin": "derived:涨停数 ÷ 跌停数|public-limit-pool-structure/current/tier_counts,public-limit-pool-structure/current/limit_down_count"
+        },
+        {
+          "key": "history.trade_date",
+          "origin": "public-limit-pool-structure/history/trade_date"
+        },
+        {
+          "key": "history.limit_up_count",
+          "origin": "derived:各连板梯队个股数之和|public-limit-pool-structure/history/tier_counts"
+        },
+        {
+          "key": "history.broken_board_count",
+          "origin": "public-limit-pool-structure/history/broken_board_count"
+        },
+        {
+          "key": "history.limit_down_count",
+          "origin": "public-limit-pool-structure/history/limit_down_count"
+        },
+        {
+          "key": "history.broken_board_rate",
+          "origin": "derived:炸板数 ÷（涨停数 + 炸板数）|public-limit-pool-structure/history/tier_counts,public-limit-pool-structure/history/broken_board_count"
+        },
+        {
+          "key": "history.max_ladder",
+          "origin": "derived:当日有个股的最高梯队|public-limit-pool-structure/history/tier_counts"
+        }
+      ]
+    },
+    "seal_time": {
+      "name": "涨停行业的首次封板时间分布",
+      "tier": "SVIP",
+      "history": false,
+      "fields": [
+        {
+          "key": "themes.industry",
+          "origin": "public-theme-limit-stats/seal-time/theme"
+        },
+        {
+          "key": "themes.seal_time_buckets",
+          "origin": "derived:按封板时间档计数|public-theme-limit-stats/seal-time/bucket,public-theme-limit-stats/seal-time/count"
+        }
+      ]
+    },
+    "open5": {
+      "name": "开盘五分钟统计和板块结构统计",
+      "tier": "SVIP",
+      "history": true,
+      "fields": [
+        {
+          "key": "open5.trade_date",
+          "origin": "public-daily-review-summary/open5/trade_date"
+        },
+        {
+          "key": "open5.expected_stock_count",
+          "origin": "public-daily-review-summary/open5/expected_stock_count"
+        },
+        {
+          "key": "open5.open5_ready_count",
+          "origin": "public-daily-review-summary/open5/open5_ready_count"
+        },
+        {
+          "key": "open5.close_ready_count",
+          "origin": "public-daily-review-summary/open5/close_ready_count"
+        },
+        {
+          "key": "open5.open5_incomplete_count",
+          "origin": "public-daily-review-summary/open5/open5_incomplete_count"
+        },
+        {
+          "key": "open5.open5_unavailable_count",
+          "origin": "public-daily-review-summary/open5/open5_unavailable_count"
+        },
+        {
+          "key": "open5.coverage_ratio",
+          "origin": "public-daily-review-summary/open5/coverage_ratio"
+        },
+        {
+          "key": "open5.positive_open5_ratio",
+          "origin": "public-daily-review-summary/open5/positive_open5_ratio"
+        },
+        {
+          "key": "open5.continuation_ratio",
+          "origin": "public-daily-review-summary/open5/continuation_ratio"
+        },
+        {
+          "key": "open5.over_response_ratio",
+          "origin": "public-daily-review-summary/open5/over_response_ratio"
+        },
+        {
+          "key": "open5.data_status",
+          "origin": "public-daily-review-summary/open5/data_status"
+        },
+        {
+          "key": "open5_history.trade_date",
+          "origin": "public-daily-review-summary/open5-history/trade_date"
+        },
+        {
+          "key": "open5_history.coverage_ratio",
+          "origin": "public-daily-review-summary/open5-history/coverage_ratio"
+        },
+        {
+          "key": "open5_history.positive_open5_ratio",
+          "origin": "public-daily-review-summary/open5-history/positive_open5_ratio"
+        },
+        {
+          "key": "open5_history.continuation_ratio",
+          "origin": "public-daily-review-summary/open5-history/continuation_ratio"
+        },
+        {
+          "key": "open5_history.over_response_ratio",
+          "origin": "public-daily-review-summary/open5-history/over_response_ratio"
+        },
+        {
+          "key": "structure.rising_sector_ratio",
+          "origin": "derived:当日上涨板块数 ÷ 有涨跌幅的板块数|public-industry-review/facts/sector_return"
+        },
+        {
+          "key": "structure.di_mean",
+          "origin": "derived:各板块 di 的平均|public-industry-review/facts/di"
+        },
+        {
+          "key": "structure.above_ma20_ratio_median",
+          "origin": "derived:各板块站上 20 日线占比的中位数|public-industry-review/facts/above_ma20_ratio"
+        },
+        {
+          "key": "structure.top10_amount_concentration",
+          "origin": "derived:成交额前 10 个板块之和 ÷ 全部板块成交额|public-industry-review/facts/amount"
+        },
+        {
+          "key": "structure.flow_price_divergence_ratio",
+          "origin": "derived:资金方向与涨跌方向相反的板块占比|public-industry-review/facts/net_flow_1d,public-industry-review/facts/sector_return"
+        }
+      ]
+    },
+    "calendar": {
+      "name": "宏观事件日历和限售股解禁",
+      "tier": "免费",
+      "history": false,
+      "fields": [
+        {
+          "key": "events.event_date",
+          "origin": "public-forward-risk-events/calendar-facts/event_date"
+        },
+        {
+          "key": "events.event_time",
+          "origin": "public-forward-risk-events/calendar-facts/event_time"
+        },
+        {
+          "key": "events.country",
+          "origin": "public-forward-risk-events/calendar-facts/country"
+        },
+        {
+          "key": "events.event_type_label",
+          "origin": "public-forward-risk-events/calendar-facts/event_type_label"
+        },
+        {
+          "key": "events.title",
+          "origin": "public-forward-risk-events/calendar-facts/title"
+        },
+        {
+          "key": "events.indicator_code",
+          "origin": "public-forward-risk-events/calendar-facts/indicator_code"
+        },
+        {
+          "key": "events.period",
+          "origin": "public-forward-risk-events/calendar-facts/period"
+        },
+        {
+          "key": "events.unit",
+          "origin": "public-forward-risk-events/calendar-facts/unit"
+        },
+        {
+          "key": "events.publication_status",
+          "origin": "public-forward-risk-events/calendar-facts/publication_status"
+        },
+        {
+          "key": "events.previous_value",
+          "origin": "public-forward-risk-events/calendar-facts/previous_value"
+        },
+        {
+          "key": "events.actual_value",
+          "origin": "public-forward-risk-events/calendar-facts/actual_value"
+        },
+        {
+          "key": "events.consensus_value",
+          "origin": "public-forward-risk-events/calendar-facts/consensus_value"
+        },
+        {
+          "key": "events.consensus_source",
+          "origin": "public-forward-risk-events/calendar-facts/consensus_source"
+        },
+        {
+          "key": "events.source_importance",
+          "origin": "public-forward-risk-events/calendar-facts/source_importance"
+        },
+        {
+          "key": "share_unlock.event_date",
+          "origin": "public-share-unlock/calendar/event_date"
+        },
+        {
+          "key": "share_unlock.stock_count",
+          "origin": "public-share-unlock/calendar/stock_count"
+        },
+        {
+          "key": "share_unlock.holder_count",
+          "origin": "public-share-unlock/calendar/holder_count"
+        },
+        {
+          "key": "share_unlock.total_float_shares",
+          "origin": "public-share-unlock/calendar/total_float_shares"
+        },
+        {
+          "key": "share_unlock.total_float_value_ref",
+          "origin": "public-share-unlock/calendar/total_float_value_ref"
+        },
+        {
+          "key": "share_unlock.ref_close_date",
+          "origin": "public-share-unlock/calendar/ref_close_date"
+        },
+        {
+          "key": "share_unlock.publication_status_label",
+          "origin": "public-share-unlock/calendar/publication_status_label"
+        }
+      ]
+    },
+    "global_markets": {
+      "name": "外围指数、美股行业和主题 ETF、商品汇率（小程序公开接口，只有最新一天，指数另有近 20 日收盘）",
+      "tier": "免登录",
+      "history": false,
+      "fields": [
+        {
+          "key": "global_index.code",
+          "origin": "public-global-markets/indices/index_code"
+        },
+        {
+          "key": "global_index.name",
+          "origin": "public-global-markets/indices/index_name"
+        },
+        {
+          "key": "global_index.market",
+          "origin": "public-global-markets/indices/market"
+        },
+        {
+          "key": "global_index.date",
+          "origin": "public-global-markets/indices/date"
+        },
+        {
+          "key": "global_index.close",
+          "origin": "public-global-markets/indices/close"
+        },
+        {
+          "key": "global_index.change_pct",
+          "origin": "public-global-markets/indices/change_pct"
+        },
+        {
+          "key": "global_index.change_20d_pct",
+          "origin": "public-global-markets/indices/change_20d_pct"
+        },
+        {
+          "key": "global_trend.date",
+          "origin": "public-global-markets/index-history/date"
+        },
+        {
+          "key": "global_trend.code",
+          "origin": "public-global-markets/index-history/index_code"
+        },
+        {
+          "key": "global_trend.close",
+          "origin": "public-global-markets/index-history/close"
+        },
+        {
+          "key": "us_sector_etf.code",
+          "origin": "public-global-markets/us-sectors/sector_code"
+        },
+        {
+          "key": "us_sector_etf.name",
+          "origin": "public-global-markets/us-sectors/sector_name"
+        },
+        {
+          "key": "us_sector_etf.date",
+          "origin": "public-global-markets/us-sectors/date"
+        },
+        {
+          "key": "us_sector_etf.change_pct",
+          "origin": "public-global-markets/us-sectors/change_pct"
+        },
+        {
+          "key": "us_sector_etf.change_20d_pct",
+          "origin": "public-global-markets/us-sectors/change_20d_pct"
+        },
+        {
+          "key": "us_theme_etf.code",
+          "origin": "public-global-markets/us-themes/theme_code"
+        },
+        {
+          "key": "us_theme_etf.name",
+          "origin": "public-global-markets/us-themes/theme_name"
+        },
+        {
+          "key": "us_theme_etf.date",
+          "origin": "public-global-markets/us-themes/date"
+        },
+        {
+          "key": "us_theme_etf.change_pct",
+          "origin": "public-global-markets/us-themes/change_pct"
+        },
+        {
+          "key": "us_theme_etf.change_20d_pct",
+          "origin": "public-global-markets/us-themes/change_20d_pct"
+        },
+        {
+          "key": "commodity_fx.code",
+          "origin": "public-global-markets/commodities/commodity_code"
+        },
+        {
+          "key": "commodity_fx.name",
+          "origin": "public-global-markets/commodities/commodity_name"
+        },
+        {
+          "key": "commodity_fx.unit",
+          "origin": "public-global-markets/commodities/unit"
+        },
+        {
+          "key": "commodity_fx.date",
+          "origin": "public-global-markets/commodities/date"
+        },
+        {
+          "key": "commodity_fx.close",
+          "origin": "public-global-markets/commodities/close"
+        },
+        {
+          "key": "commodity_fx.change_pct",
+          "origin": "public-global-markets/commodities/change_pct"
+        },
+        {
+          "key": "commodity_fx.change_20d_pct",
+          "origin": "public-global-markets/commodities/change_20d_pct"
+        }
+      ]
+    },
+    "macro": {
+      "name": "中美宏观和利率（小程序公开接口，每个指标最新一期和上一期；美债 10 年、2 年和联储目标利率上限也在 us_macro 里，只有这三行有 date，其余行只有 period）",
+      "tier": "免登录",
+      "history": false,
+      "fields": [
+        {
+          "key": "cn_macro.code",
+          "origin": "public-macro-overview/china/indicator_code"
+        },
+        {
+          "key": "cn_macro.name",
+          "origin": "public-macro-overview/china/indicator_name"
+        },
+        {
+          "key": "cn_macro.period",
+          "origin": "public-macro-overview/china/period"
+        },
+        {
+          "key": "cn_macro.value",
+          "origin": "public-macro-overview/china/value"
+        },
+        {
+          "key": "cn_macro.prev",
+          "origin": "public-macro-overview/china/previous_value"
+        },
+        {
+          "key": "cn_macro.unit",
+          "origin": "public-macro-overview/china/unit"
+        },
+        {
+          "key": "us_macro.code",
+          "origin": "public-macro-overview/us/indicator_code"
+        },
+        {
+          "key": "us_macro.name",
+          "origin": "public-macro-overview/us/indicator_name"
+        },
+        {
+          "key": "us_macro.period",
+          "origin": "public-macro-overview/us/period"
+        },
+        {
+          "key": "us_macro.value",
+          "origin": "public-macro-overview/us/value"
+        },
+        {
+          "key": "us_macro.prev",
+          "origin": "public-macro-overview/us/previous_value"
+        },
+        {
+          "key": "us_macro.unit",
+          "origin": "public-macro-overview/us/unit"
+        },
+        {
+          "key": "us_macro.date",
+          "origin": "public-macro-overview/markets/date"
+        }
+      ]
+    }
+  },
+  "glossary": [
+    {
+      "id": "market_turnover",
+      "term": "市场成交额",
+      "meaning": "当日沪深 A 股成交金额合计，衡量交易规模，不是资金净流入。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json.total_amount；上游 quant.dws_market_daily_turnover_df",
+        "caliber": "当日成交额合计，元换算成亿元",
+        "unit": "亿元"
+      },
+      "public": [
+        "participation.participation_observation.total_amount_billion",
+        "participation_history.turnover"
+      ],
+      "note": "总览的 market_overview.turnover_yi 是行业复盘口径（全部 A 股日线成交额求和），和这里来源不同，数值可能有小差异，同一份复盘里只用一个口径。"
+    },
+    {
+      "id": "relative_turnover",
+      "term": "相对成交水平",
+      "meaning": "当日成交额相对此前 20 个交易日中位数的倍数，1 表示相当，大于 1 更活跃。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json.amount_ratio_20d",
+        "caliber": "当日成交额 ÷ 此前 20 日成交额中位数",
+        "unit": "倍"
+      },
+      "public": [
+        "participation.participation_observation.amount_ratio_20d",
+        "participation_history.relative_turnover"
+      ]
+    },
+    {
+      "id": "participation_position",
+      "term": "参与位置（成交额历史分位）",
+      "meaning": "当日成交额在过去一段时间里的位置，0 最低、100 最高。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json.participation_pctile_60d / _250d",
+        "caliber": "当日成交额在此前 60（或 250）个交易日成交额中的分位，不含当日",
+        "unit": "0–100"
+      },
+      "public": [
+        "participation.participation_observation.participation_pctile_60d",
+        "participation.participation_observation.participation_pctile_250d",
+        "participation_history.recent_position_pct"
+      ]
+    },
+    {
+      "id": "low_participation_streak",
+      "term": "低参与持续天数",
+      "meaning": "成交额连续处在低位的交易日数。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json.low_participation_streak",
+        "caliber": "按参与位置判定的连续低位天数",
+        "unit": "交易日"
+      },
+      "public": [
+        "participation.participation_observation.low_participation_streak",
+        "participation_history.low_participation_days"
+      ]
+    },
+    {
+      "id": "selling_pressure",
+      "term": "卖压（主动卖出占比、卖压相对强度、卖压变化）",
+      "meaning": "主动卖出成交在买卖成交里的占比，以及它在近 20 日里的相对高低和变化方向。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json（active_sell_ratio、sell_pressure_change_1d/3d）；上游 quant.dws_market_sentiment_observation_daily_df",
+        "caliber": "主动卖出占比 = 卖出 ÷（买入 + 卖出），覆盖样本代理口径；卖压相对强度 = 该占比在最近 20 个交易日里的分位；卖压 1 日变化 = 前一日占比 − 当日占比，正值表示卖压缓和；近 3 日趋势是最近 3 个观测的斜率取负，不是 3 日累计变化",
+        "unit": "比例 0–1；分位 0–100"
+      },
+      "public": [
+        "participation.participation_observation.active_sell_ratio",
+        "participation.participation_observation.sell_pressure_change_1d",
+        "participation.participation_observation.sell_pressure_change_3d",
+        "participation_history.selling_pressure_pct",
+        "participation_history.selling_share_reference_pct",
+        "participation_history.sell_pressure_change_1d",
+        "participation_history.sell_pressure_change_3d"
+      ]
+    },
+    {
+      "id": "breadth",
+      "term": "涨跌家数与上涨占比",
+      "meaning": "全部 A 股当日上涨、下跌的只数，上涨占比 = 上涨 ÷（上涨 + 下跌）。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 market_ctx_up_count / market_ctx_down_count（全部 A 股日线 pct_chg 大于 0、小于 0 计数）",
+        "caliber": "平盘不计入；上游缺数时三项同时为 0，对外改成空值并标 missing",
+        "unit": "家；占比 0–1"
+      },
+      "public": [
+        "market_overview.up_count",
+        "market_overview.down_count",
+        "market_overview.up_ratio",
+        "breadth_history.up_count",
+        "breadth_history.down_count",
+        "breadth_history.up_ratio",
+        "breadth_history.data_status"
+      ]
+    },
+    {
+      "id": "up_turnover_share",
+      "term": "上涨个股成交额占比",
+      "meaning": "当日上涨个股的成交额占全市场成交额的比例，看钱是不是主要成交在上涨的股票上。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 market_ctx_up_amount_share",
+        "caliber": "上涨个股成交额 ÷ 全市场成交额，平盘计入分母",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "breadth_history.up_turnover_share"
+      ]
+    },
+    {
+      "id": "index_level",
+      "term": "指数涨跌、点位和市盈率",
+      "meaning": "主要宽基指数的收盘点位、当日涨跌和市盈率。",
+      "platform": {
+        "source": "quant.ads_market_index_valuation_position_daily_df（服务 public-market-index-position）；总览参考指数来自 quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 market_ctx_index_*",
+        "caliber": "收盘点位、市盈率按指数日线和估值表",
+        "unit": "点；倍；%"
+      },
+      "public": [
+        "market_overview.index_code",
+        "market_overview.index_change_pct",
+        "index_history.close",
+        "index_history.valuation"
+      ],
+      "note": "指数的二十日涨跌、距一年高点回撤、5 年估值位置在对外模板里有（public-market-index-position/overview），网关也有 supplement/index_overview，但不在复盘工作台的 16 个块里，见对外需求 R10。"
+    },
+    {
+      "id": "limit_counts",
+      "term": "涨停数、炸板数、跌停数、炸板率",
+      "meaning": "当日封住涨停、触及涨停没封住（炸板）、跌停的只数；炸板率 = 炸板 ÷（涨停 + 炸板），越高说明封板越难。",
+      "platform": {
+        "source": "quant.ads_review_pools_df.pool_summary_json（服务 review-pools，每个交易日约 20:20 写入） 的 board_tier_counts、broken_board_count、limit_down_count；明细来自交易所涨跌停名单",
+        "caliber": "沪深 A 股，不含北交所；涨停数 = 各连板梯队只数之和",
+        "unit": "只；比例"
+      },
+      "public": [
+        "limit_pool.limit_up_count",
+        "limit_pool.broken_board_count",
+        "limit_pool.limit_down_count",
+        "limit_pool.broken_board_rate",
+        "themes.structure.limit_up_count",
+        "themes.structure.broken_board_rate",
+        "themes.structure.limit_down_count",
+        "themes.history.broken_board_rate"
+      ]
+    },
+    {
+      "id": "board_ladder",
+      "term": "连板梯队与最高板",
+      "meaning": "涨停股按连续涨停天数分档的只数，最高板是当日连板最多的天数。",
+      "platform": {
+        "source": "quant.ads_review_theme_df（服务 review-theme，每个交易日约 21:16 写入） 的 board_tiers_json；最高板另见 quant.ads_review_pools_df.pool_summary_json（服务 review-pools，每个交易日约 20:20 写入）",
+        "caliber": "连续涨停天数取交易所涨跌停明细的连板次数",
+        "unit": "只；板"
+      },
+      "public": [
+        "themes.board_tiers.tier",
+        "themes.board_tiers.count",
+        "themes.history.max_ladder",
+        "themes.themes.highest_tier"
+      ]
+    },
+    {
+      "id": "short_feedback",
+      "term": "短线接力（封板率、昨日首板今日表现、炸板回封率、连板家数）",
+      "meaning": "打板资金当天的赚钱效应：涨停封得住多少、昨天首板的票今天平均涨跌、炸板后再封回的比例。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 micro_atomic_json；上游 quant.dws_market_breadth_microstructure_daily_df",
+        "caliber": "封板率 = 涨停 ÷（涨停 + 炸板）；首板溢价 = 昨日首板股今日平均涨跌幅；炸板回封率 = 炸板后当日再封板的占比",
+        "unit": "%"
+      },
+      "public": [
+        "participation.limit_up_structure.seal_rate",
+        "participation.limit_up_structure.first_board_premium",
+        "participation.limit_up_structure.broken_repair_rate",
+        "participation.limit_up_structure.consecutive_board_count",
+        "participation.limit_up_structure.max_consecutive_days"
+      ]
+    },
+    {
+      "id": "limit_theme",
+      "term": "涨停题材（涨停行业）",
+      "meaning": "按涨停股所属行业归类的涨停集中度；只列当日涨停不少于 3 只的行业。",
+      "platform": {
+        "source": "quant.ads_review_theme_df（服务 review-theme，每个交易日约 21:16 写入） 的 theme_rankings_json；行业分类取交易所涨跌停明细自带的行业",
+        "caliber": "按涨停数、再按平均涨幅排序取前 20",
+        "unit": "只；%"
+      },
+      "public": [
+        "themes.themes.industry",
+        "themes.themes.up_count",
+        "themes.themes.broken_count",
+        "themes.themes.avg_return_pct"
+      ],
+      "note": "这里的「题材」是行业分类，不是东方财富概念板块；部分名称在源头被截成 4 个字。"
+    },
+    {
+      "id": "seal_time",
+      "term": "封板时间分布",
+      "meaning": "涨停股首次封板落在哪个时间段，早盘封板多说明资金更坚决。",
+      "platform": {
+        "source": "quant.ads_astock_limit_list_detail_daily_df.first_board_time（服务 review-limit-list-detail，约 19:40 写入），网关按时间档计数",
+        "caliber": "左闭右开五档：09:30 前、09:30–10:00、10:00–11:30、13:00–14:00、14:00–15:00",
+        "unit": "只"
+      },
+      "public": [
+        "seal_time.themes.seal_time_buckets"
+      ]
+    },
+    {
+      "id": "open5",
+      "term": "开盘五分钟（正向占比、延续占比、过度反应占比、覆盖率）",
+      "meaning": "开盘到 09:35 的涨跌，和 09:35 之后到收盘是否延续。",
+      "platform": {
+        "source": "quant.ads_review_daily_df.opening_price_discovery_json（服务 review-daily，每个交易日约 22:10 写入）；上游 quant.dws_astock_opening_price_discovery_daily_df",
+        "caliber": "正向占比 = 09:35 价高于昨收的只数 ÷ 开盘就绪只数；延续 = 09:35 前不跌且 09:35 后不跌；过度反应 = 09:35 前不跌、09:35 后下跌；后两项分母是收盘就绪只数；覆盖率 = 开盘就绪 ÷ 应覆盖沪深 A 股只数，只反映数据完整程度",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "open5.open5.positive_open5_ratio",
+        "open5.open5.continuation_ratio",
+        "open5.open5.over_response_ratio",
+        "open5.open5.coverage_ratio",
+        "open5.open5_history.continuation_ratio",
+        "open5.open5_history.over_response_ratio"
+      ]
+    },
+    {
+      "id": "erp",
+      "term": "股债收益差（股权风险补偿、ERP）",
+      "meaning": "沪深 300 盈利收益率减十年期国债收益率，补偿越厚表示相对债券越有吸引力；它是估值背景，不是收益预测。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 erp_filter_json（估值过滤口径，上游 quant.dws_market_erp_daily_df 沪深 300 行）；历史位置另有补偿表口径（public-market-compensation history-position）",
+        "caliber": "ERP = 盈利收益率 − 十年期国债收益率；一年、三年、五年分位用同一算法，窗口内有效观测少于 80% 时为空",
+        "unit": "%；分位 0–100"
+      },
+      "public": [
+        "participation.erp.erp_value_pct",
+        "participation.erp.erp_percentile_252d",
+        "participation.erp.erp_percentile_3y",
+        "participation.erp.erp_percentile_5y",
+        "participation.erp.erp_change_20d_pct",
+        "participation.erp.yield_10y",
+        "compensation_history.compensation_pct"
+      ],
+      "note": "估值过滤口径和补偿表口径来源不同，数值会有差异，同一句话里不能混用。"
+    },
+    {
+      "id": "market_pe",
+      "term": "全市场市盈率中位数与破净占比",
+      "meaning": "全部 A 股市盈率的中位数，和市净率小于 1 的股票占比。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 valuation_filter_json；上游 quant.dws_market_valuation_filter_daily_df",
+        "caliber": "破净占比 = 市净率在 0 到 1 之间的只数 ÷ 市净率大于 0 的只数",
+        "unit": "倍；%"
+      },
+      "public": [
+        "participation.valuation.current_pe_median",
+        "participation.valuation.hist_90d_pe_median",
+        "participation.valuation.break_ratio_pct"
+      ]
+    },
+    {
+      "id": "derivatives",
+      "term": "衍生品情绪（基差、认沽认购比及其标准分）",
+      "meaning": "股指期货贴水深浅、期权认沽认购比的高低，各自相对近 60 日常态的位置。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 derivatives_matrix_json；上游 quant.dws_derivatives_sentiment_matrix_daily_df、quant.dws_cffex_basis_factor_df、quant.dws_astock_opt_pcr_daily_df",
+        "caliber": "标准分 = （当日值 − 近 60 日均值）÷ 近 60 日标准差",
+        "unit": "标准分"
+      },
+      "public": [
+        "participation.derivatives.instrument",
+        "participation.derivatives.basis_zscore_60d",
+        "participation.derivatives.pcr_zscore_60d",
+        "participation.derivatives.pcr_value",
+        "participation.derivatives.pcr_source_date",
+        "participation.derivatives.missing_reason"
+      ],
+      "note": "科创 50 没有股指期货，基差为空；中证 1000 部分日期没有对应 ETF 期权。"
+    },
+    {
+      "id": "style_strength",
+      "term": "风格强弱",
+      "meaning": "大盘、小盘、成长、价值等风格阵营的相对强度，0–100，越高越强。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 style_rotation_json；上游 quant.dws_astock_index_market_style_factor_df",
+        "caliber": "各风格参考指数的相对强度，序列为近 20 个交易日",
+        "unit": "0–100"
+      },
+      "public": [
+        "participation.style_strength.camps.label",
+        "participation.style_strength.camps.strength_score",
+        "style_history.strength",
+        "style_history.strength_series"
+      ]
+    },
+    {
+      "id": "capital_factor_breadth",
+      "term": "资金行为五因子净广度",
+      "meaning": "按五个资金行为因子统计，偏多证据的股票占比减偏空证据的占比；是截面统计，不是个股或方向结论。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 indicators_json.smart_money；上游 quant.dws_astock_informed_flow_factor_daily_df",
+        "caliber": "净广度 = 正向占比 − 负向占比",
+        "unit": "%"
+      },
+      "public": [
+        "participation.smart_money_factors.factors.label",
+        "participation.smart_money_factors.factors.net_breadth_pct",
+        "participation.smart_money_factors.factors.pos_share",
+        "participation.smart_money_factors.factors.neg_share"
+      ]
+    },
+    {
+      "id": "bottom_conditions",
+      "term": "底部条件观察值",
+      "meaning": "宽度承接、风险偏好、流动性三项当日观察值和固定阈值的对比，只说明在阈值哪一侧，不是状态预测。",
+      "platform": {
+        "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 next_state_json；上游 quant.dws_market_sentiment_next_state_daily_df",
+        "caliber": "达到、接近、未达到、数据不足四档",
+        "unit": "—"
+      },
+      "public": [
+        "participation.bottom_conditions.conditions.label",
+        "participation.bottom_conditions.conditions.value",
+        "participation.bottom_conditions.conditions.threshold",
+        "participation.bottom_conditions.conditions.condition_label"
+      ]
+    },
+    {
+      "id": "sector_return",
+      "term": "板块涨跌幅（1、5、20、60 日）",
+      "meaning": "板块当日和近 N 日的涨跌幅。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 sector_return、sector_return_5d/20d/60d；当日涨跌来自东方财富板块指数",
+        "caliber": "N 日涨跌按逐日涨跌连乘；20 日至少 15 个有效日、60 日至少 40 个，不够为空",
+        "unit": "小数，0.015 表示 +1.5%"
+      },
+      "public": [
+        "industries.sector_return",
+        "industries.sector_return_5d",
+        "industries.sector_return_20d",
+        "industries.sector_return_60d",
+        "industry_series.sector_return"
+      ]
+    },
+    {
+      "id": "sector_amount",
+      "term": "板块成交额与成交占比",
+      "meaning": "板块当日成交额，以及占全市场成交额的比例。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 amount、market_amount_share",
+        "caliber": "成交占比 = 板块成交额 ÷ 全市场成交额",
+        "unit": "亿元；比例"
+      },
+      "public": [
+        "industries.amount",
+        "industries.market_amount_share",
+        "industries.turnover_rate",
+        "industry_series.amount"
+      ]
+    },
+    {
+      "id": "trading_heat",
+      "term": "资金拥挤（成交热度）",
+      "meaning": "板块成交额相对自身 20 日均量放大了多少倍。底稿里叫拥挤度分数。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 amount_ratio_ma20（底稿 crowding_score 就是这一列）；分档 crowding_level 由 crowding_percentile_60d 决定",
+        "caliber": "成交热度 = 当日成交额 ÷ 近 20 日平均成交额（至少 15 个有效日）。平台的热度分档另用三个 60 日分位（成交占比、相对 20 日均量、换手率）取中位数：小于 0.70 为正常、0.70–0.85 偏热、0.85–0.95 热、0.95 以上过热",
+        "unit": "倍；分档"
+      },
+      "public": [
+        "industries.amount_ratio_ma20"
+      ],
+      "note": "倍数对外可用；分位和分档不对外，见对外需求 R2。底稿规则里的 1.2、1.5、2.0 倍阈值直接用倍数判断，不受影响。",
+      "external_request": "R2"
+    },
+    {
+      "id": "diffusion",
+      "term": "扩散（市值加权站上 20 日线占比）",
+      "meaning": "板块成分股里收盘站上 20 日均线的部分，按流通市值加权的占比，越高说明上涨越普遍。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 di（等于 above_ma20_mcap_ratio）；底稿 diffusion_index 在现行 ADS 路径下取的就是这一列",
+        "caliber": "站上 20 日线的成分股流通市值 ÷ 全部成分股流通市值；成分股价格覆盖率低于 80% 时为空",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "industries.di",
+        "industry_series.di"
+      ],
+      "note": "对外合同把 di 标成「方向指标」，和实际含义不符，已报中台待改。写进提示词时按「市值加权站上 20 日线占比」解释。"
+    },
+    {
+      "id": "above_ma20",
+      "term": "站上 20 日线占比（等权）",
+      "meaning": "板块成分股里收盘高于 20 日均线的只数占比。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 above_ma20_ratio",
+        "caliber": "站上只数 ÷ 成分股只数",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "industries.above_ma20_ratio"
+      ]
+    },
+    {
+      "id": "diffusion_change",
+      "term": "扩散 5 日变化",
+      "meaning": "扩散相比 5 个交易日前的变化，正值表示上涨在扩散。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 di_delta_5d",
+        "caliber": "di − 5 个交易日前的 di",
+        "unit": "比例"
+      },
+      "public": [
+        "industry_series.di"
+      ],
+      "note": "截面块没有这个字段。SVIP 可以用板块序列的 di 自己算当日减 5 个交易日前；拿不到序列时写「无此数据」。见对外需求 R5。",
+      "external_request": "R5"
+    },
+    {
+      "id": "new_high",
+      "term": "二十日新高占比",
+      "meaning": "板块成分股里创 20 日新高的只数占比。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 new_high_20d_ratio",
+        "caliber": "创新高只数 ÷ 成分股只数",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "industries.new_high_20d_ratio"
+      ]
+    },
+    {
+      "id": "up_stock_ratio",
+      "term": "上涨成员占比",
+      "meaning": "板块成分股里当日上涨的只数占比。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 up_stock_ratio",
+        "caliber": "上涨只数 ÷ 成分股只数",
+        "unit": "比例 0–1"
+      },
+      "public": [
+        "industries.up_stock_ratio",
+        "industries.up_num",
+        "industries.down_num",
+        "industries.member_count"
+      ]
+    },
+    {
+      "id": "strong_stock_count",
+      "term": "当日强势股数",
+      "meaning": "板块成分股里当日涨幅超过 3% 的只数。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 daily_gain_gt3_count（底稿 strong_stock_count 在现行 ADS 路径下取这一列；生命周期另有「站上 20 日线且 20 日跑赢基准」的 strong_stock_count，两者不能混用）",
+        "caliber": "当日涨幅大于 3% 的成分股只数",
+        "unit": "只"
+      },
+      "public": [],
+      "external_request": "R4"
+    },
+    {
+      "id": "relative_strength",
+      "term": "相对强度与相对动能",
+      "meaning": "板块相对主基准的超额表现，和这个超额最近是在改善还是减弱。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 rs_ratio、rs_momentum",
+        "caliber": "相对强度 = 近 20 个交易日每日超额收益（板块减主基准）的平均；相对动能 = 相对强度 − 5 个交易日前的相对强度",
+        "unit": "小数，0.01 对应 1 个百分点"
+      },
+      "public": [
+        "industries.rs_ratio",
+        "industries.rs_momentum",
+        "industry_series.rs_ratio",
+        "industry_series.rs_momentum"
+      ]
+    },
+    {
+      "id": "rrg_quadrant",
+      "term": "RRG 象限（轮动象限）",
+      "meaning": "按相对强度和相对动能把板块分成领先、改善、转弱、落后四个象限。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 rrg_quadrant（等于 rrg_v3_quadrant）",
+        "caliber": "平台口径：相对净值 10 日均值及其 5 日变化，在同类板块里按 5%～95% 截尾后做标准分，两个标准分都不小于 0 为领先、强度小于 0 动能不小于 0 为改善、强度不小于 0 动能小于 0 为转弱、都小于 0 为落后",
+        "unit": "四档"
+      },
+      "public": [],
+      "note": "平台象限不对外。对外的 rs_ratio、rs_momentum 是另一套口径，按它们的正负号划出来的「简化象限」和平台象限在 12-08 的 496 个行业里有 358 个不一致。方法论里只能写「简化象限」，并说明和页面轮动图可能不同。见对外需求 R3。",
+      "external_request": "R3"
+    },
+    {
+      "id": "sector_flow",
+      "term": "板块资金净流入（1、5、20 日）",
+      "meaning": "板块按订单流统计的主动买卖净额，正为净流入。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 net_flow_1d/5d/20d",
+        "caliber": "覆盖样本的订单流代理金额，不代表真实机构账户",
+        "unit": "亿元"
+      },
+      "public": [
+        "industries.net_flow_1d",
+        "industries.net_flow_5d",
+        "industries.net_flow_20d",
+        "industry_series.net_flow_1d"
+      ]
+    },
+    {
+      "id": "leader_feedback",
+      "term": "龙头反馈",
+      "meaning": "板块里近 20 日涨幅前三的成分股当天有没有大跌。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 leader_feedback_status、leader_feedback_score；上游 quant.dws_industry_lifecycle 任务",
+        "caliber": "前三龙头里有一只当日跌幅超过 7% 为风险，超过 5% 为预警，都没有为正常；成分股价格覆盖率不足 80% 或龙头不全为数据不足。底稿里的负反馈数量在现行 ADS 路径下没有值",
+        "unit": "四档"
+      },
+      "public": [],
+      "external_request": "R1"
+    },
+    {
+      "id": "retail_extreme",
+      "term": "散户极值（散户情绪）",
+      "meaning": "板块散户资金行为在近 90 日里的极端程度，高为过热、低为恐慌。",
+      "platform": {
+        "source": "quant.dws_retail_fund_flow_extremes_df.score_90d（按板块，12-08 有数）",
+        "caliber": "0–1，不低于 0.8 为过热、不高于 0.2 为恐慌、其余中性",
+        "unit": "0–1"
+      },
+      "public": [],
+      "note": "这一列不在行业 ADS 里，所以平台现在跑底稿规则时也拿不到它，规则走「散户数据缺失」那条。",
+      "external_request": "R6"
+    },
+    {
+      "id": "industry_structure",
+      "term": "板块结构统计（上涨板块占比、扩散均值、成交集中度、资金价格背离）",
+      "meaning": "把全部板块放在一起看：多少板块在涨、成交是否集中在少数板块、资金和涨跌方向相反的板块有多少。",
+      "platform": {
+        "source": "知数星耀网关按 quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的截面现算",
+        "caliber": "成交集中度 = 成交额前 10 个板块之和 ÷ 全部板块成交额",
+        "unit": "比例"
+      },
+      "public": [
+        "open5.structure.rising_sector_ratio",
+        "open5.structure.di_mean",
+        "open5.structure.above_ma20_ratio_median",
+        "open5.structure.top10_amount_concentration",
+        "open5.structure.flow_price_divergence_ratio"
+      ]
+    },
+    {
+      "id": "industry_lifecycle",
+      "term": "行业生命周期阶段",
+      "meaning": "平台把行业分成趋势向上、向上转折、向下转折、趋势向下等阶段。",
+      "platform": {
+        "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 lifecycle_phase 等",
+        "caliber": "见行业生命周期任务",
+        "unit": "阶段"
+      },
+      "public": [],
+      "note": "知数星耀网关没有接 public-industry-lifecycle；字段名含 phase，也会被对外禁止词拦。",
+      "external_request": "R7"
+    },
+    {
+      "id": "cn_macro",
+      "term": "中国宏观（CPI、PPI、PMI、GDP、M2、社融）",
+      "meaning": "各指标最新一期和上一期。",
+      "platform": {
+        "source": "quant.ods_macro_cn_cpi_tu_df、ods_macro_cn_ppi_tu_df、ods_macro_china_pmi_df、ods_macro_cn_gdp_tu_df、ods_macro_cn_money_supply_tu_df；社融取自经济日历公布值（服务 public-macro-overview/china）",
+        "caliber": "同比为 %；PMI 为指数；社融为当月增量（亿元）",
+        "unit": "各指标自带单位"
+      },
+      "public": [
+        "macro.cn_macro.code",
+        "macro.cn_macro.name",
+        "macro.cn_macro.period",
+        "macro.cn_macro.value",
+        "macro.cn_macro.prev",
+        "macro.cn_macro.unit"
+      ]
+    },
+    {
+      "id": "us_macro_rates",
+      "term": "美国宏观和利率（CPI、失业率、非农、美债 10 年和 2 年、联储目标利率）",
+      "meaning": "美国最新一期宏观数据，以及利率的最新值和上期值。",
+      "platform": {
+        "source": "Tushare 经济日历公布值；quant.ods_macro_us_treasury_yield_df、ods_macro_fed_funds_daily_df（服务 public-macro-overview/us、markets）",
+        "caliber": "上期值是同一条公布记录里的前值，可能已被修正",
+        "unit": "%；非农为万人"
+      },
+      "public": [
+        "macro.us_macro.code",
+        "macro.us_macro.value",
+        "macro.us_macro.prev",
+        "macro.us_macro.period",
+        "macro.us_macro.date"
+      ],
+      "note": "网页里美债 10 年（US_10Y）、2 年（US_2Y）、联储目标利率上限（US_FED_TARGET_HIGH）和 CPI、失业率、非农混在 us_macro 里；利率三行有 date 没有近 20 日变化，宏观三行只有 period。"
+    },
+    {
+      "id": "global_index",
+      "term": "外围指数",
+      "meaning": "港股、美股、日韩主要指数的收盘、当日和近 20 个交易日涨跌。",
+      "platform": {
+        "source": "quant.ods_global_index_daily_df（新浪、东财日线，每天 08:00、17:30 两班）",
+        "caliber": "按各市场自己的交易日计",
+        "unit": "点；%"
+      },
+      "public": [
+        "global_markets.global_index.name",
+        "global_markets.global_index.date",
+        "global_markets.global_index.change_pct",
+        "global_markets.global_index.change_20d_pct",
+        "global_markets.global_trend.close"
+      ]
+    },
+    {
+      "id": "us_sector_theme",
+      "term": "美股行业和主题",
+      "meaning": "用标普 11 个行业 ETF 和 25 只主题 ETF 的涨跌近似美股行业和题材表现。",
+      "platform": {
+        "source": "quant.ods_us_etf_daily_df（每天 08:05 一班）",
+        "caliber": "涨跌按前复权价计算",
+        "unit": "%"
+      },
+      "public": [
+        "global_markets.us_sector_etf.name",
+        "global_markets.us_sector_etf.change_pct",
+        "global_markets.us_sector_etf.change_20d_pct",
+        "global_markets.us_theme_etf.name",
+        "global_markets.us_theme_etf.change_pct",
+        "global_markets.us_theme_etf.change_20d_pct"
+      ]
+    },
+    {
+      "id": "commodity_fx",
+      "term": "商品和汇率（黄金、白银、铜、铝、原油、上海金、美元兑人民币）",
+      "meaning": "外盘商品连续合约和国内上海金、汇率的最新价和涨跌。",
+      "platform": {
+        "source": "quant.ods_global_fut_daily_df（约 08:10）、ods_macro_gold_sge_df（08:30、20:30）、ods_macro_usdcny_dc_df、ods_macro_oil_wti_spot_daily_df",
+        "caliber": "期货为连续合约收盘；上海金、美元兑人民币的当日涨跌由网关按上期值现算",
+        "unit": "各品种自带单位；%"
+      },
+      "public": [
+        "global_markets.commodity_fx.name",
+        "global_markets.commodity_fx.close",
+        "global_markets.commodity_fx.change_pct",
+        "global_markets.commodity_fx.change_20d_pct",
+        "global_markets.commodity_fx.date"
+      ]
+    },
+    {
+      "id": "macro_event",
+      "term": "经济日历事件（前值、预期、公布值、公布状态）",
+      "meaning": "宏观数据和央行事件的时间表，以及已公布的数值。",
+      "platform": {
+        "source": "quant.ads_review_forward_risk_dashboard_df.calendar_events_json（服务 review-forward-risk，每天约 23:00 写入）；上游 quant.ods_forward_risk_calendar_event_df（Tushare 经济日历等）",
+        "caliber": "预期值是第三方发布的一致预期，不是平台预测；公布状态分已公布、待公布、已过时间未给值、不适用、未知",
+        "unit": "各事件自带单位"
+      },
+      "public": [
+        "calendar.events.event_date",
+        "calendar.events.event_time",
+        "calendar.events.country",
+        "calendar.events.title",
+        "calendar.events.previous_value",
+        "calendar.events.consensus_value",
+        "calendar.events.actual_value",
+        "calendar.events.publication_status",
+        "calendar.events.source_importance",
+        "calendar.events.unit"
+      ]
+    },
+    {
+      "id": "share_unlock",
+      "term": "限售股解禁",
+      "meaning": "按解禁日汇总的解禁只数、股数和参考市值。",
+      "platform": {
+        "source": "Tushare 限售股解禁明细（服务 public-share-unlock）",
+        "caliber": "参考市值 = 解禁股数 × 参考日不复权收盘价，不代表解禁日实际市值",
+        "unit": "只；股；元"
+      },
+      "public": [
+        "calendar.share_unlock.event_date",
+        "calendar.share_unlock.stock_count",
+        "calendar.share_unlock.total_float_value_ref",
+        "calendar.share_unlock.ref_close_date",
+        "calendar.share_unlock.publication_status_label"
+      ]
+    }
+  ],
+  "external_requests": [
+    {
+      "id": "R1",
+      "what": "龙头反馈（状态和分数）",
+      "platform": "quant.ads_industry_lifecycle_daily_df.leader_feedback_status / leader_feedback_score",
+      "used_by": [
+        "industry_three_lens"
+      ],
+      "without_it": "风险视角的 6 条规则里有 5 条用到龙头反馈；不开放时只剩「相对走弱」和「成交过热」两条可判，风险视角约剩三分之一。",
+      "naming": "键名含 leader，会被对外禁止词拦，开放时要改中性名，例如 top_member_drop_state。"
+    },
+    {
+      "id": "R2",
+      "what": "成交热度分位和分档",
+      "platform": "quant.ads_industry_lifecycle_daily_df.crowding_percentile_60d / crowding_level",
+      "used_by": [
+        "industry_three_lens",
+        "industry_rotation_four_dims"
+      ],
+      "without_it": "资金视角第 2 条规则只能按倍数判断（≥1.5 倍），漏掉「倍数不高但分位已高」的板块；其余规则不受影响。",
+      "naming": "键名含 crowd，开放时要改中性名，例如 trading_heat_pctile_60d / trading_heat_level。"
+    },
+    {
+      "id": "R3",
+      "what": "平台 RRG 象限",
+      "platform": "quant.ads_industry_lifecycle_daily_df.rrg_quadrant（= rrg_v3_quadrant），以及 rrg_v3_rs_z / rrg_v3_momentum_z",
+      "used_by": [
+        "industry_three_lens",
+        "industry_rotation_four_dims"
+      ],
+      "without_it": "只能用对外 rs_ratio、rs_momentum 的正负号划「简化象限」，12-08 有 72% 的行业和平台象限不一致。技术和风险视角里用到象限的 4 条规则结论会偏。",
+      "naming": "rrg_quadrant 不含禁止词，可以原名开放。"
+    },
+    {
+      "id": "R4",
+      "what": "当日强势股数（涨幅大于 3% 的成分股只数）",
+      "platform": "quant.ads_industry_lifecycle_daily_df.daily_gain_gt3_count",
+      "used_by": [
+        "industry_three_lens"
+      ],
+      "without_it": "技术视角「结构走弱」那条规则按原设计在强势股数缺失时照常判断，不受影响，只是少一项佐证。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R5",
+      "what": "扩散 5 日变化",
+      "platform": "quant.ads_industry_lifecycle_daily_df.di_delta_5d",
+      "used_by": [
+        "industry_three_lens"
+      ],
+      "without_it": "VIP 拿不到板块序列，技术视角第 2 条规则无法判断；SVIP 可以用板块序列自己算。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R6",
+      "what": "散户极值",
+      "platform": "quant.dws_retail_fund_flow_extremes_df.score_90d（按板块）",
+      "used_by": [
+        "industry_three_lens"
+      ],
+      "without_it": "资金视角 6 条规则里有 4 条用到散户状态；不开放时只能按成交热度和站上 20 日线占比描述，资金视角约剩一半。平台自己现在也拿不到（不在 ADS 里），要先把它接进行业 ADS 才能对外。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R7",
+      "what": "行业生命周期阶段",
+      "platform": "public-industry-lifecycle（知数星耀网关未接）",
+      "used_by": [
+        "industry_three_lens",
+        "industry_rotation_four_dims"
+      ],
+      "without_it": "第一版不用，方法论照常可用；生命周期是平台的阶段判断，接入后可以作为行业阶段的补充描述。",
+      "naming": "字段含 phase、priority、opportunity 等禁止词，开放时要整体改名或只给事实字段。"
+    },
+    {
+      "id": "R8",
+      "what": "行业层级（一级、二级、三级）",
+      "platform": "对外模板 public-industry-review/facts 已有 level，网关 industries 块没有选这一列",
+      "used_by": [
+        "industry_rotation_four_dims",
+        "industry_three_lens",
+        "macro_cycle_industry_map"
+      ],
+      "without_it": "行业截面里一、二、三级混在一起（12-08 共 496 行），只能按用户选定的行业复盘，做全市场行业对比时口径不干净。这一项只要网关加字段，中台不用改。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R9",
+      "what": "行业估值（行业市盈率、市净率及历史分位）",
+      "platform": "中台目前没有对外的行业估值视图",
+      "used_by": [
+        "industry_rotation_four_dims"
+      ],
+      "without_it": "行业轮动四维里的估值一维写「无此数据」，其余三维照常。",
+      "naming": "—"
+    },
+    {
+      "id": "R10",
+      "what": "指数位置（二十日涨跌、距一年高点回撤、5 年估值位置）",
+      "platform": "对外模板 public-market-index-position/overview 已有；网关 supplement/index_overview 已实现，但不在复盘工作台 16 个块里",
+      "used_by": [
+        "valuation_compensation",
+        "post_close_brief"
+      ],
+      "without_it": "估值方法论只能用指数市盈率走势和股债收益差，少了「指数估值在 5 年里的位置」这一条。只要网关把它列成块，中台不用改。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R11",
+      "what": "外围市场和宏观的登录接口（含历史）",
+      "platform": "public-global-markets、public-macro-overview 对外模板已有，网关只有小程序免登录接口，只给最新一天",
+      "used_by": [
+        "global_transmission",
+        "macro_cycle_position",
+        "macro_cycle_industry_map"
+      ],
+      "without_it": "只能看最新一天和上一期，做不了本周、本月的外围对比；指数有近 20 日收盘可以补一部分。",
+      "naming": "不含禁止词。"
+    },
+    {
+      "id": "R12",
+      "what": "个股日线（收盘价、涨跌幅）",
+      "platform": "quant.dwd_astock_daily_his_hfq_df（对外合同 public-stock-daily-bars 已有，未进 insight-svip-v1 模板）",
+      "used_by": [],
+      "without_it": "第一版方法论只做市场、行业、题材层面的复盘，不涉及个股，不受影响。按总方案，个股名单也不放进提示词。",
+      "naming": "不含禁止词。"
+    }
+  ],
+  "methods": [
+    {
+      "id": "industry_three_lens",
+      "name": "行业复盘：资金、技术、风险三视角",
+      "summary": "对选定的行业逐个按资金热度、技术结构、风险三套规则打标签，再把三个标签放在一起看是否同向。",
+      "targets": [
+        "industry"
+      ],
+      "periods": [
+        "day",
+        "week"
+      ],
+      "compare_windows": [
+        5,
+        20
+      ],
+      "terms": [
+        "trading_heat",
+        "diffusion",
+        "above_ma20",
+        "diffusion_change",
+        "strong_stock_count",
+        "relative_strength",
+        "rrg_quadrant",
+        "retail_extreme",
+        "leader_feedback",
+        "sector_return",
+        "sector_flow",
+        "industry_lifecycle"
+      ],
+      "data_blocks": {
+        "required": [
+          "industries"
+        ],
+        "optional": [
+          "industry_series",
+          "market_overview"
+        ]
+      },
+      "steps": [
+        {
+          "title": "确定对象和日期",
+          "instruction": "只看用户选定的行业。每个行业先写出名称、数据日期、当日涨跌幅、5 日和 20 日涨跌幅、成交额。数据覆盖率低于 0.8 或是回退行的，在名称后注明「数据不全」，后面三个视角的结论都降级为参考。",
+          "uses": [
+            "industries.sector_name",
+            "industries.sector_return",
+            "industries.sector_return_5d",
+            "industries.sector_return_20d",
+            "industries.amount",
+            "industries.coverage_ratio",
+            "industries.is_fallback"
+          ]
+        },
+        {
+          "title": "准备三个视角要用的读数",
+          "instruction": "成交热度 = 成交额相对 20 日均量的倍数。扩散 = 市值加权站上 20 日线占比（字段名叫 di，含义以这里为准）。站上 20 日线占比为等权口径。相对动能为正表示相对表现在改善。简化象限按相对强度和相对动能的正负划分：都为正叫领先，强度为负动能为正叫改善，强度为正动能为负叫转弱，都为负叫落后；它和平台页面的轮动图口径不同，写的时候注明「简化象限」。扩散 5 日变化用板块序列里当日扩散减 5 个交易日前的扩散，没有序列时写「无此数据」。散户情绪、龙头反馈、当日强势股数这三项提示词里没有，一律视为缺失。",
+          "uses": [
+            "industries.amount_ratio_ma20",
+            "industries.di",
+            "industries.above_ma20_ratio",
+            "industries.rs_ratio",
+            "industries.rs_momentum",
+            "industry_series.di",
+            "industry_series.trade_date"
+          ]
+        },
+        {
+          "title": "资金视角（按顺序判断，命中第一条就停）",
+          "instruction": "第 1 条：成交热度不低于 2.0 倍且散户情绪过热，标「过热迹象」，写成交爆量和散户过热两点，并提示后续要看是否分化；散户情绪缺失时，只要成交热度不低于 2.0 倍也标「过热迹象」，注明散户情绪无此数据。第 2 条：成交热度不低于 1.5 倍，标「热度上升」，写资金热度上升但未到极端。第 3 条：成交热度低于 1.2 倍、散户情绪中性或恐慌、站上 20 日线占比不低于 0.4，标「资金平静」，写成交没有放大、站上 20 日线的成员仍有四成以上；散户情绪缺失时这一条不判断，直接看下一条。第 4 条：散户情绪恐慌且成交热度低于 1.5 倍，标「情绪低位」；散户情绪缺失时不判断。第 5 条：散户情绪缺失，标「观察」，写只能按成交热度描述，并写出热度读数。第 6 条：以上都不符合，标「中性」，写热度读数处在中间区。",
+          "uses": [
+            "industries.amount_ratio_ma20",
+            "industries.above_ma20_ratio"
+          ]
+        },
+        {
+          "title": "技术视角（按顺序判断，命中第一条就停）",
+          "instruction": "第 1 条：扩散不低于 0.6、站上 20 日线占比不低于 0.5、简化象限为领先或改善、相对动能不小于 0，标「结构偏强」，写多项结构指标同向。第 2 条：扩散不低于 0.5、站上 20 日线占比不低于 0.4、扩散 5 日变化不小于 0，标「结构未坏」，写结构没有走坏但也没有强化；扩散 5 日变化无此数据时这一条不判断。第 3 条：扩散低于 0.4、站上 20 日线占比低于 0.5、当日强势股数缺失或不超过 2 只，标「结构走弱迹象」，写扩散和站上 20 日线占比都偏低。第 4 条：以上都不符合，标「中性」，写出扩散和站上 20 日线占比的读数。",
+          "uses": [
+            "industries.di",
+            "industries.above_ma20_ratio",
+            "industries.rs_ratio",
+            "industries.rs_momentum",
+            "industry_series.di"
+          ]
+        },
+        {
+          "title": "风险视角（按顺序判断，命中第一条就停）",
+          "instruction": "第 1、2 条要用龙头反馈（近 20 日涨幅前三的成分股当日是否大跌：跌幅超过 7% 为风险，超过 5% 为预警），提示词里没有这项数据，写「龙头反馈无此数据」后跳过。第 3 条：简化象限为领先或改善且相对动能不小于 0，标「相对偏强」，写相对主基准走强。第 4 条：简化象限为转弱或落后且相对动能小于 0，标「相对走弱」，写相对表现在退潮。第 5 条：成交热度不低于 2.0 倍，标「成交过热」，写走势尚可但成交过热。第 6 条：以上都不符合，标「中性」。原规则第 3 到 5 条都要求龙头反馈正常，缺这项数据时在结论后注明「未核对龙头反馈」。",
+          "uses": [
+            "industries.rs_ratio",
+            "industries.rs_momentum",
+            "industries.amount_ratio_ma20"
+          ]
+        },
+        {
+          "title": "三视角合在一起看",
+          "instruction": "把每个行业的三个标签排在一起。三个视角同向（例如热度上升、结构偏强、相对偏强）时写「三视角一致」；互相矛盾（例如热度过热但结构走弱）时写「视角分歧」，并写出分歧点。只描述当日状态，不推断后面会怎么走。多个行业时，按「三视角一致」「视角分歧」「中性」分组列出，不排名次。",
+          "uses": []
+        },
+        {
+          "title": "放回市场背景",
+          "instruction": "如果给了市场总览，用一句话写当日全市场涨跌家数和成交额，说明这些行业是在普涨、普跌还是分化的市场里出现的这些特征。",
+          "uses": [
+            "market_overview.up_count",
+            "market_overview.down_count",
+            "market_overview.turnover_yi"
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "lens": "资金",
+          "order": 1,
+          "when": "成交热度 ≥ 2.0 且 散户情绪 = 过热",
+          "label": "过热迹象",
+          "needs": [
+            "retail_extreme"
+          ],
+          "fallback": "散户缺失时只看成交热度 ≥ 2.0"
+        },
+        {
+          "lens": "资金",
+          "order": 2,
+          "when": "成交热度 ≥ 1.5 或 热度分档为热、过热",
+          "label": "热度上升",
+          "needs": [
+            "trading_heat"
+          ],
+          "fallback": "热度分档不对外，只看倍数"
+        },
+        {
+          "lens": "资金",
+          "order": 3,
+          "when": "成交热度 < 1.2 且 散户情绪为中性或恐慌 且 站上 20 日线占比 ≥ 0.4",
+          "label": "资金平静",
+          "needs": [
+            "retail_extreme"
+          ],
+          "fallback": "散户缺失时不判断"
+        },
+        {
+          "lens": "资金",
+          "order": 4,
+          "when": "散户情绪 = 恐慌 且 成交热度 < 1.5",
+          "label": "情绪低位",
+          "needs": [
+            "retail_extreme"
+          ],
+          "fallback": "散户缺失时不判断"
+        },
+        {
+          "lens": "资金",
+          "order": 5,
+          "when": "散户情绪缺失",
+          "label": "观察",
+          "needs": [],
+          "fallback": ""
+        },
+        {
+          "lens": "资金",
+          "order": 6,
+          "when": "其余",
+          "label": "中性",
+          "needs": [],
+          "fallback": ""
+        },
+        {
+          "lens": "技术",
+          "order": 1,
+          "when": "扩散 ≥ 0.6 且 站上 20 日线占比 ≥ 0.5 且 象限为领先或改善 且 相对动能 ≥ 0",
+          "label": "结构偏强",
+          "needs": [
+            "rrg_quadrant"
+          ],
+          "fallback": "用简化象限"
+        },
+        {
+          "lens": "技术",
+          "order": 2,
+          "when": "扩散 ≥ 0.5 且 站上 20 日线占比 ≥ 0.4 且 扩散 5 日变化 ≥ 0",
+          "label": "结构未坏",
+          "needs": [
+            "diffusion_change"
+          ],
+          "fallback": "没有板块序列时不判断"
+        },
+        {
+          "lens": "技术",
+          "order": 3,
+          "when": "扩散 < 0.4 且 站上 20 日线占比 < 0.5 且（当日强势股数缺失或 ≤ 2）",
+          "label": "结构走弱迹象",
+          "needs": [],
+          "fallback": "强势股数缺失按原规则照常判断"
+        },
+        {
+          "lens": "技术",
+          "order": 4,
+          "when": "其余",
+          "label": "中性",
+          "needs": [],
+          "fallback": ""
+        },
+        {
+          "lens": "风险",
+          "order": 1,
+          "when": "龙头反馈 = 风险 或 负反馈数 ≥ 2",
+          "label": "龙头大跌",
+          "needs": [
+            "leader_feedback"
+          ],
+          "fallback": "缺失时跳过"
+        },
+        {
+          "lens": "风险",
+          "order": 2,
+          "when": "龙头反馈 = 预警 且 负反馈数 ≥ 1",
+          "label": "龙头预警",
+          "needs": [
+            "leader_feedback"
+          ],
+          "fallback": "缺失时跳过"
+        },
+        {
+          "lens": "风险",
+          "order": 3,
+          "when": "龙头反馈 = 正常 且 象限为领先或改善 且 相对动能 ≥ 0",
+          "label": "相对偏强",
+          "needs": [
+            "leader_feedback",
+            "rrg_quadrant"
+          ],
+          "fallback": "龙头缺失时注明未核对，用简化象限"
+        },
+        {
+          "lens": "风险",
+          "order": 4,
+          "when": "龙头反馈 = 正常 且 象限为转弱或落后 且 相对动能 < 0",
+          "label": "相对走弱",
+          "needs": [
+            "leader_feedback",
+            "rrg_quadrant"
+          ],
+          "fallback": "同上"
+        },
+        {
+          "lens": "风险",
+          "order": 5,
+          "when": "龙头反馈 = 正常 且 负反馈数 = 0 且 成交热度 ≥ 2.0",
+          "label": "成交过热",
+          "needs": [
+            "leader_feedback"
+          ],
+          "fallback": "龙头缺失时注明未核对"
+        },
+        {
+          "lens": "风险",
+          "order": 6,
+          "when": "其余",
+          "label": "中性",
+          "needs": [],
+          "fallback": ""
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话结论",
+          "content": "选定行业里三视角一致的有几个、分歧的有几个，各点名，并写数据日期。"
+        },
+        {
+          "title": "逐个行业三视角表",
+          "content": "每行一个行业：资金标签和热度读数、技术标签和扩散与站上 20 日线读数、风险标签和简化象限，最后一列写一致或分歧。"
+        },
+        {
+          "title": "分歧说明",
+          "content": "对视角分歧的行业，各用一两句写清哪两项读数方向相反。"
+        },
+        {
+          "title": "数据说明",
+          "content": "写明简化象限和平台轮动图口径不同，散户情绪、龙头反馈、当日强势股数无此数据，以及覆盖率不足的行业。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "industry_series"
+          ],
+          "text": "没有板块序列（VIP）时，扩散 5 日变化写「无此数据」，技术视角第 2 条不判断，直接看第 3 条。"
+        },
+        {
+          "blocks": [
+            "industries"
+          ],
+          "text": "没有行业截面时，这个方法论不能用，整段写「无行业数据，本方法论跳过」。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "简化象限按相对强度、相对动能的正负划分，和平台轮动图的象限口径不同（平台用同类板块里的标准分），2026-12-08 有超过七成行业两者不一致，不要拿简化象限去对照页面轮动图。",
+          "until": null,
+          "blocks": [
+            "industries"
+          ]
+        },
+        {
+          "text": "行业截面里一级、二级、三级行业混在一起，没有层级字段；全市场对比时要说明这一点。",
+          "until": null,
+          "blocks": [
+            "industries"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不把「结构偏强」「相对偏强」写成可以介入、值得关注、趋势会延续。",
+        "不把「过热迹象」「结构走弱迹象」写成要回避、该卖出、会下跌。"
+      ],
+      "source": {
+        "type": "self",
+        "based_on": "skills/trading-strategies/review_methodology/flow_crowding_sector.json、technical_structure_sector.json、risk_manager_sector.json（平台自写，2026-05 起）",
+        "note": "三套规则的条件顺序和阈值原样保留；stance 改成描述性标签；字段改成知数星耀网页返回的字段；不对外的字段列入对外需求 R1～R6。",
+        "license": null
+      },
+      "prompt_budget_chars": 2100
+    },
+    {
+      "id": "industry_rotation_four_dims",
+      "name": "行业轮动四维对照",
+      "summary": "把行业放在动量、资金、参与广度、估值四个维度上并排对照，找出维度同向和互相背离的行业。",
+      "targets": [
+        "market",
+        "industry"
+      ],
+      "periods": [
+        "day",
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        5,
+        20,
+        60
+      ],
+      "terms": [
+        "sector_return",
+        "relative_strength",
+        "rrg_quadrant",
+        "sector_flow",
+        "sector_amount",
+        "trading_heat",
+        "up_stock_ratio",
+        "above_ma20",
+        "new_high",
+        "diffusion"
+      ],
+      "data_blocks": {
+        "required": [
+          "industries"
+        ],
+        "optional": [
+          "industry_series",
+          "market_overview"
+        ]
+      },
+      "steps": [
+        {
+          "title": "确定范围",
+          "instruction": "用户选了行业就只看选定的行业；选的是全市场时，只看板块类型为行业板块的行，并说明一、二、三级行业混在一起。按用户选的周期取对应涨跌幅：今日看当日和 5 日，本周看 5 日和 20 日，本月看 20 日和 60 日。",
+          "uses": [
+            "industries.idx_type",
+            "industries.sector_name",
+            "industries.sector_return",
+            "industries.sector_return_5d",
+            "industries.sector_return_20d",
+            "industries.sector_return_60d"
+          ]
+        },
+        {
+          "title": "动量维度",
+          "instruction": "写出所选周期的涨跌幅，以及相对强度和相对动能。相对强度为正表示近 20 日跑赢主基准，相对动能为正表示这种相对表现在改善。按两者正负写出简化象限，并注明它不同于页面轮动图。",
+          "uses": [
+            "industries.sector_return_5d",
+            "industries.sector_return_20d",
+            "industries.sector_return_60d",
+            "industries.rs_ratio",
+            "industries.rs_momentum"
+          ]
+        },
+        {
+          "title": "资金维度",
+          "instruction": "写出 1 日、5 日、20 日资金净流入（订单流代理口径，不是真实机构资金），成交占全市场比例，以及成交额相对 20 日均量的倍数。资金方向和涨跌方向相反的，标「资金价格背离」。",
+          "uses": [
+            "industries.net_flow_1d",
+            "industries.net_flow_5d",
+            "industries.net_flow_20d",
+            "industries.market_amount_share",
+            "industries.amount_ratio_ma20",
+            "industries.sector_return"
+          ]
+        },
+        {
+          "title": "参与广度维度（代替景气维度）",
+          "instruction": "盈利景气数据提示词里没有，这一维改看上涨是不是普遍：上涨成员占比、站上 20 日线占比、二十日新高占比、扩散（市值加权站上 20 日线占比）。等权的站上占比高而市值加权的扩散低，说明上涨集中在小市值成员；反过来说明集中在大市值成员。",
+          "uses": [
+            "industries.up_stock_ratio",
+            "industries.above_ma20_ratio",
+            "industries.new_high_20d_ratio",
+            "industries.di"
+          ]
+        },
+        {
+          "title": "估值维度",
+          "instruction": "行业估值提示词里没有，这一维写「无此数据」，不要用涨跌幅代替估值。",
+          "uses": []
+        },
+        {
+          "title": "四维对照和归纳",
+          "instruction": "每个行业在三个有数据的维度上各写偏强、中间、偏弱（以所选行业之间的相对位置为准，并写出读数），再看是否同向。三维同为偏强的列为「多维同向偏强」，三维同为偏弱的列为「多维同向偏弱」，其余列为「维度分化」并写清哪一维不一致。只描述现状，不写哪个行业接下来会轮到。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话结论",
+          "content": "所选范围里多维同向偏强、同向偏弱、维度分化各有哪些行业，写数据日期和周期。"
+        },
+        {
+          "title": "四维对照表",
+          "content": "每行一个行业，列为动量（涨跌幅和简化象限）、资金（净流入和成交倍数）、参与广度（站上 20 日线占比和扩散）、估值（无此数据）。"
+        },
+        {
+          "title": "背离点",
+          "content": "列出资金价格背离、等权和市值加权广度背离的行业，每个一句话。"
+        },
+        {
+          "title": "数据说明",
+          "content": "写明简化象限口径、资金是订单流代理、估值维度缺数据、层级混在一起。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "industries"
+          ],
+          "text": "没有行业截面时，这个方法论不能用，整段写「无行业数据，本方法论跳过」。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "资金净流入是覆盖样本的订单流代理金额，不代表真实机构账户流入。",
+          "until": null,
+          "blocks": [
+            "industries"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不输出行业超配、低配、标配，也不写「建议关注」「可以布局」。",
+        "不写「下一个轮动方向」「接下来会轮到」这类预测。",
+        "不给行业打综合分或排名次。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「行业轮动分析」的四维比较思路",
+        "note": "用平台自己的话重写；景气维度改为参与广度（平台没有行业盈利景气数据），去掉超配和低配建议、景气度评分和排名。",
+        "license": null
+      },
+      "prompt_budget_chars": 1100
+    },
+    {
+      "id": "macro_cycle_industry_map",
+      "name": "宏观周期与行业表现对照",
+      "summary": "先按增长、通胀、货币信用三根支柱判断宏观所处阶段，再看当前行业实际表现和这个阶段是否吻合。",
+      "targets": [
+        "market",
+        "industry"
+      ],
+      "periods": [
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        20,
+        60
+      ],
+      "terms": [
+        "cn_macro",
+        "macro_event",
+        "sector_return",
+        "relative_strength"
+      ],
+      "data_blocks": {
+        "required": [
+          "macro"
+        ],
+        "optional": [
+          "industries",
+          "calendar"
+        ]
+      },
+      "steps": [
+        {
+          "title": "宏观仪表盘",
+          "instruction": "把中国宏观的每个指标写成一行：指标名、所属期、最新值、上期值、方向（比上期高、低或持平）。按三根支柱归类：增长看制造业和非制造业 PMI、GDP 同比；通胀看 CPI、PPI 同比，以及 CPI 减 PPI 的剪刀差；货币信用看 M2 同比和社融增量。就业、政策两根支柱提示词里没有数据，写「无此数据」。",
+          "uses": [
+            "macro.cn_macro.name",
+            "macro.cn_macro.period",
+            "macro.cn_macro.value",
+            "macro.cn_macro.prev",
+            "macro.cn_macro.unit"
+          ]
+        },
+        {
+          "title": "判断所处阶段",
+          "instruction": "按四个阶段对照：复苏期是增长企稳回升、通胀低位、信用放量；扩张期是增长稳健、通胀温和上行；滞胀或过热期是增长放缓、通胀上行；衰退期是增长下行、通胀回落。只有最新一期和上一期，方向判断只能说「本期相对上期」，不能说成趋势。三根支柱指向不一致时，写「阶段不明确」，并写出各自指向，不要硬套。",
+          "uses": [
+            "macro.cn_macro.value",
+            "macro.cn_macro.prev"
+          ]
+        },
+        {
+          "title": "什么数据会改变这个判断",
+          "instruction": "写出下一期哪些指标往哪个方向变化，会让阶段判断改变，例如 PMI 回到 50 以下。如果给了经济日历，列出这些指标下次的公布日期。这一步写的是判断依据，不是对数据的预测。",
+          "uses": [
+            "calendar.events.title",
+            "calendar.events.event_date",
+            "calendar.events.consensus_value"
+          ]
+        },
+        {
+          "title": "行业实际表现对照",
+          "instruction": "如果给了行业截面，写出近 20 日和近 60 日涨跌幅居前和居后的几个行业（只写名称和读数，不当作名单），再看这些行业和所判断的阶段是否吻合，例如复苏期周期类行业是否偏强、衰退期防御类行业是否偏强。吻合与否都只是对已发生表现的描述。地产链（地产、建材、家居、家电、银行）是 A 股最重要的联动链条，选了其中行业时写出它们是否同向。",
+          "uses": [
+            "industries.sector_name",
+            "industries.sector_return_20d",
+            "industries.sector_return_60d",
+            "industries.rs_ratio"
+          ]
+        },
+        {
+          "title": "谦逊原则",
+          "instruction": "宏观判断难度很高，政策对中国行业表现的影响往往大于经济数据本身，结论要写成「数据指向」而不是确定判断。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "宏观仪表盘",
+          "content": "三根支柱各自的指标、所属期、最新值、上期值和方向；就业和政策写无此数据。"
+        },
+        {
+          "title": "阶段判断",
+          "content": "数据指向哪个阶段，或者阶段不明确；各支柱的依据。"
+        },
+        {
+          "title": "改变判断的数据",
+          "content": "哪些指标怎样变化会改变阶段判断，以及下次公布日期。"
+        },
+        {
+          "title": "行业表现对照",
+          "content": "近 20 日、60 日居前居后的行业，和阶段是否吻合。"
+        },
+        {
+          "title": "数据说明",
+          "content": "宏观只有最新一期和上一期，各指标所属期可能不同。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "macro"
+          ],
+          "text": "没有宏观数据时，这个方法论不能用，整段写「无宏观数据，本方法论跳过」。"
+        },
+        {
+          "blocks": [
+            "industries"
+          ],
+          "text": "没有行业截面（免费用户）时，跳过「行业实际表现对照」一步，在报告里写「无行业数据，未做行业对照」。"
+        },
+        {
+          "blocks": [
+            "calendar"
+          ],
+          "text": "没有经济日历时，「改变判断的数据」一节只写指标和方向，不写公布日期。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "宏观数据来自小程序公开接口，每个指标只有最新一期和上一期，所属期不完全相同（例如 GDP 是季度、其余是月度），写的时候逐个注明所属期。",
+          "until": null,
+          "blocks": [
+            "macro"
+          ]
+        },
+        {
+          "text": "社融是当月增量，不是存量同比，不能和 M2 同比直接比大小。",
+          "until": null,
+          "blocks": [
+            "macro"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不输出行业超配、低配、标配，也不写「未来 6 到 12 个月哪些行业会跑赢」。",
+        "不列「这个阶段应该买的行业」。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "FinoGeeks Technology Ltd「行业轮动监控」（Apache-2.0，经问财 SkillHub 获得）的五大支柱、四阶段划分、失效条件和地产链联动思路",
+        "note": "保留支柱和阶段框架、改变判断的条件、地产链联动和谦逊原则；去掉超配、标配、低配信号和 6～12 个月跑赢跑输的预测；数据改成平台宏观接口。许可声明见 NOTICE.md。",
+        "license": "Apache-2.0"
+      },
+      "prompt_budget_chars": 1300
+    },
+    {
+      "id": "market_sentiment_temperature",
+      "name": "市场情绪温度",
+      "summary": "用成交、卖压、涨跌家数、涨停生态、衍生品五组读数给当日市场情绪定温，并检查这几组是否互相印证。",
+      "targets": [
+        "market"
+      ],
+      "periods": [
+        "day",
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        5,
+        20,
+        60
+      ],
+      "terms": [
+        "market_turnover",
+        "relative_turnover",
+        "participation_position",
+        "low_participation_streak",
+        "selling_pressure",
+        "breadth",
+        "up_turnover_share",
+        "limit_counts",
+        "short_feedback",
+        "derivatives",
+        "bottom_conditions"
+      ],
+      "data_blocks": {
+        "required": [
+          "market_overview"
+        ],
+        "optional": [
+          "participation",
+          "participation_history",
+          "breadth_history",
+          "limit_pool",
+          "themes"
+        ]
+      },
+      "steps": [
+        {
+          "title": "成交温度",
+          "instruction": "写出市场成交额、相对 20 日中位数的倍数、近 60 日和近 250 日成交分位。按近 60 日分位定档（经验阈值）：低于 10 为冰点，10 到 30 偏冷，30 到 70 中性，70 到 90 偏热，90 以上过热。近 60 日和近 250 日分位落在不同档时两个都写，说明短期和长期背景不同。低参与持续天数大于 0 时写出天数。",
+          "uses": [
+            "participation.participation_observation.total_amount_billion",
+            "participation.participation_observation.amount_ratio_20d",
+            "participation.participation_observation.participation_pctile_60d",
+            "participation.participation_observation.participation_pctile_250d",
+            "participation.participation_observation.low_participation_streak",
+            "participation_history.recent_position_pct"
+          ]
+        },
+        {
+          "title": "卖压",
+          "instruction": "写出主动卖出占比、卖压在近 20 日里的相对强度（分位），以及卖压 1 日变化和近 3 日趋势。变化为正表示卖压缓和，为负表示加重；近 3 日趋势是斜率，不是 3 日累计变化。",
+          "uses": [
+            "participation.participation_observation.active_sell_ratio",
+            "participation_history.selling_pressure_pct",
+            "participation.participation_observation.sell_pressure_change_1d",
+            "participation.participation_observation.sell_pressure_change_3d"
+          ]
+        },
+        {
+          "title": "涨跌家数和赚钱面",
+          "instruction": "写出上涨、下跌家数和上涨占比，以及上涨个股成交额占比。上涨占比高而上涨成交占比低，说明涨的多是小票、钱在跌的票上；反过来说明成交集中在上涨的票上。有近 60 日序列时，写出当日上涨占比在这段时间里处于什么位置。",
+          "uses": [
+            "market_overview.up_count",
+            "market_overview.down_count",
+            "market_overview.up_ratio",
+            "breadth_history.up_turnover_share",
+            "breadth_history.up_ratio"
+          ]
+        },
+        {
+          "title": "涨停生态",
+          "instruction": "写出涨停、炸板、跌停家数和炸板率，封板率、昨日首板今日平均表现、炸板回封率。涨停多、炸板率低、首板次日表现为正，说明短线情绪偏暖；炸板率高、首板次日表现为负、跌停增多，说明短线情绪偏冷。",
+          "uses": [
+            "limit_pool.limit_up_count",
+            "limit_pool.broken_board_count",
+            "limit_pool.limit_down_count",
+            "limit_pool.broken_board_rate",
+            "participation.limit_up_structure.seal_rate",
+            "participation.limit_up_structure.first_board_premium",
+            "participation.limit_up_structure.broken_repair_rate"
+          ]
+        },
+        {
+          "title": "衍生品",
+          "instruction": "写出各品种认沽认购比的 60 日标准分和基差的 60 日标准分。认沽认购比标准分高于 1 表示期权市场避险情绪明显高于常态（经验阈值）；基差标准分低于负 1 表示期货贴水明显深于常态。品种本来没有期货或期权的，写「该品种无此数据」。",
+          "uses": [
+            "participation.derivatives.instrument",
+            "participation.derivatives.pcr_zscore_60d",
+            "participation.derivatives.basis_zscore_60d",
+            "participation.derivatives.pcr_source_date",
+            "participation.derivatives.missing_reason"
+          ]
+        },
+        {
+          "title": "交叉验证和定温",
+          "instruction": "五组读数各写偏暖、中性、偏冷。成交温度和成交分位是同一个维度，不要算两票。三组以上同向时，给出当日情绪温度（冰点、偏冷、中性、偏热、过热）；分歧较大时写「情绪分化」并写出哪几组相反。底部条件观察值只作补充，说明哪几项达到阈值，不说成「见底」。",
+          "uses": [
+            "participation.bottom_conditions.conditions.label",
+            "participation.bottom_conditions.conditions.condition_label"
+          ]
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "情绪温度",
+          "content": "一句话写当日情绪温度或情绪分化，和数据日期。"
+        },
+        {
+          "title": "五组读数",
+          "content": "成交、卖压、涨跌家数、涨停生态、衍生品各一段，每段写读数和偏暖、中性、偏冷。"
+        },
+        {
+          "title": "印证与分歧",
+          "content": "哪些组同向，哪些组相反。"
+        },
+        {
+          "title": "周期对比",
+          "content": "本周或本月复盘时，写成交分位、上涨占比、炸板率在对比窗口里的变化方向。"
+        },
+        {
+          "title": "数据说明",
+          "content": "缺的组、非同日的数据。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "participation"
+          ],
+          "text": "没有参与度数据（免费用户）时，成交、卖压、衍生品三组写「无此数据」，只用涨跌家数和涨停生态两组，并说明温度判断只基于两组。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "总览里的全市场成交额和参与度里的市场成交额来源不同，可能有小差异，同一份复盘只引用一个。",
+          "until": null,
+          "blocks": [
+            "market_overview",
+            "participation"
+          ]
+        },
+        {
+          "text": "主动卖出占比是覆盖样本的代理口径，不代表全市场的真实主动卖出占比。",
+          "until": null,
+          "blocks": [
+            "participation"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不把冰点、过热写成「该抄底」「该离场」「分批建仓」「逐步减仓」。",
+        "不说「情绪见底」「即将反转」。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「市场情绪分析」的多指标定温思路；平台自写 skills/trading-strategies/review_metrics_playbook.md 的「市场体制」分析层和写作纪律",
+        "note": "温度分档和交叉验证用平台自己的字段重写；去掉恐慌贪婪指数的逆向买卖信号；北向资金、两融、舆情平台没有，已删去。",
+        "license": null
+      },
+      "prompt_budget_chars": 1200
+    },
+    {
+      "id": "short_term_ecology",
+      "name": "短线生态与过度反应",
+      "summary": "从连板梯队、炸板、题材集中度和开盘五分钟的延续与回落，看当天短线资金是追得动还是在兑现。",
+      "targets": [
+        "market",
+        "theme"
+      ],
+      "periods": [
+        "day",
+        "week"
+      ],
+      "compare_windows": [
+        5,
+        20
+      ],
+      "terms": [
+        "board_ladder",
+        "limit_counts",
+        "short_feedback",
+        "limit_theme",
+        "seal_time",
+        "open5"
+      ],
+      "data_blocks": {
+        "required": [
+          "themes"
+        ],
+        "optional": [
+          "limit_pool",
+          "participation",
+          "seal_time",
+          "open5"
+        ]
+      },
+      "steps": [
+        {
+          "title": "梯队高度",
+          "instruction": "写出各连板梯队的只数和最高板。和近 10 日的最高板比，写出高度是在抬升、持平还是下降。",
+          "uses": [
+            "themes.board_tiers.tier",
+            "themes.board_tiers.count",
+            "themes.history.max_ladder",
+            "themes.history.trade_date"
+          ]
+        },
+        {
+          "title": "封板质量",
+          "instruction": "写出涨停、炸板、跌停家数和炸板率，封板率、炸板回封率、昨日首板今日平均表现，和近 10 日炸板率比较。",
+          "uses": [
+            "themes.structure.limit_up_count",
+            "themes.structure.broken_board_count",
+            "themes.structure.limit_down_count",
+            "themes.structure.broken_board_rate",
+            "themes.history.broken_board_rate",
+            "participation.limit_up_structure.seal_rate",
+            "participation.limit_up_structure.broken_repair_rate",
+            "participation.limit_up_structure.first_board_premium"
+          ]
+        },
+        {
+          "title": "题材集中度",
+          "instruction": "写出涨停最集中的几个行业（涨停数、炸板数、最高板、平均涨幅）。涨停集中在一两个行业说明主线清晰；分散在很多行业、每个只有三五只，说明没有主线。如果给了封板时间分布，写出主要行业的涨停是集中在早盘还是午后，早盘封板占多数说明资金更坚决。",
+          "uses": [
+            "themes.themes.industry",
+            "themes.themes.up_count",
+            "themes.themes.broken_count",
+            "themes.themes.highest_tier",
+            "themes.themes.avg_return_pct",
+            "seal_time.themes.seal_time_buckets"
+          ]
+        },
+        {
+          "title": "开盘五分钟的延续和回落",
+          "instruction": "写出开盘五分钟正向占比、延续占比、过度反应占比。过度反应占比高，说明很多股票高开或冲高后回落，是追高被兑现的特征；延续占比高，说明开盘方向保持到了收盘。和近 20 日序列比较，写出所在位置。覆盖率只说明数据完整程度，不代表市场表现。",
+          "uses": [
+            "open5.open5.positive_open5_ratio",
+            "open5.open5.continuation_ratio",
+            "open5.open5.over_response_ratio",
+            "open5.open5.coverage_ratio",
+            "open5.open5_history.continuation_ratio",
+            "open5.open5_history.over_response_ratio"
+          ]
+        },
+        {
+          "title": "行为解读",
+          "instruction": "用过度反应和反应不足的框架归纳：梯队抬升、炸板率低、开盘延续占比高，是资金愿意接力；最高板下降、炸板率升高、过度反应占比高，是资金在兑现、追高容易被套。两类特征混在一起时写「分歧」。只描述当日已经发生的行为。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话结论",
+          "content": "当日短线是接力、兑现还是分歧，写数据日期。"
+        },
+        {
+          "title": "梯队和封板",
+          "content": "梯队、最高板、炸板率、封板质量，和近 10 日比较。"
+        },
+        {
+          "title": "题材集中度",
+          "content": "主要涨停行业及封板时间。"
+        },
+        {
+          "title": "开盘五分钟",
+          "content": "正向、延续、过度反应三个占比及近 20 日位置。"
+        },
+        {
+          "title": "数据说明",
+          "content": "缺的数据、开盘五分钟重算说明。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "open5"
+          ],
+          "text": "没有开盘五分钟数据（VIP）时，这一步写「无此数据」，行为解读只用梯队、封板和题材三组。"
+        },
+        {
+          "blocks": [
+            "seal_time"
+          ],
+          "text": "没有封板时间分布（VIP）时，题材集中度一步不写封板时间。"
+        },
+        {
+          "blocks": [
+            "themes"
+          ],
+          "text": "没有题材页数据（免费用户）时，梯队、题材写「无此数据」，只用涨跌停家数（limit_pool）写封板质量。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "这里的「题材」按涨停股所属行业归类，不是概念板块；只列当日涨停不少于 3 只的行业。",
+          "until": null,
+          "blocks": [
+            "themes"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不点名个股，不写个股名单。",
+        "不写「可以打板」「次日可以接力」「这个题材还能炒」。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「行为金融分析」的过度反应、反应不足和情绪周期框架；平台自写 review_metrics_playbook.md 中「短线情绪是否危险」的看法",
+        "note": "用平台的涨停生态和开盘五分钟数据重写；去掉量化策略和买卖信号部分。",
+        "license": null
+      },
+      "prompt_budget_chars": 900
+    },
+    {
+      "id": "macro_cycle_position",
+      "name": "宏观周期定位",
+      "summary": "按增长、通胀、货币、利率、汇率的顺序读最新一期宏观数据，写出中国和美国各自所处的周期位置和政策背景。",
+      "targets": [
+        "market"
+      ],
+      "periods": [
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        20
+      ],
+      "terms": [
+        "cn_macro",
+        "us_macro_rates",
+        "commodity_fx",
+        "macro_event"
+      ],
+      "data_blocks": {
+        "required": [
+          "macro"
+        ],
+        "optional": [
+          "calendar",
+          "global_markets"
+        ]
+      },
+      "steps": [
+        {
+          "title": "增长",
+          "instruction": "写出制造业 PMI、非制造业 PMI、GDP 同比的最新一期和上一期。PMI 以 50 为荣枯线：高于 50 为扩张，低于 50 为收缩，同时看比上期高还是低。",
+          "uses": [
+            "macro.cn_macro.name",
+            "macro.cn_macro.period",
+            "macro.cn_macro.value",
+            "macro.cn_macro.prev"
+          ]
+        },
+        {
+          "title": "通胀",
+          "instruction": "写出 CPI、PPI 同比和剪刀差（CPI 减 PPI）。PPI 回升而 CPI 平稳，通常是上游价格先动；剪刀差扩大说明下游利润空间相对改善。",
+          "uses": [
+            "macro.cn_macro.value",
+            "macro.cn_macro.prev"
+          ]
+        },
+        {
+          "title": "货币信用",
+          "instruction": "写出 M2 同比和社融当月增量，与上一期比较。社融是当月增量，不能和 M2 同比比大小。",
+          "uses": [
+            "macro.cn_macro.value",
+            "macro.cn_macro.prev",
+            "macro.cn_macro.unit"
+          ]
+        },
+        {
+          "title": "海外利率和汇率",
+          "instruction": "从美国宏观里写出 CPI、失业率、非农（写所属期），美债 10 年和 2 年收益率（以及两者之差）、联储目标利率上限（写数据日期），每项和上一期对比；利率没有近 20 日变化，不要编。10 年减 2 年为负表示收益率曲线倒挂。如果给了外围数据，写出美元兑人民币的最新值和近 20 日涨跌。",
+          "uses": [
+            "macro.us_macro.code",
+            "macro.us_macro.name",
+            "macro.us_macro.value",
+            "macro.us_macro.prev",
+            "macro.us_macro.period",
+            "macro.us_macro.date",
+            "global_markets.commodity_fx.name",
+            "global_markets.commodity_fx.close",
+            "global_markets.commodity_fx.change_20d_pct"
+          ]
+        },
+        {
+          "title": "政策和事件背景",
+          "instruction": "如果给了经济日历，列出近期已公布的重要数据（公布值和预期值的差）和接下来一周的央行、重要数据事件。预期值是第三方发布的，不是平台预测。",
+          "uses": [
+            "calendar.events.event_date",
+            "calendar.events.country",
+            "calendar.events.title",
+            "calendar.events.actual_value",
+            "calendar.events.consensus_value",
+            "calendar.events.publication_status"
+          ]
+        },
+        {
+          "title": "定位",
+          "instruction": "分别写中国和美国：增长在扩张还是收缩、通胀在升还是降、货币和利率环境偏松还是偏紧。各项指向不一致时写出分歧，不强行给一个结论。只有最新一期和上一期，只能说「本期相对上期」。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话定位",
+          "content": "中国和美国各一句，写清依据指标的所属期。"
+        },
+        {
+          "title": "中国：增长、通胀、货币信用",
+          "content": "每项写最新值、上期值、方向。"
+        },
+        {
+          "title": "海外：美国宏观、利率、汇率",
+          "content": "每项写最新值、上期值、方向，曲线是否倒挂。"
+        },
+        {
+          "title": "近期和未来一周事件",
+          "content": "已公布数据和预期的差，接下来的重要事件。"
+        },
+        {
+          "title": "数据说明",
+          "content": "各指标所属期，只有最新两期。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "macro"
+          ],
+          "text": "没有宏观数据时，这个方法论不能用，整段写「无宏观数据，本方法论跳过」。"
+        },
+        {
+          "blocks": [
+            "calendar"
+          ],
+          "text": "没有经济日历时，「政策和事件背景」一步写「无此数据」。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "宏观数据来自小程序公开接口，每个指标只有最新一期和上一期；美国数据的上期值是同一条公布记录里的前值，可能已被修正。",
+          "until": null,
+          "blocks": [
+            "macro"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不输出大类资产超配、低配或配置比例。",
+        "不写「降息后 A 股会涨」这类因果预测。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「宏观周期分析」的周期定位顺序",
+        "note": "按平台宏观接口实际提供的指标重写；去掉大类资产配置倾向。",
+        "license": null
+      },
+      "prompt_budget_chars": 1100
+    },
+    {
+      "id": "global_transmission",
+      "name": "外围市场传导",
+      "summary": "按外围股市、美股行业主题、商品汇率、海外利率的顺序，看隔夜外围变化，再对照 A 股当日表现是否同向。",
+      "targets": [
+        "market",
+        "industry"
+      ],
+      "periods": [
+        "day",
+        "week"
+      ],
+      "compare_windows": [
+        20
+      ],
+      "terms": [
+        "global_index",
+        "us_sector_theme",
+        "commodity_fx",
+        "us_macro_rates",
+        "macro_event",
+        "sector_return"
+      ],
+      "data_blocks": {
+        "required": [
+          "global_markets"
+        ],
+        "optional": [
+          "macro",
+          "market_overview",
+          "industries",
+          "calendar"
+        ]
+      },
+      "steps": [
+        {
+          "title": "外围股市",
+          "instruction": "按美股、港股、日韩分组写出各指数的数据日期、当日涨跌和近 20 日涨跌。各市场交易日不同，日期不一致时逐个写明。",
+          "uses": [
+            "global_markets.global_index.name",
+            "global_markets.global_index.market",
+            "global_markets.global_index.date",
+            "global_markets.global_index.change_pct",
+            "global_markets.global_index.change_20d_pct",
+            "global_markets.global_trend.close"
+          ]
+        },
+        {
+          "title": "美股行业和主题",
+          "instruction": "写出当日涨跌居前和居后的几个美股行业 ETF、主题 ETF，以及近 20 日的方向。它们是用 ETF 价格近似行业表现。",
+          "uses": [
+            "global_markets.us_sector_etf.name",
+            "global_markets.us_sector_etf.change_pct",
+            "global_markets.us_sector_etf.change_20d_pct",
+            "global_markets.us_theme_etf.name",
+            "global_markets.us_theme_etf.change_pct",
+            "global_markets.us_theme_etf.change_20d_pct"
+          ]
+        },
+        {
+          "title": "商品和汇率",
+          "instruction": "写出黄金、白银、铜、铝、原油、上海金的最新价和涨跌，美元兑人民币的最新值和近 20 日涨跌。",
+          "uses": [
+            "global_markets.commodity_fx.name",
+            "global_markets.commodity_fx.date",
+            "global_markets.commodity_fx.close",
+            "global_markets.commodity_fx.change_pct",
+            "global_markets.commodity_fx.change_20d_pct"
+          ]
+        },
+        {
+          "title": "海外利率和事件",
+          "instruction": "如果给了宏观数据，写出美债 10 年、2 年收益率和联储目标利率。如果给了经济日历，写出隔夜已公布的海外重要数据（公布值和预期值）。",
+          "uses": [
+            "macro.us_macro.code",
+            "macro.us_macro.value",
+            "macro.us_macro.prev",
+            "calendar.events.country",
+            "calendar.events.title",
+            "calendar.events.actual_value",
+            "calendar.events.consensus_value"
+          ]
+        },
+        {
+          "title": "对照 A 股",
+          "instruction": "把外围的方向和 A 股当日的指数涨跌、涨跌家数放在一起：同向时写「和外围同向」，反向时写「走出独立行情」。选了行业时，对照美股同类行业（例如半导体、能源、金融）和 A 股对应行业的当日涨跌是否同向。这是对已发生走势的对照，不说成因果。",
+          "uses": [
+            "market_overview.index_change_pct",
+            "market_overview.up_count",
+            "market_overview.down_count",
+            "industries.sector_name",
+            "industries.sector_return"
+          ]
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话结论",
+          "content": "外围整体方向，以及 A 股和外围是否同向，写各自的数据日期。"
+        },
+        {
+          "title": "外围股市",
+          "content": "分美股、港股、日韩。"
+        },
+        {
+          "title": "美股行业和主题",
+          "content": "居前居后的行业和主题。"
+        },
+        {
+          "title": "商品、汇率、利率",
+          "content": "各品种最新值和涨跌。"
+        },
+        {
+          "title": "A 股对照",
+          "content": "同向或独立，对应行业的对照。"
+        },
+        {
+          "title": "数据说明",
+          "content": "各市场日期不同，只有最新一天。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "global_markets"
+          ],
+          "text": "没有外围数据时，这个方法论不能用，整段写「无外围数据，本方法论跳过」。"
+        },
+        {
+          "blocks": [
+            "macro"
+          ],
+          "text": "没有宏观数据时，海外利率写「无此数据」。"
+        },
+        {
+          "blocks": [
+            "industries"
+          ],
+          "text": "没有行业截面时，只做指数层面的对照，不做行业对照。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "外围数据来自小程序公开接口，只有最新一天（指数另有近 20 个交易日收盘），做本周复盘时只能用近 20 日涨跌近似，不能逐日对比。",
+          "until": null,
+          "blocks": [
+            "global_markets"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不写「外围大涨，A 股明天会跟涨」这类预测。",
+        "不输出跨资产配置或商品方向建议。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「全球宏观分析框架」的跨市场传导顺序",
+        "note": "用平台外围数据重写；资本流动、地缘政治打分平台没有数据，已删去；去掉跨资产信号。",
+        "license": null
+      },
+      "prompt_budget_chars": 900
+    },
+    {
+      "id": "event_calendar_review",
+      "name": "事件日历复盘与前瞻",
+      "summary": "回看已公布事件的公布值和预期差，列出接下来的事件和解禁排期，只整理事实，不判断影响方向。",
+      "targets": [
+        "market"
+      ],
+      "periods": [
+        "day",
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        5,
+        20
+      ],
+      "terms": [
+        "macro_event",
+        "share_unlock"
+      ],
+      "data_blocks": {
+        "required": [
+          "calendar"
+        ],
+        "optional": [
+          "market_overview"
+        ]
+      },
+      "steps": [
+        {
+          "title": "已公布的事件",
+          "instruction": "按日期列出复盘周期内已公布的事件：国家、标题、所属期、前值、预期值、公布值。公布值和预期值单位相同时，写出两者的差（公布值减预期值），并写「高于预期」「低于预期」或「符合预期」。来源没有给预期的，写「无预期值」。",
+          "uses": [
+            "calendar.events.event_date",
+            "calendar.events.country",
+            "calendar.events.title",
+            "calendar.events.period",
+            "calendar.events.previous_value",
+            "calendar.events.consensus_value",
+            "calendar.events.actual_value",
+            "calendar.events.unit",
+            "calendar.events.publication_status"
+          ]
+        },
+        {
+          "title": "过了时间还没给值的事件",
+          "instruction": "公布状态为已过时间但来源没给公布值的事件单独列出，写「来源未给公布值」，不要猜数值。",
+          "uses": [
+            "calendar.events.publication_status",
+            "calendar.events.title"
+          ]
+        },
+        {
+          "title": "接下来的事件",
+          "instruction": "列出接下来 7 天（月度复盘用 14 天）待公布的事件，写日期、时间（来源没给时间写「待定」）、国家、标题、前值、预期值。来源重要性有星级的写出星级。",
+          "uses": [
+            "calendar.events.event_date",
+            "calendar.events.event_time",
+            "calendar.events.country",
+            "calendar.events.title",
+            "calendar.events.previous_value",
+            "calendar.events.consensus_value",
+            "calendar.events.source_importance"
+          ]
+        },
+        {
+          "title": "解禁排期",
+          "instruction": "如果给了解禁数据，列出复盘周期内已解禁和接下来待解禁的日期、解禁只数、参考市值，并写明参考市值按哪一天的收盘价估算。只写合计，不点名个股。",
+          "uses": [
+            "calendar.share_unlock.event_date",
+            "calendar.share_unlock.stock_count",
+            "calendar.share_unlock.total_float_value_ref",
+            "calendar.share_unlock.ref_close_date",
+            "calendar.share_unlock.publication_status_label"
+          ]
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "已公布事件表",
+          "content": "日期、事件、前值、预期、公布值、和预期的差。"
+        },
+        {
+          "title": "未给值的事件",
+          "content": "来源未给公布值的事件。"
+        },
+        {
+          "title": "接下来的事件表",
+          "content": "日期、时间、事件、前值、预期。"
+        },
+        {
+          "title": "解禁排期",
+          "content": "日期、只数、参考市值合计。"
+        },
+        {
+          "title": "数据说明",
+          "content": "预期值来源、同名重复事件的处理。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "calendar"
+          ],
+          "text": "没有日历数据时，这个方法论不能用，整段写「无日历数据，本方法论跳过」。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "预期值是第三方发布的一致预期，不是平台预测。",
+          "until": null,
+          "blocks": [
+            "calendar"
+          ]
+        },
+        {
+          "text": "解禁参考市值 = 解禁股数 × 参考日收盘价，不代表解禁日实际市值；数据源撤销或改期的旧记录可能仍在结果里。",
+          "until": null,
+          "blocks": [
+            "calendar"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不写「事件前提前布局」「解禁前回避」。",
+        "不判断事件会让市场涨还是跌。",
+        "不点名解禁个股。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「催化剂日历」的事件排期思路",
+        "note": "用平台日历和解禁数据重写；去掉事件前布局。",
+        "license": null
+      },
+      "prompt_budget_chars": 800
+    },
+    {
+      "id": "post_close_brief",
+      "name": "盘后要点纪要",
+      "summary": "一份 300 字左右的盘后纪要格式：先结论，再分市场、行业、短线、外围和事件几段，每段两三句，句句带数。",
+      "targets": [
+        "market"
+      ],
+      "periods": [
+        "day"
+      ],
+      "compare_windows": [
+        5
+      ],
+      "terms": [
+        "breadth",
+        "market_turnover",
+        "index_level",
+        "limit_counts",
+        "board_ladder",
+        "sector_return",
+        "global_index",
+        "macro_event"
+      ],
+      "data_blocks": {
+        "required": [
+          "market_overview"
+        ],
+        "optional": [
+          "breadth_history",
+          "limit_pool",
+          "industries",
+          "themes",
+          "global_markets",
+          "calendar",
+          "index_history"
+        ]
+      },
+      "steps": [
+        {
+          "title": "结论先行",
+          "instruction": "第一句写当日市场的整体特征（普涨、普跌、分化、缩量、放量），带上指数涨跌、上涨下跌家数、成交额和数据日期。",
+          "uses": [
+            "market_overview.index_code",
+            "market_overview.index_change_pct",
+            "market_overview.up_count",
+            "market_overview.down_count",
+            "market_overview.turnover_yi",
+            "index_history.close"
+          ]
+        },
+        {
+          "title": "市场",
+          "instruction": "两三句：成交额和近 5 日比是放大还是缩小，上涨个股成交额占比，涨停、跌停、炸板率。",
+          "uses": [
+            "breadth_history.turnover_yi",
+            "breadth_history.up_turnover_share",
+            "limit_pool.limit_up_count",
+            "limit_pool.limit_down_count",
+            "limit_pool.broken_board_rate"
+          ]
+        },
+        {
+          "title": "行业",
+          "instruction": "两三句：当日涨幅居前和居后的三个行业及涨跌幅，成交额居前的行业。只写板块，不写个股。",
+          "uses": [
+            "industries.sector_name",
+            "industries.sector_return",
+            "industries.amount"
+          ]
+        },
+        {
+          "title": "短线",
+          "instruction": "一两句：最高板、涨停最集中的行业。",
+          "uses": [
+            "themes.board_tiers.tier",
+            "themes.board_tiers.count",
+            "themes.themes.industry",
+            "themes.themes.up_count"
+          ]
+        },
+        {
+          "title": "外围和事件",
+          "instruction": "一两句：外围主要指数的方向（写数据日期），明天和本周的重要事件。",
+          "uses": [
+            "global_markets.global_index.name",
+            "global_markets.global_index.change_pct",
+            "global_markets.global_index.date",
+            "calendar.events.event_date",
+            "calendar.events.title"
+          ]
+        },
+        {
+          "title": "格式要求",
+          "instruction": "全文简短，每段不超过三句，句句有数字和日期；按用户选的长度调整，简报约 300 字。没有数据的段落整段写「无此数据」一句即可，不展开。不写交易想法，不写操作建议。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "结论",
+          "content": "一句话。"
+        },
+        {
+          "title": "市场",
+          "content": "两三句。"
+        },
+        {
+          "title": "行业",
+          "content": "两三句。"
+        },
+        {
+          "title": "短线",
+          "content": "一两句。"
+        },
+        {
+          "title": "外围和事件",
+          "content": "一两句。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "industries",
+            "themes"
+          ],
+          "text": "免费用户没有行业和题材数据时，行业、短线两段写「无此数据」。"
+        }
+      ],
+      "data_notes": [],
+      "forbidden": [
+        "不写交易想法、覆盖个股、目标价。",
+        "不写「明日关注某某方向」这类方向性提示。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「晨会纪要」的简短、分段、可读的写作格式",
+        "note": "改成盘后纪要，用平台数据重写；去掉交易想法、覆盖股票和目标价。",
+        "license": null
+      },
+      "prompt_budget_chars": 700
+    },
+    {
+      "id": "limit_rules_context",
+      "name": "涨跌停规则背景",
+      "summary": "给模型补上 A 股涨跌停和新股规则，避免把制度造成的现象当成情绪变化来解读。",
+      "targets": [
+        "market",
+        "theme"
+      ],
+      "periods": [
+        "day",
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        5,
+        20
+      ],
+      "terms": [
+        "limit_counts",
+        "board_ladder",
+        "limit_theme"
+      ],
+      "data_blocks": {
+        "required": [
+          "limit_pool"
+        ],
+        "optional": [
+          "themes"
+        ]
+      },
+      "steps": [
+        {
+          "title": "规则要点",
+          "instruction": "解读涨跌停数据前先按下面的规则核对：沪深主板涨跌幅限制为 10%，主板风险警示股（ST、*ST）为 5%；创业板、科创板为 20%；北交所为 30%。新股上市后前 5 个交易日不设涨跌幅限制（主板、创业板、科创板均如此），这几天不会出现在涨跌停统计里。平台的涨跌停统计只含沪深 A 股，不含北交所。",
+          "uses": []
+        },
+        {
+          "title": "用规则核对数据",
+          "instruction": "写出当日涨停、跌停、炸板家数和梯队。如果涨停集中在创业板、科创板所属的行业，说明这些涨停的涨幅是 20%，和主板 10% 的涨停不可直接比较强弱。ST 股的 5% 涨停占比较高时，要说明它们对涨停家数的影响。题材里的平均涨幅混合了 10% 和 20% 两种涨停。",
+          "uses": [
+            "limit_pool.limit_up_count",
+            "limit_pool.limit_down_count",
+            "limit_pool.broken_board_count",
+            "themes.board_tiers.tier",
+            "themes.board_tiers.count",
+            "themes.themes.industry",
+            "themes.themes.avg_return_pct"
+          ]
+        },
+        {
+          "title": "常见误读",
+          "instruction": "以下情况不要解读成情绪变化：新股上市前 5 日的大涨大跌；节假日前后成交和涨停数的季节性变化；数据源事后修订造成梯队计数和名单数短暂不一致。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "规则背景",
+          "content": "一段，按上面规则要点。"
+        },
+        {
+          "title": "当日数据核对",
+          "content": "涨跌停家数、梯队，哪些读数受制度影响。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "themes"
+          ],
+          "text": "没有题材页数据时，只用涨跌停家数核对，不写行业分布。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "规则按 2026-12 的沪深北交易所现行规则整理；交易所调整规则后要更新。",
+          "until": null,
+          "blocks": []
+        }
+      ],
+      "forbidden": [
+        "不写「20% 涨停的票弹性更大，更值得参与」这类引导。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「金融监管知识库」中 A 股涨跌停和退市部分",
+        "note": "只保留和复盘解读有关的 A 股规则，用平台自己的话重写；港股、美股、加密部分删去。",
+        "license": null
+      },
+      "prompt_budget_chars": 600
+    },
+    {
+      "id": "valuation_compensation",
+      "name": "估值与股债收益差",
+      "summary": "用股债收益差的历史分位、全市场市盈率中位数和破净占比，写出当前市场估值处在历史什么位置。",
+      "targets": [
+        "market"
+      ],
+      "periods": [
+        "day",
+        "week",
+        "month"
+      ],
+      "compare_windows": [
+        20,
+        60
+      ],
+      "terms": [
+        "erp",
+        "market_pe",
+        "index_level"
+      ],
+      "data_blocks": {
+        "required": [
+          "participation"
+        ],
+        "optional": [
+          "compensation_history",
+          "index_history"
+        ]
+      },
+      "steps": [
+        {
+          "title": "股债收益差",
+          "instruction": "写出股债收益差（沪深 300 盈利收益率减十年期国债收益率）、十年期国债收益率、近 20 日变化，以及在近一年、近三年、近五年里的分位。分位越高表示股票相对债券的补偿越厚。三个窗口的分位落在不同位置时都写出来，说明短期和长期背景不同。",
+          "uses": [
+            "participation.erp.erp_value_pct",
+            "participation.erp.yield_10y",
+            "participation.erp.erp_change_20d_pct",
+            "participation.erp.erp_percentile_252d",
+            "participation.erp.erp_percentile_3y",
+            "participation.erp.erp_percentile_5y"
+          ]
+        },
+        {
+          "title": "补偿变化来自哪一端",
+          "instruction": "股债收益差变化可能来自股票端（盈利收益率变化，即估值变化）或利率端（国债收益率变化）。对比盈利收益率和国债收益率各自的变化，写出主要来自哪一端。有近 60 日补偿序列时，写出走势方向。",
+          "uses": [
+            "participation.erp.earnings_yield",
+            "participation.erp.yield_10y",
+            "compensation_history.compensation_pct",
+            "compensation_history.date"
+          ]
+        },
+        {
+          "title": "全市场估值",
+          "instruction": "写出全市场市盈率中位数和近 90 日中位数，以及破净占比。市盈率中位数高于近 90 日说明估值抬升；破净占比高说明低估值股票多。",
+          "uses": [
+            "participation.valuation.current_pe_median",
+            "participation.valuation.hist_90d_pe_median",
+            "participation.valuation.break_ratio_pct"
+          ]
+        },
+        {
+          "title": "指数估值走势",
+          "instruction": "如果给了指数历史，写出主要指数近 60 日市盈率的起点、终点和变化方向。",
+          "uses": [
+            "index_history.index_code",
+            "index_history.date",
+            "index_history.valuation"
+          ]
+        },
+        {
+          "title": "归纳",
+          "instruction": "用一两句写当前估值在历史中的位置（偏低、中间、偏高），并说明这是估值背景，不是收益预测，估值偏低不等于会上涨。",
+          "uses": []
+        }
+      ],
+      "output_sections": [
+        {
+          "title": "一句话结论",
+          "content": "估值在历史中的位置和数据日期。"
+        },
+        {
+          "title": "股债收益差",
+          "content": "数值、三个窗口分位、变化来自哪一端。"
+        },
+        {
+          "title": "全市场估值",
+          "content": "市盈率中位数、破净占比。"
+        },
+        {
+          "title": "指数估值走势",
+          "content": "主要指数近 60 日市盈率变化。"
+        },
+        {
+          "title": "数据说明",
+          "content": "两个口径的股债收益差不能混用；国债利率可能滞后。"
+        }
+      ],
+      "missing_data": [
+        {
+          "blocks": [
+            "participation"
+          ],
+          "text": "没有参与度数据（免费用户）时，股债收益差和全市场估值写「无此数据」，只用指数历史写市盈率走势。"
+        }
+      ],
+      "data_notes": [
+        {
+          "text": "参与度页的股债收益差（估值过滤口径）和补偿历史序列（补偿表口径）来源不同，数值会有差异，同一句话里不要混用。",
+          "until": null,
+          "blocks": [
+            "participation",
+            "compensation_history"
+          ]
+        },
+        {
+          "text": "指数在 5 年估值里的位置、距一年高点回撤目前不在复盘工作台的数据块里。",
+          "until": null,
+          "blocks": [
+            "index_history"
+          ]
+        }
+      ],
+      "forbidden": [
+        "不写「估值低，可以买」「估值高，该卖」。",
+        "不写「股债收益差高，未来收益会更好」这类预测。"
+      ],
+      "source": {
+        "type": "derived",
+        "based_on": "问财 SkillHub 第三方技能「估值模型方法论」里市场层面的部分；平台自写 review_metrics_playbook.md 中「市场贵不贵」的读法和写作纪律第 4 条",
+        "note": "只保留市场层面的估值读法，用平台字段重写；个股 DCF、买卖区间删去。",
+        "license": null
+      },
+      "prompt_budget_chars": 800
+    }
+  ]
+}
