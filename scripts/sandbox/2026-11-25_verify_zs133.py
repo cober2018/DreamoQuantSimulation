@@ -183,6 +183,39 @@ def unit_checks():
               and down[0]["stocks"][0]["last_seal_time"] is None, down)
         check("最高连板用中台给的实际连板数，历史行同样",
               out["data"]["structure"]["max_limit_times"] == 5 and out["data"]["history"][-1]["max_limit_times"] == 5)
+
+        # 12-08：历史行缺 max_limit_times（中台历史视图尚未逐日给，12-08 实测 11-23..12-04 全空）时，
+        # 按日调 current 视图补真实最高连板——粗分档「高板」会把 5 连板吞成「4 板及以上」（12-08 用户报：12-01 实际 5 连板）
+        def hist_no_max(params):
+            fields = params.get("fields", "")
+            view = params.get("view")
+            if view == "history":
+                if "max_limit_times" in fields:
+                    return FetchResult(rows=[{"trade_date": "2026-12-03", "tier_counts": [{"tier": "高板", "count": 2}],
+                                              "broken_board_count": 0, "limit_down_count": 0},
+                                             {"trade_date": "2026-12-04", "tier_counts": [{"tier": "高板", "count": 1}],
+                                              "broken_board_count": 0, "limit_down_count": 1}],
+                                       meta={"trade_date": "2026-12-04"})
+                return FetchResult(rows=[{"trade_date": "2026-12-03", "tier_counts": [{"tier": "首板", "count": 2}],
+                                          "broken_board_count": 0, "limit_down_count": 0}], meta={"trade_date": "2026-12-04"})
+            if view == "current":
+                # 按日补查（fields 只有 max_limit_times）返回当日真实最高连板
+                day = params.get("trade_date")
+                real = {"2026-12-03": 6, "2026-12-04": 3}.get(day)
+                return FetchResult(rows=[{"trade_date": day, "max_limit_times": real}], meta={"trade_date": day})
+            return FetchResult(rows=[], meta={"trade_date": params.get("trade_date")})
+        up = FakeUp({pm.THEMES: FetchResult(rows=[{"theme": "塑料", "up_count": 3}], meta={"trade_date": DAY}),
+                     pm.LADDER: FetchResult(rows=[{"tier": "高板", "count": 2}], meta={"trade_date": DAY}),
+                     pm.POOL_CURRENT: hist_no_max, pm.POOL_HISTORY: hist_no_max})
+        out = await pm.themes(up, "2026-12-04")
+        hist_out = out["data"]["history"]
+        got = {h["trade_date"]: h["max_limit_times"] for h in hist_out}
+        check("历史行缺最高连板时按日向 current 视图补真实值（12-03 实际 6 连板、12-04 实际 3 连板，不再被「高板」吞成 4）",
+              got.get("2026-12-03") == 6 and got.get("2026-12-04") == 3, got)
+        check("current 视图按日补查的次数与缺值天数一致（不多打）",
+              sum(1 for c in up.calls if c[0] == pm.POOL_CURRENT[0] and c[1].get("view") == "current"
+                  and "max_limit_times" in (c[1].get("fields") or "") and "limit_times_counts" not in (c[1].get("fields") or "")) == 2,
+              len(up.calls))
     asyncio.run(run())
 
 
