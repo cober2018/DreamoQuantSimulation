@@ -97,6 +97,19 @@ export function Component() {
     catch { toast.error('复制没有成功，请手动选中预览里的文字复制') }
   }
 
+  const actions = (
+    <div className="flex gap-2">
+      <button type="button" onClick={load} disabled={loading || !c.blockIds.length || !canGenerate}
+        className="h-9 rounded-md border px-3 text-sm hover:bg-surface-hover disabled:opacity-50">
+        {loading ? '取数中…' : '取今日数据'}
+      </button>
+      <button type="button" onClick={copy} disabled={!canGenerate}
+        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm text-primary-foreground disabled:opacity-50">
+        {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '已复制' : '复制提示词'}
+      </button>
+    </div>
+  )
+
   return (
     <section>
       <PageHead title="复盘工作台" sub="按步骤选好复盘对象、方法和数据，生成一段提示词，复制到你常用的大模型里，得到一份有数据依据的盘后复盘。" />
@@ -167,18 +180,7 @@ export function Component() {
 
         <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
           <Panel title="提示词预览" hint={`约 ${est.chars.toLocaleString('zh-CN')} 字${est.tooLong ? '，偏长，部分模型可能放不下，可以减少数据块或改成简报' : ''}`}
-            action={
-              <div className="flex gap-2">
-                <button type="button" onClick={load} disabled={loading || !c.blockIds.length || !canGenerate}
-                  className="h-9 rounded-md border px-3 text-sm hover:bg-surface-hover disabled:opacity-50">
-                  {loading ? '取数中…' : '取今日数据'}
-                </button>
-                <button type="button" onClick={copy} disabled={!canGenerate}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm text-primary-foreground disabled:opacity-50">
-                  {copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '已复制' : '复制提示词'}
-                </button>
-              </div>
-            }>
+            action={actions}>
             {!canGenerate && (
               <p className="mb-3 rounded-md bg-accent px-3 py-2 text-sm text-ink-2">生成提示词需要 {minRole(GENERATE_PERM)}。你可以先看看页面和下面的示例。</p>
             )}
@@ -191,6 +193,11 @@ export function Component() {
             <p className="text-sm text-ink-3">示例待补：方法论包第一版交付后，用一个历史交易日生成，并标明数据日期。</p>
           </Panel>
         </div>
+      </div>
+      {/* 窄屏上预览在所有节点下面：取数和复制固定在底部，不用翻到最后 */}
+      <div className="sticky bottom-0 z-10 mt-4 flex items-center justify-between gap-3 border-t bg-background/95 py-3 backdrop-blur xl:hidden">
+        <span className="text-xs text-ink-3">约 {est.chars.toLocaleString('zh-CN')} 字</span>
+        {actions}
       </div>
       <Disclaimer />
     </section>

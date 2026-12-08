@@ -11,6 +11,7 @@ import { HaloSegmented } from '@/components/fx/halo-segmented'
 import { Button } from '@/components/ui/button'
 import { PRICING_BUTTONS, PRICING_EXTRAS } from '@/intro/content'
 import { useSession } from '@/lib/auth'
+import { REVIEW_ENTRY_OPEN } from '@/review/entry'
 
 interface Plan { name: string; role: string; role_label: string; duration_days: number; price_cents: number; note: string
   per_month_cents: number | null; save_cents: number | null; save_pct: number | null }
@@ -133,6 +134,7 @@ export function Component() {
 
           <ul className="mx-auto mt-[var(--s-7)] max-w-[46em] list-disc space-y-1.5 pl-5 text-[length:var(--fs-sm)] leading-[var(--lh-base)] text-ink-3">
             <li>这里只提供市场数据和历史统计，不构成投资建议。</li>
+            {REVIEW_ENTRY_OPEN && <li>复盘工作台（按步骤生成一段带当日数据的提示词，复制到你常用的大模型里做盘后复盘）：会员可用。</li>}
             <li>购买和退款规则见<Link to="/terms" className="text-primary underline-offset-4 hover:underline">《用户协议》</Link>。</li>
             <li>订单、退款、发票问题：{data.service_wechat ? `微信服务号「${data.service_wechat}」或 ` : ''}business@dreamotech.cn。</li>
           </ul>

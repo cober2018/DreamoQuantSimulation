@@ -214,7 +214,18 @@ def verify_page():
     page = (WEB / "pages/Review.tsx").read_text(encoding="utf-8")
     snap = (REVIEW / "snapshot.ts").read_text(encoding="utf-8")
     check("5a 路由 /review 已注册，在登录后的 AppShell 里", "path: '/review'" in router and "public: true" not in router.split("path: '/review'")[1].split("\n")[0])
-    check("5b 侧栏有「复盘工作台」入口", "to=\"/review\"" in shell and "复盘工作台" in shell)
+    # 入口开关（12-09 隐藏发布）：关着时侧栏、价格页（含预渲染）都不出现；开了以后两边都要有
+    flag = re.search(r"REVIEW_ENTRY_OPEN = (true|false)", (REVIEW / "entry.ts").read_text(encoding="utf-8")).group(1) == "true"
+    pricing = (WEB / "pages/Pricing.tsx").read_text(encoding="utf-8")
+    pre = (ROOT / "web/scripts/prerender-pages.mjs").read_text(encoding="utf-8")
+    check(f"5b 入口开关（现在 {'开' if flag else '关'}）：侧栏和价格页那一行都跟着开关，预渲染的价格页和开关一致",
+          "{REVIEW_ENTRY_OPEN && <NavItem to=\"/review\"" in shell and "{REVIEW_ENTRY_OPEN && <li>复盘工作台" in pricing
+          and (("复盘工作台" in pre) == flag))
+    conf = (ROOT / "deploy/dk/nginx/dk.dreamotech.cn.conf").read_text(encoding="utf-8")
+    robots_map = conf[conf.index("map $request_uri $dk_robots"):].split("}")[0]
+    site = (ROOT / "web/seo/site.mjs").read_text(encoding="utf-8")
+    check("5e /review 走前端回退、带 noindex（不在公开页名单里），不进 sitemap",
+          "|review|" in conf and "review" not in robots_map and "/review" not in site)
     check("5c 只在点「取今日数据」时取数，不轮询（没有 setInterval、refetchInterval）",
           "setInterval" not in page + snap and "refetchInterval" not in page + snap and "onClick={load}" in page)
     check("5d MCP 模式在 ZS-162 打开前不可选", "const MCP_READY = false" in page and "!MCP_READY || !can('client.mcp')" in page)
