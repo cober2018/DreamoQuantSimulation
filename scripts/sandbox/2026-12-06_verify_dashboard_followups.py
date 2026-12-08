@@ -239,7 +239,12 @@ def frontend():
           "占沪深上市股票数的比例，不含北交所" in part and "全部上市股票" not in part)
     check("缺口说明跟着悬停的那天走：回看时写那天的日期和数字，不再永远是当日（12-07 用户看 11-10 时说明还是 12-04）",
           "o5Partial = o5Row?.coverage_ratio" in part and "o5Row.expected_stock_count" in part
-          and "`${o5Row.trade_date} 覆盖不全`" in part and "9-21、10-13 两天分钟底表缺开盘段" in part)
+          and "`${o5Row.trade_date} 覆盖不全`" in part and "10-13 分钟底表真丢" in part and "新股上市不足 20 日" in part)
+    check("中台按原因拆分的两列（baseline/bars）字段上线后，说明按原因分写；未上线时照旧合并一句",
+          "open5_incomplete_baseline_count" in part and "open5_incomplete_bars_count" in part
+          and "当天开盘分钟线不足 5 根或没有分钟线的" in part and "20 日量能基准不够的" in part)
+    check("「没有开盘分钟线」补上新股上市首日等成因说明（12-07 用户追问 89% 的构成）",
+          "当天没有开盘分钟线的" in part and "新股上市首日" in part)
     sup = (ROOT / "backend/insight_api/supplement.py").read_text(encoding="utf-8")
     check("open5 历史曲线取 60 个交易日（原 20 天时，页面最左边是 10-13 拖累的 11-09/11-10，修复后的 10 月段看不到）",
           '"open5_history"' in sup and re.search(r'"open5_history".*?"sessions": "60"', sup, re.S) is not None)

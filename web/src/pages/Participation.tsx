@@ -105,8 +105,11 @@ export function Component() {
   const open5Hist = ((useSupplementQuery('open5_history', env.trade_date, ready && canOpen5).data?.rows || []) as any[]).slice().sort((a, b) => String(a.trade_date).localeCompare(String(b.trade_date)))
   const o5Row = o5Hover == null ? open5 : open5Hist[o5Hover] ?? open5
   // 回看时说明跟着悬停的那天走（12-07 用户看 11-10 时卡片是 4,674 只，下面的说明还是 12-04 的 5,069 只，自相矛盾）。
-  // 10-21 至 11-10 覆盖率只有 87%–89% 是 09-21、10-13 两天分钟底表缺开盘段的尾巴：受影响的股票缺「20 日量能基准」里的一环，
-  // 要等 20 个交易日过去才恢复，11-11 起回到 96% 上下；10-13 在数据源里找不回来，那两天就是这个数
+  // 10-14..10-27 已在 12-07 的 09-21 区间重算后回到 99.2%–99.4%；10-28..11-10 的 ~89% 有两个成因：
+  // ① 10-13 分钟底表真丢（约 3/4，424 只里 418 只真丢；中台已定问财补源路径，待配额重置执行）；
+  // ② 新股上市不足 20 日等天然属性（约 1/4，无可补分钟，属口径问题，中台另有口径提案）。
+  // 另注意：10-14..10-27 是区间重算写的（基准历史累积、更容易凑满），10-28..11-10 是每日任务写的（只看前 20 个交易日），
+  // 两段口径不同（中台口径提案 propose-open5-baseline-caliber-options-v1）
   const o5Partial = o5Row?.coverage_ratio != null && o5Row.coverage_ratio < 1
   // 覆盖不全时写明差在哪：中台把每只股票分成计入（开盘头 5 分钟分钟线齐全、且前 20 个交易日都有有效的开盘成交额）、
   // 不完整、没有分钟线三种，只有计入的算进分子。「不完整」有两种：不足 5 根，或 5 根齐全但 20 日量能基准不够
@@ -130,7 +133,7 @@ export function Component() {
     }
     return [
       inc != null && inc > 0 ? `开盘分钟线不完整的 ${fmt.num(inc, 0)} 只（不足 5 根，或 20 日量能基准不够）` : '',
-      un != null && un > 0 ? `没有分钟线的 ${fmt.num(un, 0)} 只` : '',
+      un != null && un > 0 ? `当天没有开盘分钟线的 ${fmt.num(un, 0)} 只（多见于新股上市首日、长期停牌）` : '',
       none != null && none > 0 ? `没有开盘分钟记录的 ${fmt.num(none, 0)} 只` : '',
     ].filter(Boolean).join('、')
   })()
