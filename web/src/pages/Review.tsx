@@ -85,7 +85,7 @@ export function Component() {
   const choice = { ...c, targetNames: names.split(/[，,、\s]+/).filter(Boolean) }
   const prompt = useMemo(() => buildPrompt(pack, choice, shownSnaps, today), [JSON.stringify(choice), shownSnaps, today])
   const est = estimate(prompt)
-  const reqs = requestCount(c.blockIds)
+  const reqs = requestCount(c.blockIds, can)
 
   async function load() {
     setLoading(true)

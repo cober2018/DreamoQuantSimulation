@@ -112,6 +112,25 @@ DATASETS: Dict[str, MpDataset] = {d.key: d for d in (
     ), date=None),
 )}
 
+# ZS-173 R11：网页登录后的外围和宏观（/api/v1/markets/{key}，VIP 起），走用户自己等级的账号（insight-svip-v1 模板本来就有）。
+# 返回字段名和上面的公开数据集一致（code、name、prev……），前端和方法论包不用改；和公开版的区别只有三处：
+# ① 指数走势取 60 个交易日；② 美国宏观只留 us 视图，美债和联储利率移到 macro_markets；③ macro_markets 是宏观 markets 视图的全部品种
+# （利率、联储、美元兑人民币、上海金、WTI），带数据日期和近 20 日变化。免费档照旧用公开数据集（只有最新一天）
+MARKETS_PERM = "page.participation"
+LOGIN_DATASETS: Dict[str, MpDataset] = {
+    **{k: DATASETS[k] for k in ("global_index", "us_sector_etf", "us_theme_etf", "commodity_fx", "cn_macro")},
+    "global_trend": MpDataset("global_trend", (Part(GM, "index-history", {"date": "date", "index_code": "code", "close": "close"},
+                                                    only=GLOBAL_INDEX, params={"sessions": "60"},
+                                                    each=("index_code", GLOBAL_INDEX)),),
+                              unit="点", latest_by=None),
+    "us_macro": MpDataset("us_macro", (Part(MO, "us", MACRO_PERIOD, only=("US_CPI_YOY", "US_UNEMPLOYMENT", "US_NFP")),),
+                          date="period"),
+    "macro_markets": MpDataset("macro_markets", (Part(MO, "markets", {"date": "date", "indicator_code": "code",
+                                                                      "indicator_name": "name", "value": "value",
+                                                                      "previous_value": "prev",
+                                                                      "change_20d_pct": "change_20d_pct", "unit": "unit"}),)),
+}
+
 # 小程序宏观日历（/api/v1/public/calendar，走 mp_pages.calendar）：合同 public-macro-overview/calendar
 CALENDAR = Part(MO, "calendar", {"date": "event_date", "time": "event_time", "country": "country", "category": "category",
                                  "title": "title", "previous_value": "previous_value", "actual_value": "actual_value"})

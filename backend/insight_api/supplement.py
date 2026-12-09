@@ -26,7 +26,11 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
         "service": "public-market-index-position", "view": "overview", "perm": "page.overview", "params": {},
         # 套餐未授权的字段（volatility_pct、price_date、valuation_date、valuation_position_252d_pct、valuation_state_252d）不请求，否则整条 403
         "fields": ["date", "index_code", "index_name", "close", "valuation", "return_1d_pct", "return_20d_pct",
-                   "drawdown_pct"],
+                   "drawdown_pct", "valuation_position_5y_pct"],
+        # ZS-173 R10：市盈率在近 5 年里的分位（0–100）。中台契约写明已在模板里；万一被拒（4xx），去掉它再取一次，指数一览照常
+        "optional": ["valuation_position_5y_pct"],
+        # 两个估值字段和参与度页的估值同档（VIP 起，ZS-173 契约 R10 建议档位）：没有这个权限的账号返回里去掉
+        "field_perms": {"valuation": "page.participation", "valuation_position_5y_pct": "page.participation"},
     },
     "index_history": {
         "service": "public-market-index-position", "view": "history", "perm": "page.overview",
@@ -97,15 +101,28 @@ SUPPLEMENT: Dict[str, Dict[str, Any]] = {
 
 
 async def _one(up: Upstream, name: str, spec: Dict[str, Any], trade_date: Optional[str], extra: Dict[str, str]):
-    params = {"view": spec["view"], "trade_date": trade_date or "latest",
-              "fields": ",".join(spec["fields"]), **spec["params"], **extra}
-    try:
-        res: FetchResult = await up.fetch(spec["service"], params)
-    except UpstreamError as e:
-        # 原因只写日志，不返回给页面（错误文本含内部服务名）
-        log.warning("supplement %s upstream error: %s params=%s", name, e, sorted(params.keys()))
-        return None
+    fields = spec["fields"]
+    while True:
+        params = {"view": spec["view"], "trade_date": trade_date or "latest",
+                  "fields": ",".join(fields), **spec["params"], **extra}
+        try:
+            res: FetchResult = await up.fetch(spec["service"], params)
+            break
+        except UpstreamError as e:
+            # 原因只写日志，不返回给页面（错误文本含内部服务名）
+            log.warning("supplement %s upstream error: %s params=%s", name, e, sorted(params.keys()))
+            # 新加的字段被中台拒绝（4xx）时，去掉 optional 再取一次；输出里这些字段为空
+            if fields is spec["fields"] and spec.get("optional") and e.status and 400 <= e.status < 500:
+                fields = [f for f in fields if f not in spec["optional"]]
+                continue
+            return None
     return [pick(r, spec["fields"]) for r in res.rows if isinstance(r, dict)]
+
+
+def strip_fields(name: str, rows: List[Dict[str, Any]], can) -> List[Dict[str, Any]]:
+    """按 field_perms 去掉当前账号没有权限的字段（键整个去掉，不是置空）。"""
+    hidden = [f for f, perm in SUPPLEMENT[name].get("field_perms", {}).items() if not can(perm)]
+    return [{k: v for k, v in r.items() if k not in hidden} for r in rows] if hidden else rows
 
 
 async def load(up: Upstream, name: str, trade_date: Optional[str]) -> Dict[str, Any]:

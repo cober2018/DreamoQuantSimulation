@@ -78,6 +78,8 @@ def build(out: Path) -> None:
         if c == "HSI":
             rows.append({"index_code": "FTSE", "date": d, "close": 8100.0})
         hist[f"index-history|2026-12-02|index_code={c}|sessions=20"] = page(rows, d)   # 中台按查询日往前取，美股最后一天是 12-01
+        # ZS-173 R11：网页登录后的指数走势按 60 个交易日请求（/api/v1/markets/global_trend）；夹具沿用同一段 20 行
+        hist[f"index-history|2026-12-02|index_code={c}|sessions=60"] = page(rows, d)
     files["public-global-markets"] = {**hist, "indices|2026-12-02|": page(indices, "2026-12-02"),
                                       "us-sectors|2026-12-01|": page(sectors, "2026-12-01"),
                                       "us-themes|2026-12-01|": page(themes, "2026-12-01"),
