@@ -120,7 +120,7 @@ export function Component() {
   ) })
   if (show('turnover_yi')) hero.push({ id: 'turnover', el: (
     <div className={CARD}>
-      <div className="flex items-center justify-between"><Eyebrow>两市成交额</Eyebrow>{tvDay && <span data-tile-day className="tnum rounded-full border border-primary/50 bg-accent px-2 py-px text-[11px]">回看 {tvDay.date}</span>}</div>
+      <div className="flex items-center justify-between"><Eyebrow>沪深京三市成交额 <span className="tracking-normal text-ink-3">含 ST</span></Eyebrow>{tvDay && <span data-tile-day className="tnum rounded-full border border-primary/50 bg-accent px-2 py-px text-[11px]">回看 {tvDay.date}</span>}</div>
       <div className="mt-2 flex items-baseline gap-1.5">
         <span className="num-display text-[44px] leading-none">{cardTurnover == null ? (tvDay ? <span className="inline-flex h-[44px] items-end text-2xl text-ink-3">{GAP_TEXT}</span> : '—') : <NumberFlow value={Math.round(cardTurnover)} />}</span>
         {!(tvDay && cardTurnover == null) && <span className="text-sm text-ink-3">亿元</span>}
@@ -131,7 +131,7 @@ export function Component() {
           ? <><span className="text-up">上涨股成交 {Math.round((tvDay ? tvDay.turnover! : todayTurnover!) * (tvDay ? tvDay.share! : todayShare!)).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{((tvDay ? tvDay.share! : todayShare!) * 100).toFixed(1)}%）</span></>
           : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
       )}
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={tvVals} line={turnoverMa20} parts={show('up_turnover_share') ? tvDates.map((dt) => shareOf.get(dt) ?? null) : undefined} onHover={setTvHover} height={56} label="近 60 日两市成交额"
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={tvVals} line={turnoverMa20} parts={show('up_turnover_share') ? tvDates.map((dt) => shareOf.get(dt) ?? null) : undefined} onHover={setTvHover} height={56} label="近 60 日三市成交额"
         dates={tvDates} tipFormat={(v) => `${Math.round(v).toLocaleString('zh-CN')} 亿元`}
         tipExtra={(i) => (turnoverMa20[i] != null ? ` · 20 日均 ${Math.round(turnoverMa20[i]!).toLocaleString('zh-CN')} 亿元` : '')} /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}</span></div></div>}
     </div>

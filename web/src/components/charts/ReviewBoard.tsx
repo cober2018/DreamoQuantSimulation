@@ -111,7 +111,7 @@ export function ReviewBoard({ days, flash = null, sweep = false, footer, classNa
   const upTurnText = (x: ReviewDay) => (!hasShare ? '' : x.turnover != null && x.up_share != null ? `上涨股成交 ${int(x.turnover * x.up_share)} 亿（${pct1(x.up_share)}）` : `上涨股成交 ${DAY_GAP}`)
   const tile = (k: TileKey) => cn('transition-shadow', flashKey === k && 'tile-flash')
   const tiles: { key: TileKey; node: React.ReactNode }[] = [
-    { key: 'turnover', node: <TrendTile label="两市成交额" unit="亿元" value={day.turnover} format={{ maximumFractionDigits: 0 }} color="var(--c-viz-1)" delay={0.1}
+    { key: 'turnover', node: <TrendTile label="三市成交额" unit="亿元" value={day.turnover} format={{ maximumFractionDigits: 0 }} color="var(--c-viz-1)" delay={0.1}
       sub={day.turnover == null ? DAY_GAP : join(diffText(day.turnover, prev?.turnover), upTurnText(day))} series={series.turnover} hover={sel} onHover={pick} className={tile('turnover')} /> },
     { key: 'upRatio', node: <TrendTile label="上涨占比" value={day.ratio} format={PCT} color="var(--c-series-2)" delay={0.18}
       sub={day.ratio == null ? DAY_GAP : join(day.up != null ? `上涨 ${int(day.up)} 家` : '', day.down != null ? `下跌 ${int(day.down)} 家` : '')} series={series.ratio} hover={sel} onHover={pick} className={tile('upRatio')} /> },
@@ -170,7 +170,7 @@ export function ReviewBoard({ days, flash = null, sweep = false, footer, classNa
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-[var(--c-line)] pt-4 text-xs text-ink-3">
-        {footer ?? <p>{RANGE.start} 至 {RANGE.end}，共 {RANGE.n} 个交易日。涨停、跌停、炸板不含 ST、北交所。缺数的日子留空，不补 0。</p>}
+        {footer ?? <p>{RANGE.start} 至 {RANGE.end}，共 {RANGE.n} 个交易日。涨跌家数、上涨占比、成交额是沪深京全部 A 股（含 ST）；涨停、跌停、炸板只含沪深 A 股，不含 ST、北交所。缺数的日子留空，不补 0。</p>}
         {note && <p>{note}</p>}
       </div>
     </div>

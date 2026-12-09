@@ -222,7 +222,7 @@ export function Component() {
 
         <ModuleGate module="observation">
           <BlurFade delay={delay()} className="lg:col-span-2">
-            {/* 12-04 用户要求：两市成交额只在市场总览看（卡片柱子带 20 日均值），这里不再重复放成交额和它的柱图 */}
+            {/* 12-04 用户要求：三市成交额只在市场总览看（卡片柱子带 20 日均值），这里不再重复放成交额和它的柱图 */}
             <Panel title={<>参与热度<DateTag date={obs.trade_date} pageDate={env.trade_date} /></>} hint="参与是在升温还是降温，低参与持续了几天"
               action={partHist.length > 1 ? <DayChip hover={heatHover} date={heatHover == null ? obs.trade_date : heatRow?.date} /> : undefined}>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

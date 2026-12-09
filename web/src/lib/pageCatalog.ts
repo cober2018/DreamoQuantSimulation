@@ -2,7 +2,7 @@
 export interface PageDef { key: string; path: string; title: string; perm: string; question: string; metrics: string[] }
 export const PAGES: PageDef[] = [
   { key: 'overview', path: '/overview', title: '市场总览', perm: 'page.overview', question: '今天市场发生了什么？',
-    metrics: ['基准指数涨跌幅', '上涨/下跌家数', '上涨占比', '两市成交额'] },
+    metrics: ['基准指数涨跌幅', '上涨/下跌家数', '上涨占比', '沪深京三市成交额'] },
   { key: 'participation', path: '/participation', title: '参与度与资金环境', perm: 'page.participation',
     question: '参与和资金结构相对历史怎样变化？',
     metrics: ['成交额及历史分位', '主动卖出占比与变化', '股债收益差及分位', '估值端统计',

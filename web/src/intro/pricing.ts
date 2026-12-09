@@ -40,7 +40,7 @@ export const MCP_SOON = { tag: 'MCP 数据服务 · 即将上线', note: '上线
 
 // 页面名 → 用结果说这一页能看什么
 const PAGE_BENEFIT: Record<string, string> = {
-  市场总览: '市场总览：主要指数、两市成交额和涨跌家数，附带近 60 日回看',
+  市场总览: '市场总览：主要指数、沪深京三市成交额和涨跌家数，附带近 60 日回看',
   事件日历: '事件日历：近期的宏观数据和重要事件',
   参与度与资金环境: '参与度与资金环境：成交在升温还是降温，卖压在高位还是低位',
   行业比较与轮动: '行业比较与轮动：资金流向哪些行业，谁在走强、谁在走弱',
@@ -128,7 +128,7 @@ export function compareRows(tiers: Tier[]): { label: string; cells: Cell[] }[] {
 export const SHOWCASE_DATE: string | null = '2026-12-04'
 export const SHOWCASE = [
   { role: 'free', title: '市场总览', img: '/pricing/overview.webp' as string | null, w: 1600, h: 1249, alt: '市场总览页面示例截图',
-    text: '主要指数、两市成交额和涨跌家数，一页看完。拖动「近 60 日回看」，四个数字和两张图一起切到之前任意一天。' },
+    text: '主要指数、沪深京三市成交额和涨跌家数，一页看完。拖动「近 60 日回看」，四个数字和两张图一起切到之前任意一天。' },
   { role: 'vip', title: '参与度、行业轮动、涨停梯队', img: '/pricing/participation.webp' as string | null, w: 1600, h: 1249, alt: '参与度与资金环境页面示例截图',
     text: '看成交和卖压是在升温还是降温，哪些行业在走强，涨停有多少、封住了多少。' },
   { role: 'svip', title: '行业成分股和数据导出', img: '/pricing/industry-members.webp' as string | null, w: 1600, h: 1030, alt: '行业成分股统计页面示例截图',

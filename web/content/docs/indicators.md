@@ -4,7 +4,7 @@ summary: 页面上每个指标看什么、怎么读、容易误读的地方、�
 group: 指标手册
 order: 0
 links: 页面通用说明=/docs/basics; 产品介绍=/docs/intro
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 ## 怎么用这份手册
@@ -30,7 +30,7 @@ updated: 2026-12-06
 
 ## 按页面查
 
-- [市场总览指标](/docs/indicators-overview)：上涨占比、两市成交额、距一年高点回撤……
+- [市场总览指标](/docs/indicators-overview)：上涨占比、沪深京三市成交额、距一年高点回撤……
 - [参与度指标](/docs/indicators-participation)：成交额分位、卖压相对强度、股债收益差、风格强弱、衍生品……
 - [行业指标](/docs/indicators-industries)：资金净流入、扩散度、相对旋转图、量比……
 - [涨跌结构指标](/docs/indicators-themes)：涨停、炸板、封板率、连板、首次封板时间……

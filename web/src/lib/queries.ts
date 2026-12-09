@@ -22,7 +22,7 @@ export function useModule(path: string, params: Record<string, string | undefine
   return { env: q.data ?? {}, loading: q.isPending, load: () => q.refetch() }
 }
 
-// 两市成交额与参与度页同源（participation_observation.total_amount_billion）。
+// 沪深京三市成交额与参与度页同源（participation_observation.total_amount_billion）。
 // 只取观察字段，不走 useModule，避免改动当前页的模块权限状态
 export const useParticipationObservation = (tradeDate: string | undefined, enabled: boolean) =>
   useQuery({

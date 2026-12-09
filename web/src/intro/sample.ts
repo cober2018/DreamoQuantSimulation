@@ -21,7 +21,7 @@ export const weekday = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateStri
 
 // 星图四颗亮星的标签（数值取样例最后一天，缺值的那颗不亮）
 export const SKY_LABELS: Partial<Record<TileKey, string>> = {
-  ...(LAST.turnover != null && { turnover: `两市成交额 ${int(LAST.turnover)} 亿` }),
+  ...(LAST.turnover != null && { turnover: `沪深京三市成交额 ${int(LAST.turnover)} 亿` }),
   ...(LAST.ratio != null && { upRatio: `上涨占比 ${pct1(LAST.ratio)}` }),
   ...(LAST.limit_up != null && { limitUp: `涨停 ${int(LAST.limit_up)} 只` }),
   ...(LAST.seal != null && { seal: `封板率 ${pct1(LAST.seal)}` }),

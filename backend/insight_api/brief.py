@@ -53,7 +53,7 @@ def r1_amount_extreme(part, _prev, d):
     p, amt = _num(obs.get("participation_pctile_60d")), _num(obs.get("total_amount_billion"))
     if p is None or amt is None or 10 < p < 90:
         return []
-    return [_fact("极值", f"两市成交额 {amt:,.0f} 亿元，处在此前 60 个交易日的第 {p:.0f} 百分位", abs(p - 50) * 2, d,
+    return [_fact("极值", f"沪深京三市成交额 {amt:,.0f} 亿元，处在此前 60 个交易日的第 {p:.0f} 百分位", abs(p - 50) * 2, d,
                   "参与度与资金环境 · 成交额历史分位", ["total_amount_yi", "participation_pctile_60d"])]
 
 
