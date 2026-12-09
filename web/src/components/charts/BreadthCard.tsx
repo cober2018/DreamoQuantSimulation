@@ -19,7 +19,7 @@ export function BreadthCard({ today, rows, show, className }: { today: Today; ro
   return (
     <div className={className}>
       <div className="flex items-center justify-between">
-        <div className="text-xs tracking-[0.08em] text-accent-ink">涨跌家数</div>
+        <div className="text-xs tracking-[0.08em] text-accent-ink">涨跌家数 <span className="tracking-normal text-ink-3">沪深京，含 ST</span></div>
         {hover != null && <span className="tnum rounded-full border border-primary/50 bg-accent px-2 py-px text-[11px]">回看 {rows[hover]?.trade_date}</span>}
       </div>
       <div className="mt-3 flex items-center gap-5">

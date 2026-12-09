@@ -1,5 +1,5 @@
 {
-  "pack_version": "1.1.0",
+  "pack_version": "1.1.1",
   "generated_at": "2026-12-09",
   "fixed_constraints": [
     "不输出买卖、超配或低配、仓位、目标价、个股推荐；不预测涨跌。",
@@ -1225,8 +1225,8 @@
   "glossary": [
     {
       "id": "market_turnover",
-      "term": "市场成交额",
-      "meaning": "当日沪深 A 股成交金额合计，衡量交易规模，不是资金净流入。",
+      "term": "沪深京三市成交额",
+      "meaning": "当日沪深京三市全部 A 股（含 ST）成交金额合计，衡量交易规模，不是资金净流入。",
       "platform": {
         "source": "quant.ads_review_market_sentiment_dashboard_df（服务 review-market-sentiment，每个交易日约 21:27 写入） 的 participation_observation_json.total_amount；上游 quant.dws_market_daily_turnover_df",
         "caliber": "当日成交额合计，元换算成亿元",
@@ -1303,7 +1303,7 @@
     {
       "id": "breadth",
       "term": "涨跌家数与上涨占比",
-      "meaning": "全部 A 股当日上涨、下跌的只数，上涨占比 = 上涨 ÷（上涨 + 下跌）。",
+      "meaning": "沪深京三市全部 A 股（含 ST）当日上涨、下跌的只数，上涨占比 = 上涨 ÷（上涨 + 下跌）。",
       "platform": {
         "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 market_ctx_up_count / market_ctx_down_count（全部 A 股日线 pct_chg 大于 0、小于 0 计数）",
         "caliber": "平盘不计入；上游缺数时三项同时为 0，对外改成空值并标 missing",
@@ -1322,7 +1322,7 @@
     {
       "id": "up_turnover_share",
       "term": "上涨个股成交额占比",
-      "meaning": "当日上涨个股的成交额占全市场成交额的比例，看钱是不是主要成交在上涨的股票上。",
+      "meaning": "当日上涨个股的成交额占全市场（沪深京三市全部 A 股，含 ST）成交额的比例，看钱是不是主要成交在上涨的股票上。",
       "platform": {
         "source": "quant.ads_industry_lifecycle_daily_df（服务 review-industry，每个交易日约 21:27 写入） 的 market_ctx_up_amount_share",
         "caliber": "上涨个股成交额 ÷ 全市场成交额，平盘计入分母",

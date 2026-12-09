@@ -26,7 +26,7 @@ export const SITE_PAGES = PAGES.map((p) => ({ ...p, text: PAGE_TEXT[p.key] }))
 // 星图：星座 = 数据页，星 = 观察指标。位置、指标名照旧版 Landing.vue 原样搬来
 export const AT: Record<string, [number, number]> = { overview: [0.2, 0.2], participation: [0.6, 0.1], industries: [0.92, 0.42], themes: [0.74, 0.86], calendar: [0.08, 0.6] }
 export const INDICATORS: Record<string, string[]> = {
-  overview: ['指数涨跌幅', '涨跌家数', '两市成交额'],
+  overview: ['指数涨跌幅', '涨跌家数', '三市成交额'],
   participation: ['成交额历史分位', '主动卖出占比', '股债收益差', '衍生品统计', '风格强弱分', '涨停结构'],
   industries: ['资金净流入', '站上 20 日线比例', '扩散度', '相对强弱'],
   themes: ['涨停数', '炸板数', '连板梯队', '首次封板时间'],
@@ -35,7 +35,7 @@ export const INDICATORS: Record<string, string[]> = {
 export const EXTRA: Record<string, string[]> = { overview: ['上涨占比'], industries: ['换手率', '成交额占比', '新高比例'], themes: ['封板率', '股票池计数'], calendar: ['事件重要性', '前值与预期'] }
 // 亮星只有这四颗，对应第二屏的四个格子
 export type TileKey = 'turnover' | 'upRatio' | 'limitUp' | 'seal'
-export const BRIGHT: Record<string, TileKey> = { 两市成交额: 'turnover', 上涨占比: 'upRatio', 涨停数: 'limitUp', 封板率: 'seal' }
+export const BRIGHT: Record<string, TileKey> = { 三市成交额: 'turnover', 上涨占比: 'upRatio', 涨停数: 'limitUp', 封板率: 'seal' }
 
 export const FOLLOW_STRIP = { title: '关注知数Talk 主理人', text: '市场数据的读法，也会发在这些平台。' }
 
