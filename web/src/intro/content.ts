@@ -56,8 +56,6 @@ export const FOLLOW = {
 // 占位页：地址 → 标题和说明（文字照旧）
 export const STUBS: Record<string, { title: string; desc: string }> = {
   '/mp': { title: '小程序', desc: '小程序版本单独排期，暂未开放。' },
-  '/docs': { title: '文档', desc: '文档即将推出。开始使用和 MCP 说明会陆续发布。' },
-  '/blog': { title: '博客', desc: '博客即将推出。首批文章会围绕指标口径和统计方法。' },
 }
 // box 是框内标题，和页面大标题错开，不重复「没有这个页面」
 export const NOT_FOUND = { title: '没有这个页面', box: '地址可能输错了', desc: '或者页面已经移走。' }
