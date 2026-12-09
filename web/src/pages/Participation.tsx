@@ -217,7 +217,7 @@ export function Component() {
 
   return (
     <PageFrame exportQuery={exportQuery('participation', { trade_date: tradeDate })} title="参与度与资金环境" question="参与和资金结构相对历史怎样变化？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
-      tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
+      tools={<DateInput value={tradeDate || env.trade_date || ''} onChange={setTradeDate} />}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 
         <ModuleGate module="observation">

@@ -205,8 +205,10 @@ def create_app() -> FastAPI:
 
     @app.get("/api/v1/meta/trial")
     async def trial():
-        # 介绍页未登录可读；只给截止时间，不含其他配置
-        return {"until": access.trial_until if access and access.trial_active() else None,
+        # 介绍页、价格页未登录可读；只给截止时间和试用等级的显示名（价格页公测条用，ZS-163），不含其他配置
+        active = bool(access and access.trial_active())
+        return {"until": access.trial_until if active else None,
+                "role_label": access.role_label(access.trial_role) if active else None,
                 "email_verify": bool(access and access.email_verify)}
 
     @app.get("/api/v1/meta/site")

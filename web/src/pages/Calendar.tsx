@@ -113,7 +113,7 @@ export function Component() {
 
   return (
     <PageFrame exportQuery={exportQuery('calendar', { trade_date: tradeDate })} title="事件日历" question="哪些事件已公布、将公布，事实是什么？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
-      tools={<DateInput value={tradeDate} onChange={setTradeDate} label="数据日" />}>
+      tools={<DateInput value={tradeDate || env.trade_date || ''} onChange={setTradeDate} label="数据日" />}>
       {/* 窗口不完整不再弹警示条：中台的日历窗口是数据日起 30 个交易日，本页默认往后看 45 个自然日，多数时候比它长，
           一打开就提示「所选时间范围超出了覆盖范围」，像选错了日期（12-06 用户报）。实际列到哪一天写在下面面板的说明里 */}
       {/* 限售股解禁和 A 股直接相关，放在最上面整行；宏观事件在下面 */}

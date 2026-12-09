@@ -88,7 +88,7 @@ export function Component() {
 
   return (
     <PageFrame exportQuery={exportQuery('themes', { trade_date: tradeDate })} title="题材与涨跌结构" question="当日涨停、跌停、炸板如何分布，连板和涨停集中在哪些行业？" env={env} loading={loading} onRetry={load} onJump={setTradeDate}
-      tools={<DateInput value={tradeDate} onChange={setTradeDate} />}>
+      tools={<DateInput value={tradeDate || env.trade_date || ''} onChange={setTradeDate} />}>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 所选日期股票池没有数据（structure 为空）时整块照样显示，写「该日暂无数据」，不显示 0、也不悄悄藏起来 */}
         {(defs.length > 0 || (!loading && !!data && !st)) && (
