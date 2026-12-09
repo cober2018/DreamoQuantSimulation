@@ -118,7 +118,8 @@ export function Component() {
                           <TrendTile label={k.label} value={cur} color={k.color} delay={0.3 + i * 0.07} sub={subOf(k, cur, prevOf(k))}
                             format={k.kind === 'rate' ? { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 } : undefined}
                             text={k.kind === 'board' && cur != null ? `${cur} 板${(hover == null ? exactMax != null : recent[hover]?.max_limit_times != null) || cur < HIGH_TIER ? '' : '及以上'}` : undefined}
-                            series={series.filter((v) => v != null).length >= 2 ? series : undefined} hover={hover} onHover={setHover} />
+                            series={series.filter((v) => v != null).length >= 2 ? series : undefined} hover={hover} onHover={setHover}
+                            dates={recent.map((h) => h.trade_date)} />
                         </IndGate>
                       )
                     })}

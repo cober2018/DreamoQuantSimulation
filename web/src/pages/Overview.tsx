@@ -8,6 +8,7 @@ import { DateInput } from '@/components/shell/DateInput'
 import { Panel } from '@/components/shell/Panel'
 import { PAGE_ICONS } from '@/components/shell/pageIcons'
 import { FluidSparkline, Sparkline } from '@/components/charts/Sparkline'
+import { GAP_TEXT } from '@/components/charts/HoverTip'
 import { MiniBars } from '@/components/charts/MiniBars'
 import { ReviewBoard, type ReviewDay } from '@/components/charts/ReviewBoard'
 import { sealRate } from '@/lib/limitStructure'
@@ -34,6 +35,7 @@ const Eyebrow = ({ children }: { children: ReactNode }) => <div className="text-
 
 export function Component() {
   const [tradeDate, setTradeDate] = useState('')
+  const [tvHover, setTvHover] = useState<number | null>(null)
   const td = tradeDate || undefined
   const { env, loading, load } = useModule('overview', { trade_date: td })
   const idxOverview = useSupplementQuery('index_overview', td).data
@@ -50,21 +52,33 @@ export function Component() {
   const d = env.data || {}
   const turnoverBillion: number | null = observation?.total_amount_billion ?? null
   const idxRows: any[] = idxOverview?.rows || []
-  const closes = (code: string) => (idxHistory?.rows || []).filter((r) => r.index_code === code).map((r) => r.close as number)
+  const idxRowsOf = (code: string) => (idxHistory?.rows || []).filter((r) => r.index_code === code)
+  const closes = (code: string) => idxRowsOf(code).map((r) => r.close as number)
+  // 迷你线悬停（ZS-166）：日期取同一组行，收盘点位两位小数
+  const closeTip = (code: string) => ({ dates: idxRowsOf(code).map((r) => r.date as string), tipFormat: (v: number) => `收盘 ${fixed2(v)}` })
   const bench = idxRows.find((r) => r.index_code === d.index_code)
   const benchRows = BENCH.map((code) => idxRows.find((r) => r.index_code === code)).filter(Boolean) as any[]
   const turnoverRows: any[] = turnoverHist?.rows || []
-  // 20 日均值（12-04 用户要求叠在卡片柱子上，原来单独的「两市成交额 60 日」去掉）：窗口里 20 天都有数才给，不足 20 日的位置不画
-  const turnoverMa20 = turnoverRows.map((_, i) => {
-    if (i < 19) return null
-    const win = turnoverRows.slice(i - 19, i + 1).map((r) => r.turnover).filter((v): v is number => v != null && Number.isFinite(v))
-    return win.length === 20 ? win.reduce((a, b) => a + b, 0) / 20 : null
-  })
   const limitRows = (limitHist?.rows || []) as { trade_date: string; missing?: boolean; limit_up_count?: number | null; limit_down_count?: number | null; broken_board_count?: number | null }[]
   const breadthRows = (breadthHist?.rows || []) as (BreadthRow & { turnover_yi?: number | null; up_turnover_share?: number | null })[]
   // 上涨个股成交额占比（0–1）按日期取，给成交额柱子标出上涨部分（12-03）
   const shareOf = new Map(breadthRows.map((r) => [r.trade_date, r.up_turnover_share ?? null]))
   const todayShare: number | null = d.up_turnover_share ?? null
+  // 成交额柱、悬停的大数字、20 日均值用同一组数：先取涨跌家数序列的精确值 turnover_yi（和卡片当日值同一个数），
+  // 那天没有再用参与度序列的 turnover（和近 60 日回看同一口径）
+  const exactOf = new Map(breadthRows.map((r) => [r.trade_date, r.turnover_yi ?? null]))
+  const tvDates = turnoverRows.map((r) => String(r.date).slice(0, 10))
+  const tvVals: (number | null)[] = turnoverRows.map((r, i) => { const v = exactOf.get(tvDates[i]) ?? r.turnover; return v != null && Number.isFinite(v) ? v : null })
+  // 20 日均值（12-04 用户要求叠在卡片柱子上）：取截至当天、有数的最近 20 个交易日的平均，缺数的日子跳过、不当 0。
+  // 缺数那一天本身不画点（线在那里断开），之后照常接着画；有数的日子凑不满 20 天的开头几天不画（ZS-166：以前要求窗口里 20 天都有数，缺一天后面 20 天的线全没了）
+  const turnoverMa20 = tvVals.map((v, i) => {
+    if (v == null) return null
+    const win = tvVals.slice(0, i + 1).filter((x): x is number => x != null).slice(-20)
+    return win.length === 20 ? win.reduce((a, b) => a + b, 0) / 20 : null
+  })
+  // 柱子悬停：卡片的大数字、上涨股成交、右上角日期都换成那一天（和其他卡一样）；缺数日大数字写「暂缺」
+  const tvDay = tvHover == null ? null : { date: tvDates[tvHover], turnover: tvVals[tvHover], share: shareOf.get(tvDates[tvHover]) ?? null }
+  const cardTurnover = tvDay ? tvDay.turnover : turnoverBillion
   const todayTurnover: number | null = turnoverBillion ?? d.turnover_yi ?? null
   const maxDrawdown = Math.max(...idxRows.map((r) => Math.abs(r.drawdown_pct ?? 0)), 0.0001)
 
@@ -80,7 +94,7 @@ export function Component() {
               {benchRows.map((r, i) => (
                 <li key={r.index_code} className="flex items-center gap-3">
                   <span className="w-[68px] shrink-0 text-sm">{r.index_name || r.index_code}</span>
-                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <Sparkline values={closes(r.index_code)} width={120} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} />}</span>
+                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <Sparkline values={closes(r.index_code)} width={120} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
                   <span className="tnum w-[72px] shrink-0 text-right text-xs text-ink-3">{fixed2(r.close)}</span>
                   <span className={cn('num-display w-[76px] shrink-0 text-right text-[22px] leading-none', dirClass(r.return_1d_pct))}>{r.return_1d_pct == null ? <span className="text-xs text-ink-3">{PENDING}</span> : fmt.signedPct(r.return_1d_pct)}</span>
                 </li>
@@ -95,7 +109,7 @@ export function Component() {
               {d.index_change_pct == null ? '—' : <NumberFlow value={d.index_change_pct} format={{ signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 }} suffix="%" />}
             </div>
             <div className="tnum mt-2 text-xs text-ink-3">当日涨跌幅 · 其他主要指数{PENDING}</div>
-            {closes(d.index_code).length > 1 && <div className="mt-4"><FluidSparkline values={closes(d.index_code)} height={56} area delay={0.2} label="基准指数近 60 日收盘走势" /><div className="mt-1 text-[11px] text-ink-3">近 {closes(d.index_code).length} 日收盘</div></div>}
+            {closes(d.index_code).length > 1 && <div className="mt-4"><FluidSparkline values={closes(d.index_code)} height={56} area delay={0.2} label="基准指数近 60 日收盘走势" {...closeTip(d.index_code)} /><div className="mt-1 text-[11px] text-ink-3">近 {closes(d.index_code).length} 日收盘</div></div>}
           </>
         )}
       </div>
@@ -106,17 +120,20 @@ export function Component() {
   ) })
   if (show('turnover_yi')) hero.push({ id: 'turnover', el: (
     <div className={CARD}>
-      <Eyebrow>两市成交额</Eyebrow>
+      <div className="flex items-center justify-between"><Eyebrow>两市成交额</Eyebrow>{tvDay && <span data-tile-day className="tnum rounded-full border border-primary/50 bg-accent px-2 py-px text-[11px]">回看 {tvDay.date}</span>}</div>
       <div className="mt-2 flex items-baseline gap-1.5">
-        <span className="num-display text-[44px] leading-none">{turnoverBillion == null ? '—' : <NumberFlow value={Math.round(turnoverBillion)} />}</span>
-        <span className="text-sm text-ink-3">亿元</span>
+        <span className="num-display text-[44px] leading-none">{cardTurnover == null ? (tvDay ? <span className="inline-flex h-[44px] items-end text-2xl text-ink-3">{GAP_TEXT}</span> : '—') : <NumberFlow value={Math.round(cardTurnover)} />}</span>
+        {!(tvDay && cardTurnover == null) && <span className="text-sm text-ink-3">亿元</span>}
       </div>
-      {show('up_turnover_share') && todayTurnover != null && (
-        <div className="mt-1 text-xs">{todayShare != null
-          ? <><span className="text-up">上涨股成交 {Math.round(todayTurnover * todayShare).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{(todayShare * 100).toFixed(1)}%）</span></>
+      {/* 回看缺数日时这一行照常占位、写「当日数据暂缺」：行高不变，柱子不跟着上下移、指针下的日子不跳 */}
+      {show('up_turnover_share') && (tvDay || todayTurnover != null) && (
+        <div className="mt-1 text-xs">{(tvDay ? tvDay.turnover != null && tvDay.share != null : todayShare != null)
+          ? <><span className="text-up">上涨股成交 {Math.round((tvDay ? tvDay.turnover! : todayTurnover!) * (tvDay ? tvDay.share! : todayShare!)).toLocaleString('zh-CN')} 亿</span><span className="text-ink-3">（{((tvDay ? tvDay.share! : todayShare!) * 100).toFixed(1)}%）</span></>
           : <span className="text-ink-3">上涨股成交：当日数据暂缺</span>}</div>
       )}
-      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={turnoverRows.map((r) => r.turnover)} line={turnoverMa20} parts={show('up_turnover_share') ? turnoverRows.map((r) => shareOf.get(String(r.date).slice(0, 10)) ?? null) : undefined} height={56} label="近 60 日两市成交额" /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}</span></div></div>}
+      {turnoverRows.length > 1 && <div className="mt-4"><MiniBars values={tvVals} line={turnoverMa20} parts={show('up_turnover_share') ? tvDates.map((dt) => shareOf.get(dt) ?? null) : undefined} onHover={setTvHover} height={56} label="近 60 日两市成交额"
+        dates={tvDates} tipFormat={(v) => `${Math.round(v).toLocaleString('zh-CN')} 亿元`}
+        tipExtra={(i) => (turnoverMa20[i] != null ? ` · 20 日均 ${Math.round(turnoverMa20[i]!).toLocaleString('zh-CN')} 亿元` : '')} /><div className="mt-1 flex justify-between text-[11px] text-ink-3"><span>近 {turnoverRows.length} 日</span><span className="flex items-center gap-3">{turnoverMa20.some((v) => v != null) && <span className="flex items-center gap-1"><i className="inline-block h-0.5 w-3 rounded bg-[var(--c-series-1)]" />20 日均值</span>}</span></div></div>}
     </div>
   ) })
 
@@ -182,7 +199,7 @@ export function Component() {
                             </div>
                           )}
                         </td>
-                        <td className="px-2">{closes(r.index_code).length > 1 ? <Sparkline values={closes(r.index_code)} width={112} height={28} delay={0.3 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日走势`} /> : <span className="text-ink-3">{PENDING}</span>}</td>
+                        <td className="px-2">{closes(r.index_code).length > 1 ? <Sparkline values={closes(r.index_code)} width={112} height={28} delay={0.3 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日走势`} {...closeTip(r.index_code)} /> : <span className="text-ink-3">{PENDING}</span>}</td>
                       </tr>
                     ))}
                   </tbody>

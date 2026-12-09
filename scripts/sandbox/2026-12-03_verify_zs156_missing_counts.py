@@ -141,7 +141,9 @@ def verify_legacy_and_ui():
           all(f"dash(st.{k})" in vue for k in ("limit_up_count", "limit_down_count", "broken_board_count"))
           and "v-if=\"st.limit_down_count != null\"" not in vue and "const dash = (v) => (v == null ? '—' : v)" in vue)
     tile = (ROOT / "web/src/components/charts/TrendTile.tsx").read_text(encoding="utf-8")
-    check("网页题材页的数字卡片：值为 null 时显示「—」（原有行为）", "value == null ? '—'" in tile)
+    # ZS-166 起：没有回看时值为 null 仍显示「—」；回看到某一天且那天缺数时写「暂缺」（gap 只在 at != null 时成立）
+    check("网页题材页的数字卡片：值为 null 时显示「—」（原有行为）",
+          "shownValue == null ? '—'" in tile and "const gap = at != null && shownText == null && shownValue == null" in tile)
 
 
 def main():
