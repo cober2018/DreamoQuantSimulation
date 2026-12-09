@@ -489,6 +489,20 @@ def create_app() -> FastAPI:
                 return await dataset_out(up(request), ds, p)
             return await public_cached(request, ["mp", dataset], produce)
 
+        @app.get("/daily/{day}")
+        async def daily_page(request: Request, day: str = Path(..., pattern=DATE_PATTERN)):
+            """每日盘后快照（12-09）：不用登录的纯 HTML，nginx 只把 /daily/日期 转到这里。取数、限流和小程序公开接口
+            同一套（miniprogram 账号）；只开近约 60 个交易日，范围由 daily.in_window 管，不走 data.history_days。"""
+            from . import daily
+            if request.query_params:
+                raise HTTPException(400, "这个页面不接受参数")
+            public_gate(request, None)
+            u = up(request)
+            u.follow_latest(day)        # 按所选日期取，当天没数据就是没有，不往前找
+            status, body = await daily.render(u, day)
+            return Response(body, status_code=status, media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "public, max-age=300", "X-Robots-Tag": "noindex"})
+
         @app.get("/api/v1/public/{page}")
         async def public_page(request: Request, page: str = Path(..., pattern=r"^[a-z]{1,20}$"),
                               idx_type: IdxType = "行业板块", days: int = Query(14, ge=1, le=60)):
