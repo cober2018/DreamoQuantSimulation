@@ -15,11 +15,13 @@ if (!shell.includes('<div id="root"></div>')) throw new Error('spa.html 里找�
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 const vite = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true } })
-let terms, privacy, content
+let terms, privacy, content, pricingCopy
 try {
   terms = (await vite.ssrLoadModule('/src/legal/terms.ts')).TERMS
   privacy = (await vite.ssrLoadModule('/src/legal/privacy.ts')).PRIVACY
   content = await vite.ssrLoadModule('/src/intro/content.ts')
+  // 价格页 H1 和页脚三条和页面同源（ZS-163）：挂载前后 H1 不跳字
+  pricingCopy = await vite.ssrLoadModule('/src/intro/pricing.ts')
 } finally {
   await vite.close()
 }
@@ -63,14 +65,15 @@ const tierHtml = (t) => {
     : ps.map((p) => `<li>${esc(p.name)}：${yuan(p.price_cents)} ${period(p.duration_days)}${p.per_month_cents !== null ? `，折合每月 ${yuan(p.per_month_cents)}` : ''}${p.note ? `。${esc(p.note)}` : ''}</li>`).join('')
   return `<section><h2 style="${H2}">${esc(t.label)}</h2>${prices ? `<ul>${prices}</ul>` : ''}<p>包含：</p><ul>${features(t).map((f) => `<li>${esc(f)}</li>`).join('')}</ul></section>`
 }
-const pricingBody = `<h1 style="${H1}">会员与价格</h1>
+const { PRICING_HERO, PRICING_NOTES } = pricingCopy
+const pricingBody = `<h1 style="${H1}">${esc(PRICING_HERO.title)}</h1>
       <p>不同等级能看的数据不同。价格以本页为准。</p>
       ${pricing.plans.length === 0 ? `<p>价格还没公布，下面是各等级能看什么。</p>` : ''}
       ${tiers.map(tierHtml).join('\n      ')}
       <ul>
-        <li>这里只提供市场数据和历史统计，不构成投资建议。</li>
-        <li>购买和退款规则见<a href="/terms">《用户协议》</a>。</li>
-        <li>订单、退款、发票问题：${serviceName ? `微信服务号「${esc(serviceName)}」或 ` : ''}business@dreamotech.cn。</li>
+        <li>${esc(PRICING_NOTES.disclaimer)}</li>
+        <li>${esc(PRICING_NOTES.terms[0])}<a href="/terms">${esc(PRICING_NOTES.terms[1])}</a>${esc(PRICING_NOTES.terms[2])}</li>
+        <li>${esc(PRICING_NOTES.contact(serviceName || null))}</li>
       </ul>`
 
 const followBody = `<h1 style="${H1}">${esc(content.FOLLOW.title)}</h1>

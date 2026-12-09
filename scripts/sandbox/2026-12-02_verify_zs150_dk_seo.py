@@ -293,11 +293,12 @@ def main():
         want_h1 = {"/terms": re.search(r"title: '([^']+)'", terms_src).group(1),
                    "/privacy": re.search(r"title: '([^']+)'", priv_src).group(1),
                    "/follow": re.search(r"export const FOLLOW = \{[^}]*title: '([^']+)'", content_src, re.S).group(1),
-                   "/pricing": "会员与价格"}
+                   # ZS-163 起价格页 H1 取自 intro/pricing.ts 的 PRICING_HERO.title，静态页同源
+                   "/pricing": re.search(r"PRICING_HERO = \{.*?title: '([^']+)'", (ROOT / "web/src/intro/pricing.ts").read_text(encoding="utf-8"), re.S).group(1)}
         pricing_tsx = (ROOT / "web/src/pages/Pricing.tsx").read_text(encoding="utf-8")
         got_h1 = {k: (re.findall(r"<h1[^>]*>([^<]+)</h1>", new.get(k)[2]) or [None])[0] for k in want_h1}
         check("（SEO2）静态 H1 和挂载后页面的 H1 文字一致（协议、隐私、关注取同一份源，价格页对照 Pricing.tsx）",
-              got_h1 == want_h1 and ">会员与价格</h1>" in pricing_tsx, (got_h1, want_h1))
+              got_h1 == want_h1 and ">{PRICING_HERO.title}</h1>" in pricing_tsx, (got_h1, want_h1))
         eff = dict(re.findall(r"export const (TERMS|PRIVACY)_EFFECTIVE_DATE = '([^']+)'", types_src))
         tb, pb = new.get("/terms")[2], new.get("/privacy")[2]
         check("（SEO2）协议、隐私静态全文和页面同一版本（生效日期一致），各节标题齐全",
@@ -344,13 +345,17 @@ def main():
                 ost, _, obody = old.get(q)
                 if st != 200:
                     miss.append((q, st))
-                elif body != SEO_FILES.get(path, spa) or obody != spa or ost != 200:
+                # 对照：改之前的配置遇到 dist 里的同名目录（ZS-163 的 public/pricing/ 截图）会 403，不算这次改动的差异
+                elif body != SEO_FILES.get(path, spa) or not ((ost == 200 and obody == spa) or (ost == 403 and (DIST / p.strip("/")).is_dir())):
                     diff_body.append(q)
                 robots = hdr(h, "X-Robots-Tag")
                 want = None if path in {pp["path"] for pp in S["PUBLIC_PAGES"]} else "noindex"
                 if robots != want:
                     wrong_robots.append((q, robots))
         check(f"前端 {len(routes) - 1} 个路由（含末尾斜杠、带参数）仍 200（路由覆盖：router.tsx 的每个路由 nginx 都回退）", not miss, miss)
+        shots = sorted((DIST / "pricing").glob("*.webp")) if (DIST / "pricing").is_dir() else []
+        check("（ZS-163）价格页截图 /pricing/*.webp 照常 200（截图目录和 /pricing 路由不冲突）",
+              shots and all(new.get(f"/pricing/{f.name}")[0] == 200 for f in shots), [f.name for f in shots])
         check("这些路由返回的页面和改之前一字不差（壳页）；只有价格、关注、协议、隐私、登录 5 个换成预渲染页（SEO2），未登录时照旧由前端跳 /login?next=…",
               not diff_body, diff_body[:5])
         check("公开页（价格、关注、协议、隐私）没有 noindex；登录后的页面、登录页、占位页都有 X-Robots-Tag: noindex",
