@@ -127,7 +127,7 @@ def main():
         check("2g 小程序账号没配 Key 时不可用（503），不借用会员等级的账号", c.get(f"/daily/{DAY}").status_code == 503)
 
     conf = (ROOT / "deploy/dk/nginx/dk.dreamotech.cn.conf").read_text(encoding="utf-8")
-    m = re.search(r"location ~ \^/daily/\\d\{4\}-\\d\{2\}-\\d\{2\}\$ \{(.*?)\n    \}", conf, re.S)
+    m = re.search(r'location ~ "\^/daily/\\d\{4\}-\\d\{2\}-\\d\{2\}\$" \{(.*?)\n    \}', conf, re.S)
     check("3a nginx：只把日期格式的 /daily/YYYY-MM-DD 转给网关，带 noindex 和安全头",
           m and "proxy_pass http://127.0.0.1:8090;" in m.group(1) and 'X-Robots-Tag "noindex"' in m.group(1)
           and "Content-Security-Policy" in m.group(1) and 'proxy_set_header X-Forwarded-For $remote_addr;' in m.group(1))
