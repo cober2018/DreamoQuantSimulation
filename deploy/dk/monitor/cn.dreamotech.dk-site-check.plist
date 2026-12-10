@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 模板（ZS-137，用户选定方案后再装）：放到 Mac mini 的 ~/Library/LaunchAgents/，把 __HOME__ 换成实际家目录。每 5 分钟运行一次。 -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>cn.dreamotech.dk-site-check</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string><string>__HOME__/dk-monitor/dk_site_check.py</string>
+    <string>--state</string><string>__HOME__/dk-monitor/state.json</string>
+    <string>--webhook-file</string><string>__HOME__/dk-monitor/webhook.url</string>
+  </array>
+  <key>StartInterval</key><integer>300</integer>
+  <key>StandardOutPath</key><string>__HOME__/dk-monitor/check.log</string>
+  <key>StandardErrorPath</key><string>__HOME__/dk-monitor/check.err</string>
+  <key>RunAtLoad</key><true/>
+</dict>
+</plist>
