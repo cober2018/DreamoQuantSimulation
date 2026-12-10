@@ -46,8 +46,8 @@ check("2e 首页星图的亮星名字和格子对得上（三市成交额 → tu
       "'三市成交额']" in content and "{ 三市成交额: 'turnover'" in content)
 pack = json.loads(read("web/src/review/pack.v1.json"))
 gl = {g["id"]: g for g in pack["glossary"]}
-check("2f 方法论包：成交额、涨跌家数、上涨股成交占比的含义写明沪深京三市全部 A 股含 ST；版本号 1.1.1",
-      pack["pack_version"] == "1.1.1" and all("沪深京三市全部 A 股" in gl[k]["meaning"] for k in ("market_turnover", "breadth", "up_turnover_share"))
+check("2f 方法论包：成交额、涨跌家数、上涨股成交占比的含义写明沪深京三市全部 A 股含 ST；版本号 1.1.1 起（本次 1.1.2 不影响此项）",
+      pack["pack_version"] in ("1.1.1", "1.1.2") and all("沪深京三市全部 A 股" in gl[k]["meaning"] for k in ("market_turnover", "breadth", "up_turnover_share"))
       and gl["market_turnover"]["term"] == "沪深京三市成交额")
 docs = read("web/content/docs/indicators-overview.md")
 check("2g 指标手册：成交额、上涨占比写范围和算法；涨停一节写明和涨跌家数范围不同",
