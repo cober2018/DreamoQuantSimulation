@@ -57,15 +57,15 @@ def verify_noindex():
     conf = read("deploy/dk/nginx/dk.dreamotech.cn.conf")
     m = re.search(r"map \$request_uri \$dk_robots \{(.*?)\}", conf, re.S)
     body = m.group(1) if m else ""
-    check("nginx：默认 noindex，只有价格、关注、协议、隐私四个公开页例外",
-          '"noindex"' in body and "~^/(pricing|terms|privacy|follow)/?(\\?.*)?$" in body
-          and not re.search(r"docs|blog|\bmp\b|forgot", body), body.strip())
+    check("nginx：默认 noindex，只有价格、关注、协议、隐私和文档（12-11，只认已知篇名）例外",
+          '"noindex"' in body and "~^/(pricing|terms|privacy|follow|docs(/(" in body
+          and not re.search(r"blog|\bmp\b|forgot", body), body.strip())
     spa = re.search(r"location ~ \^/\(pricing\|terms\|privacy\|follow\|mp\|docs\|blog\|login\|forgot-password\|[^)]*\)/\?\$ \{(.*?)\n    \}", conf, re.S)
     check("nginx：/mp、/docs、/blog、/forgot-password 走带 X-Robots-Tag 的前端路由",
           bool(spa) and "add_header X-Robots-Tag $dk_robots always;" in spa.group(1))
     site = read("web/seo/site.mjs")
     pub = re.findall(r"\{ path: '([^']+)'", site)
-    check("sitemap 公开页里没有这四个地址", not {"/docs", "/blog", "/mp", "/forgot-password"} & set(pub), pub)
+    check("sitemap 公开页里没有 /blog、/mp、/forgot-password（文档 12-11 放行）", not {"/blog", "/mp", "/forgot-password"} & set(pub), pub)
 
 
 def verify_privacy():

@@ -185,8 +185,8 @@ def main():
     nf = (DIST / "404.html").read_text(encoding="utf-8")
     routes = router_routes()
     SEO_FILES = {f"/{n}": (DIST / "seo" / f"{n}.html").read_text(encoding="utf-8")
-                 for n in ("pricing", "follow", "terms", "privacy", "login") if (DIST / "seo" / f"{n}.html").exists()}
-    check("（SEO2）构建产出 5 个预渲染页（dist/seo/）", len(SEO_FILES) == 5, sorted(SEO_FILES))
+                 for n in ("pricing", "follow", "terms", "privacy", "login", "docs") if (DIST / "seo" / f"{n}.html").exists()}
+    check("（SEO2 + 12-11 文档）构建产出 6 个预渲染页（dist/seo/，含文档首页 /docs）", len(SEO_FILES) == 6, sorted(SEO_FILES))
     public = {p for p, pub in routes if pub}
 
     check("spa.html 是 vite 原样产物（没有首页静态正文、没有 canonical），给其他路由回退",
@@ -256,8 +256,9 @@ def main():
             if s2 != 200 or hdr(h2, "X-Robots-Tag"):
                 bad.append((u, s2, hdr(h2, "X-Robots-Tag")))
         check("sitemap 里每个地址都 200，且没有 noindex", locs and not bad, bad)
-        check("sitemap 只列公开页：首页、价格、关注、协议、隐私",
-              sorted(u.replace("https://dk.dreamotech.cn", "") for u in locs) == sorted(["/", "/pricing", "/follow", "/terms", "/privacy"]), locs)
+        doc_paths = re.findall(r"\{ path: '(/docs[^']*)'", (ROOT / "web/seo/site.mjs").read_text(encoding="utf-8"))
+        check("sitemap 只列公开页：首页、价格、关注、协议、隐私，加上文档（12-11）",
+              sorted(u.replace("https://dk.dreamotech.cn", "") for u in locs) == sorted(["/", "/pricing", "/follow", "/terms", "/privacy"] + doc_paths), locs)
         st, h, body = new.get("/robots.txt")
         check("/robots.txt：text/plain，允许抓取并声明 Sitemap",
               st == 200 and hdr(h, "Content-Type").startswith("text/plain") and "Allow: /" in body
@@ -349,16 +350,16 @@ def main():
                 elif body != SEO_FILES.get(path, spa) or not ((ost == 200 and obody == spa) or (ost == 403 and (DIST / p.strip("/")).is_dir())):
                     diff_body.append(q)
                 robots = hdr(h, "X-Robots-Tag")
-                want = None if path in {pp["path"] for pp in S["PUBLIC_PAGES"]} else "noindex"
+                want = None if path in {pp["path"] for pp in S["PUBLIC_PAGES"]} | {"/docs"} else "noindex"
                 if robots != want:
                     wrong_robots.append((q, robots))
         check(f"前端 {len(routes) - 1} 个路由（含末尾斜杠、带参数）仍 200（路由覆盖：router.tsx 的每个路由 nginx 都回退）", not miss, miss)
         shots = sorted((DIST / "pricing").glob("*.webp")) if (DIST / "pricing").is_dir() else []
         check("（ZS-163）价格页截图 /pricing/*.webp 照常 200（截图目录和 /pricing 路由不冲突）",
               shots and all(new.get(f"/pricing/{f.name}")[0] == 200 for f in shots), [f.name for f in shots])
-        check("这些路由返回的页面和改之前一字不差（壳页）；只有价格、关注、协议、隐私、登录 5 个换成预渲染页（SEO2），未登录时照旧由前端跳 /login?next=…",
+        check("这些路由返回的页面和改之前一字不差（壳页）；只有价格、关注、协议、隐私、登录、文档首页 6 个换成预渲染页（SEO2、12-11），未登录时照旧由前端跳 /login?next=…",
               not diff_body, diff_body[:5])
-        check("公开页（价格、关注、协议、隐私）没有 noindex；登录后的页面、登录页、占位页都有 X-Robots-Tag: noindex",
+        check("公开页（价格、关注、协议、隐私、文档首页）没有 noindex；登录后的页面、登录页、占位页都有 X-Robots-Tag: noindex",
               not wrong_robots, wrong_robots[:5])
         st, h, _ = new.get("/pay/result?order_no=X1&channel=alipay")
         check("支付回跳 /pay/result 带参数仍 200（支付宝、微信回跳地址）", st == 200)
