@@ -26,3 +26,28 @@ export const PUBLIC_PAGES = [
   { path: '/terms', title: '用户协议', desc: '服务内容、账号、免费试用、会员购买与退款、数据使用、免责声明的全文' },
   { path: '/privacy', title: '隐私政策', desc: '收集哪些信息、怎么使用和保存、你的权利的全文' },
 ]
+
+// 公开文档页（12-11）：每篇由 scripts/prerender-docs.mjs 生成静态正文，sitemap 和 llms.txt 都列这里。
+// 增删文档时这里要一起改；prerender-docs.mjs 会检查两边一致，对不上构建失败。
+export const DOCS_PAGES = [
+  { path: '/docs', title: '知数星耀文档' },
+  { path: '/docs/account', title: '注册与登录' },
+  { path: '/docs/basics', title: '页面通用说明' },
+  { path: '/docs/calendar', title: '事件日历' },
+  { path: '/docs/export', title: '数据导出' },
+  { path: '/docs/faq', title: '常见问题' },
+  { path: '/docs/indicators', title: '指标手册' },
+  { path: '/docs/indicators-calendar', title: '日历字段' },
+  { path: '/docs/indicators-industries', title: '行业指标' },
+  { path: '/docs/indicators-overview', title: '市场总览指标' },
+  { path: '/docs/indicators-participation', title: '参与度指标' },
+  { path: '/docs/indicators-themes', title: '涨跌结构指标' },
+  { path: '/docs/industries', title: '行业比较与轮动' },
+  { path: '/docs/intro', title: '产品介绍' },
+  { path: '/docs/mcp', title: '大模型客户端接入（即将上线）' },
+  { path: '/docs/membership', title: '会员等级' },
+  { path: '/docs/overview', title: '市场总览' },
+  { path: '/docs/participation', title: '参与度与资金环境' },
+  { path: '/docs/quickstart', title: '快速开始' },
+  { path: '/docs/themes', title: '题材与涨跌结构' },
+]

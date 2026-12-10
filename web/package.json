@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview",
-    "build:prod": "node scripts/check-intro-sample.mjs && node scripts/check-blog.mjs && vite build && node scripts/prerender-home.mjs && node scripts/prerender-pages.mjs && node scripts/obfuscate.mjs && node scripts/scan-dist.mjs"
+    "build:prod": "node scripts/check-intro-sample.mjs && node scripts/check-blog.mjs && vite build && node scripts/prerender-home.mjs && node scripts/prerender-pages.mjs && node scripts/prerender-docs.mjs && node scripts/obfuscate.mjs && node scripts/scan-dist.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
