@@ -257,6 +257,7 @@ def main():
                 bad.append((u, s2, hdr(h2, "X-Robots-Tag")))
         check("sitemap 里每个地址都 200，且没有 noindex", locs and not bad, bad)
         doc_paths = re.findall(r"\{ path: '(/docs[^']*)'", (ROOT / "web/seo/site.mjs").read_text(encoding="utf-8"))
+        doc_paths = [d for d in doc_paths if d != "/docs/mcp"]  # 12-11：MCP 上线前不进 sitemap（site.mjs 的 indexable: false）
         check("sitemap 只列公开页：首页、价格、关注、协议、隐私，加上文档（12-11）",
               sorted(u.replace("https://dk.dreamotech.cn", "") for u in locs) == sorted(["/", "/pricing", "/follow", "/terms", "/privacy"] + doc_paths), locs)
         st, h, body = new.get("/robots.txt")

@@ -62,7 +62,7 @@ export function render(body: string): Pick<Doc, 'html' | 'headings' | 'shots'> {
       const [, alt, src, caption = ''] = m
       if (src.startsWith('shot:')) {
         shots.push({ key: src.slice(5), alt, caption })
-        out.push(`<figure class="doc-shot"><div class="doc-shot-todo" role="img" aria-label="${esc(alt)}">截图待补：${esc(alt)}</div>${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`)
+        // 截图还没补的，对外不输出占位文字（12-11）；源文件里的 shot: 标记保留，截图放进去后改成真实路径，这一处就显示出来。shots 仍记录，方便统计还缺几张
       } else {
         out.push(`<figure class="doc-shot"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async" />${caption ? `<figcaption>${esc(caption)}</figcaption>` : ''}</figure>`)
       }

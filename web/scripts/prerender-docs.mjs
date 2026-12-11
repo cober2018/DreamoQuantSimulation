@@ -45,7 +45,7 @@ const docPage = (d) => {
   return { path, file: isIndex ? 'docs' : `docs-${d.slug}`, html: shell
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
     .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${esc(desc)}" />`)
-    .replace('  </head>', `    <link rel="canonical" href="${ORIGIN}${path}" />\n  </head>`)
+    .replace('  </head>', `    <link rel="canonical" href="${ORIGIN}${path}" />${DOCS_PAGES.find((x) => x.path === path)?.indexable === false ? '\n    <meta name="robots" content="noindex" />' : ''}\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">\n    <main style="${STYLE}">\n      ${body}\n      ${nav}\n    </main>\n    </div>`) }
 }
 

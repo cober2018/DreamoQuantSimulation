@@ -44,10 +44,14 @@ export const DOCS_PAGES = [
   { path: '/docs/indicators-themes', title: '涨跌结构指标' },
   { path: '/docs/industries', title: '行业比较与轮动' },
   { path: '/docs/intro', title: '产品介绍' },
-  { path: '/docs/mcp', title: '大模型客户端接入（即将上线）' },
+  // 12-11：MCP 服务上线前不进 sitemap 和 llms.txt，页面加 noindex（能打开）。上线时把 indexable: false 去掉，并把 mcp 放回 deploy/dk/nginx 的 docs 列表
+  { path: '/docs/mcp', title: '大模型客户端接入（即将上线）', indexable: false },
   { path: '/docs/membership', title: '会员等级' },
   { path: '/docs/overview', title: '市场总览' },
   { path: '/docs/participation', title: '参与度与资金环境' },
   { path: '/docs/quickstart', title: '快速开始' },
   { path: '/docs/themes', title: '题材与涨跌结构' },
 ]
+
+// sitemap 和 llms.txt 只列这些（indexable 为 false 的不列）
+export const DOCS_INDEXABLE = DOCS_PAGES.filter((p) => p.indexable !== false)

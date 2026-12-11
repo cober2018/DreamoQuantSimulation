@@ -4,7 +4,7 @@
 // - dist/404.html：nginx 给不存在的路径用，带 noindex；
 // - dist/sitemap.xml、dist/llms.txt、dist/robots.txt：内容都来自 seo/site.mjs。
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
-import { COMPANY_PAGE, DESCRIPTION, ENTRY, FULL_NAME, NAME, ORIGIN, PUBLIC_PAGES, DOCS_PAGES, SECTIONS } from '../seo/site.mjs'
+import { COMPANY_PAGE, DESCRIPTION, ENTRY, FULL_NAME, NAME, ORIGIN, PUBLIC_PAGES, DOCS_INDEXABLE, SECTIONS } from '../seo/site.mjs'
 
 const dist = new URL('../dist/', import.meta.url).pathname
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -54,7 +54,7 @@ writeFileSync(dist + '404.html', `<!doctype html>
 
 writeFileSync(dist + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...PUBLIC_PAGES, ...DOCS_PAGES].map((p) => `  <url><loc>${ORIGIN}${p.path}</loc></url>`).join('\n')}
+${[...PUBLIC_PAGES, ...DOCS_INDEXABLE].map((p) => `  <url><loc>${ORIGIN}${p.path}</loc></url>`).join('\n')}
 </urlset>
 `)
 
@@ -78,7 +78,7 @@ ${SECTIONS.map((s) => `## ${s.h}\n\n${s.p}`).join('\n\n')}
 
 ## 公开页面
 
-${[...PUBLIC_PAGES, ...DOCS_PAGES].map((p) => `- ${p.title}：${ORIGIN}${p.path}${p.desc ? `（${p.desc}）` : ''}`).join('\n')}
+${[...PUBLIC_PAGES, ...DOCS_INDEXABLE].map((p) => `- ${p.title}：${ORIGIN}${p.path}${p.desc ? `（${p.desc}）` : ''}`).join('\n')}
 
 ## 免责声明
 
