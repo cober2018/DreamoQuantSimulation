@@ -94,7 +94,7 @@ export function Component() {
               {benchRows.map((r, i) => (
                 <li key={r.index_code} className="flex items-center gap-3">
                   <span className="w-[68px] shrink-0 text-sm">{r.index_name || r.index_code}</span>
-                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <Sparkline values={closes(r.index_code)} width={120} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
+                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <FluidSparkline values={closes(r.index_code)} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
                   <span className="tnum w-[72px] shrink-0 text-right text-xs text-ink-3">{fixed2(r.close)}</span>
                   <span className={cn('num-display w-[76px] shrink-0 text-right text-[22px] leading-none', dirClass(r.return_1d_pct))}>{r.return_1d_pct == null ? <span className="text-xs text-ink-3">{PENDING}</span> : fmt.signedPct(r.return_1d_pct)}</span>
                 </li>
