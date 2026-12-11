@@ -92,9 +92,9 @@ export function Component() {
             <Eyebrow>主要指数 · 当日涨跌</Eyebrow>
             <ul className="mt-3 space-y-2.5">
               {benchRows.map((r, i) => (
-                <li key={r.index_code} className="flex items-center gap-3">
+                <li key={r.index_code} className="@container flex flex-wrap items-center gap-x-3 gap-y-2">
                   <span className="w-[68px] shrink-0 text-sm">{r.index_name || r.index_code}</span>
-                  <span className="min-w-0 flex-1">{closes(r.index_code).length > 1 && <FluidSparkline values={closes(r.index_code)} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
+                  <span className="order-last min-w-0 basis-full @[340px]:order-none @[340px]:min-w-[80px] @[340px]:flex-1 @[340px]:basis-0">{closes(r.index_code).length > 1 && <FluidSparkline values={closes(r.index_code)} height={26} delay={0.2 + i * 0.06} label={`${r.index_name || r.index_code} 近 60 日收盘走势`} {...closeTip(r.index_code)} />}</span>
                   <span className="tnum w-[72px] shrink-0 text-right text-xs text-ink-3">{fixed2(r.close)}</span>
                   <span className={cn('num-display w-[76px] shrink-0 text-right text-[22px] leading-none', dirClass(r.return_1d_pct))}>{r.return_1d_pct == null ? <span className="text-xs text-ink-3">{PENDING}</span> : fmt.signedPct(r.return_1d_pct)}</span>
                 </li>
