@@ -11,7 +11,7 @@ updated: 2026-12-06
 
 **哪些事件已公布、将公布，事实是什么？**
 
-![事件日历](shot:calendar-month "月历和当天的事件")
+![事件日历](/docs-shots/calendar-month.webp "月历和当天的事件")
 
 ## 看日历
 
@@ -26,7 +26,7 @@ updated: 2026-12-06
 
 ## 限售股解禁
 
-![限售股解禁](shot:calendar-unlock "各解禁日的参考市值")
+![限售股解禁](/docs-shots/calendar-unlock.webp "各解禁日的参考市值")
 
 列出各解禁日的参考市值（亿元）。点一行可以看当天的解禁明细：解禁股票、代码、解禁股数和占总股本的比例。
 
